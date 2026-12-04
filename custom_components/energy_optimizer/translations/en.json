@@ -150,9 +150,7 @@
           "pv_peak_forecast": "PV Peak Forecast (Optional)",
           "weather_forecast": "Weather Forecast (Optional)",
           "high_tariff_start_hour_sensor": "High Tariff Start Hour (Optional)",
-          "high_tariff_end_hour_sensor": "High Tariff End Hour (Optional)",
-          "low_tariff_start_sensor": "Next Low Tariff Start (Optional)",
-          "low_tariff_end_sensor": "Next Low Tariff End (Optional)"
+          "high_tariff_end_hour_sensor": "High Tariff End Hour (Optional)"
         },
         "data_description": {
           "daily_load_sensor": "Sensor tracking daily energy consumption",
@@ -164,9 +162,7 @@
           "pv_peak_forecast": "Peak PV power forecast (kW)",
           "weather_forecast": "Weather entity for temperature-based calculations",
           "high_tariff_start_hour_sensor": "Sensor indicating high tariff start hour",
-          "high_tariff_end_hour_sensor": "Sensor indicating high tariff end hour",
-          "low_tariff_start_sensor": "Date and time the next low-tariff period starts. Used by Evening Sell; 22:00 today is assumed when unset",
-          "low_tariff_end_sensor": "Date and time the next low-tariff period ends. When it is earlier than the next start, the low tariff is active now"
+          "high_tariff_end_hour_sensor": "Sensor indicating high tariff end hour"
         }
       },
       "heat_pump": {

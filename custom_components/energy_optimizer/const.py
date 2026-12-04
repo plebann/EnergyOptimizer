@@ -53,8 +53,6 @@ CONF_DAILY_LOAD_SENSOR = "daily_load_sensor"
 CONF_DAILY_LOSSES_SENSOR = "daily_losses_sensor"
 CONF_HIGH_TARIFF_START_HOUR_SENSOR = "high_tariff_start_hour_sensor"
 CONF_HIGH_TARIFF_END_HOUR_SENSOR = "high_tariff_end_hour_sensor"
-CONF_LOW_TARIFF_START_SENSOR = "low_tariff_start_sensor"
-CONF_LOW_TARIFF_END_SENSOR = "low_tariff_end_sensor"
 
 # Time-windowed load sensors (4-hour average consumption in kWh/h)
 CONF_LOAD_USAGE_00_04 = "load_usage_00_04"

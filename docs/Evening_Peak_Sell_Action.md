@@ -22,20 +22,22 @@ Wszystkie okna są czytane z jednej migawki Market Window Resolvera na początku
 - **Cena jutrzejszego poranka**: Primary Market Window jutrzejszego Morning Sell (`morning_sell_window_tomorrow`).
 - **Okienko Morning Charge**: Night Buy Window (`night_buy_next_window`), czyli plan nocy 22:00–06:00 identyfikowany datą poranka. Jego początek to start Morning Charge, a jego cena to cena odkupu nocnego.
 - **Jutrzejsze Day Buy Window** (`day_buy_next_window`): okno dziennego zakupu dnia, w którym kończy się Night Buy Window.
-- **Stan taniej taryfy**: encje `low_tariff_start_sensor` i `low_tariff_end_sensor` (patrz niżej).
+- **Stan taniej taryfy**: encje `high_tariff_end_hour_sensor` i `high_tariff_start_hour_sensor` (patrz niżej).
 
 ## Stan taniej taryfy
 
-Dwie opcjonalne encje z pełną datą i godziną:
+Stan taniej taryfy pochodzi z dwóch opcjonalnych encji drogiej taryfy, bo tania taryfa zaczyna się tam, gdzie droga się kończy:
 
-- `low_tariff_start_sensor` — początek kolejnego okresu taniej taryfy,
-- `low_tariff_end_sensor` — koniec kolejnego okresu taniej taryfy.
+- `high_tariff_end_hour_sensor` — początek kolejnego okresu taniej taryfy,
+- `high_tariff_start_hour_sensor` — koniec kolejnego okresu taniej taryfy.
+
+Stan z pełną datą i godziną jest używany wprost. Sama godzina oznacza jej najbliższe wystąpienie.
 
 Jeśli początek wypada przed końcem, trwa droga taryfa. Jeśli koniec wypada przed początkiem, tania taryfa trwa teraz.
 
 Przykłady: w piątek o 21:00 początek to piątek 22:00, a koniec to poniedziałek 06:00. W sobotę o 17:00 koniec to poniedziałek 06:00, a początek to poniedziałek 13:00.
 
-Gdy którakolwiek encja nie jest skonfigurowana, jest niedostępna albo nie zawiera daty, przyjmowane jest, że trwa droga taryfa, a tania zaczyna się dziś o 22:00.
+Gdy którakolwiek encja nie jest skonfigurowana, jest niedostępna albo nie zawiera ani daty z godziną, ani godziny, przyjmowane jest, że trwa droga taryfa, a tania zaczyna się dziś o 22:00.
 
 Weekendy i święta nie mają osobnej reguły: wynikają z wartości tych encji i z cen.
 
