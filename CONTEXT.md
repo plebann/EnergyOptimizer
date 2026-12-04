@@ -87,6 +87,29 @@ Sell use the Night Buy Window; Morning Sell uses the Morning Sell Buy Reference;
 Window. If the Arbitrage Buy Reference price is unavailable, the Arbitrage
 Margin cannot be computed and the gate fails closed (no arbitrage / no high-price sell).
 
+### Buy-Back Price Limit
+
+A Buy Window's price multiplied by 1.2. Evening Sell sells energy it will buy back only when the Sell Window's price
+exceeds this limit: the Night Buy Window's limit decides whether the reserve may end at the Morning Charge start, and
+tomorrow's Day Buy Window's limit decides whether a day without PV sufficiency may sell at all. A Buy Window without a
+price has no limit and the check fails closed.
+
+### Low-Tariff Period
+
+A stretch of time during which the low tariff applies, described by two dated entities: the start and the end of the
+next Low-Tariff Period (`low_tariff_start_sensor`, `low_tariff_end_sensor`). When the start comes before the end the
+high tariff is active now; when the end comes before the start a Low-Tariff Period is running. Weekends and public
+holidays are simply long Low-Tariff Periods. Without both entities the high tariff is assumed active until 22:00 today.
+_Avoid_: High-Tariff Window (an hour-of-day boundary pair used by the other actions)
+
+### Evening Sell Reserve Horizon
+
+The hour up to which Evening Sell keeps energy in the battery; everything above that reserve is sold. Above the Night
+Buy Window's Buy-Back Price Limit it is the Morning Charge start, shortened to the first hour whose buy price leaves
+at least `min_arbitrage_price` of margin; that hour is searched from the Low-Tariff Period start (or from the end of
+the Sell Window while a Low-Tariff Period is running). Otherwise it is tomorrow's PV sufficiency hour, or tomorrow's
+Day Buy Window start when the price exceeds that window's Buy-Back Price Limit.
+
 ### Morning Sell Buy Reference
 
 The Market Window spanning the hour after the Morning Sell Window up to the end of the High-Tariff Window, priced at

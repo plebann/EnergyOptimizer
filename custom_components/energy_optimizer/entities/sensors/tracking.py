@@ -38,6 +38,7 @@ _ACTION_CODES = {
 _HORIZON_REASON_CODES = {
     "arbitrage": "arb",
     "day_buy_window": "db",
+    "night_buy_window": "nb",
     "normal": "n",
     "pv_sufficiency": "pv",
     "static_fallback": "sf",
