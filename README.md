@@ -46,8 +46,8 @@ Both sensors publish the cheapest 8-quarter-hour (2-hour) sell-price window betw
 
 ## Configuration (UI-Only)
 
-- Mandatory: a buy price sensor or a sell price sensor (at least one), battery SOC sensor, battery power sensor, battery capacity/voltage/efficiency, max charge current, max export power, min/max SOC, and the grid charge current entity.
-- Optional: program SOC entities 1-6 with start times, PV forecast sensors, daily or windowed load sensors, high-tariff start/end hour sensors, work mode, charge/discharge current, export power and grid charge switch entities, export surplus and off-grid switches, BEV charging sensors, heat pump toggle with its forecast service, and balancing interval and PV threshold.
+- Mandatory: a buy price sensor or a sell price sensor (at least one), battery SOC sensor, battery power sensor, battery capacity/voltage/efficiency, max charge current, max export power, min/max SOC, the grid charge current entity, and at least one program SOC entity. Programs 2 and 4 also need their start-time entity when their SOC entity is configured.
+- Optional: further program SOC entities (up to 6) and start times for programs 1, 3, 5 and 6, PV forecast sensors, daily or windowed load sensors, high-tariff start/end hour sensors, work mode, charge/discharge current, export power and grid charge switch entities, export surplus and off-grid switches, BEV charging sensors, heat pump toggle with its forecast service, and balancing interval and PV threshold.
 - Options flow: change the same settings after setup.
 
 ### Service Architecture
