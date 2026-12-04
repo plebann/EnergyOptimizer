@@ -748,6 +748,16 @@ class TestCoordinatorMarketWindowResolverHighTariff:
             active=True, start=_dt(11, 13), source=MarketWindowSource.CONFIG_ENTITY
         )
 
+    def test_low_tariff_bounds_compare_as_instants_in_the_repeated_dst_hour(
+        self,
+    ) -> None:
+        # 02:45 CEST is half an hour before 02:15 CET, though later on the clock.
+        resolver = self._low_tariff_resolver(
+            "2026-10-25T02:15:00+01:00", "2026-10-25T02:45:00+02:00"
+        )
+
+        assert resolver.windows(NOW).low_tariff.active is True
+
     def test_low_tariff_reads_a_naive_state_as_local_time(self) -> None:
         resolver = self._low_tariff_resolver(
             "2026-05-08 22:00:00", "2026-05-11 06:00:00"
@@ -761,6 +771,8 @@ class TestCoordinatorMarketWindowResolverHighTariff:
             ("2026-05-08T22:00:00+02:00", "unavailable"),
             ("soon", "2026-05-11T06:00:00+02:00"),
             ("22", "6"),
+            ("2026-05-08", "2026-05-11T06:00:00+02:00"),
+            ("2026-05-08T22:00:00+02:00", "2026-05-11"),
         ],
     )
     def test_low_tariff_without_two_valid_dates_falls_back_to_the_default(

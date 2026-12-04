@@ -463,7 +463,13 @@ def _parse_clock(state_value: object) -> time | None:
 
 def _parse_local_datetime(state_value: object) -> datetime:
     """Parse a full date and time from an entity state into local time."""
-    dt_value = dt_util.parse_datetime(str(state_value))
+    raw_value = str(state_value)
+    # A date-only state would parse as midnight and pass for a real boundary.
+    dt_value = (
+        None
+        if dt_util.parse_date(raw_value) is not None
+        else dt_util.parse_datetime(raw_value)
+    )
     if dt_value is None:
         raise ValueError(f"{state_value!r} is not a date and time")
     if dt_value.tzinfo is None:
@@ -474,9 +480,17 @@ def _parse_local_datetime(state_value: object) -> datetime:
 def _low_tariff(
     bounds: tuple[datetime, datetime], source: MarketWindowSource
 ) -> LowTariff:
-    """The low tariff is active when its next end comes before its next start."""
+    """The low tariff is active when its next end comes before its next start.
+
+    Compared as instants: same-zone datetimes would otherwise compare by wall
+    time and ignore ``fold`` in the repeated DST hour.
+    """
     start, end = bounds
-    return LowTariff(active=end < start, start=start, source=source)
+    return LowTariff(
+        active=end.astimezone(UTC) < start.astimezone(UTC),
+        start=start,
+        source=source,
+    )
 
 
 def _parse_hour_number(state_value: object) -> int:
