@@ -123,4 +123,4 @@ async def test_migrate_entry_still_renames_the_night_buy_next_window_unique_id()
         new_entity_id="sensor.energy_optimizer_night_buy_next_window",
         new_unique_id="entry-1_night_buy_next_window",
     )
-    hass.config_entries.async_update_entry.assert_called_with(entry, version=7)
+    hass.config_entries.async_update_entry.assert_called_with(entry, data={}, version=8)

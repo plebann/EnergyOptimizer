@@ -25,7 +25,6 @@ from ..const import (
     AUTOMATION_SOLAR_CHARGE_BLOCK,
     CONF_BEV_CHARGING_BINARY_SENSOR,
     CONF_HIGH_TARIFF_START_HOUR_SENSOR,
-    CONF_PRICE_SENSOR,
     CONF_PROG4_TIME_START_ENTITY,
     CONF_SELL_PRICE_SENSOR,
     DOMAIN,
@@ -963,9 +962,7 @@ class ActionScheduler:
         )
 
         has_solar_price_context = bool(self.entry.data.get(CONF_SELL_PRICE_SENSOR))
-        has_sell_context = bool(
-            self.entry.data.get(CONF_SELL_PRICE_SENSOR) or self.entry.data.get(CONF_PRICE_SENSOR)
-        )
+        has_sell_context = bool(self.entry.data.get(CONF_SELL_PRICE_SENSOR))
 
         if has_solar_price_context:
             actions.append(

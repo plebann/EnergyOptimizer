@@ -9,8 +9,6 @@
         "title": "Price Entity Configuration",
         "description": "Select entities that provide electricity price data",
         "data": {
-          "price_sensor": "Current Price Sensor",
-          "tomorrow_price_sensor": "Tomorrow Price Sensor (Optional)",
           "buy_price_sensor": "Buy Price Sensor (Optional)",
           "sell_price_sensor": "Sell Price Sensor (Optional)",
           "min_arbitrage_price": "Minimum Arbitrage Margin (PLN/kWh)",
@@ -24,8 +22,6 @@
           "max_charge_current": "Maximum Charge Current (A)"
         },
         "data_description": {
-          "price_sensor": "Sensor providing current electricity price (PLN/MWh)",
-          "tomorrow_price_sensor": "Sensor providing tomorrow's price data (PLN/MWh)",
           "buy_price_sensor": "Sensor providing the current buy price in PLN/kWh",
           "sell_price_sensor": "Sensor providing the current sell price in PLN/kWh",
           "min_arbitrage_price": "Minimum arbitrage margin required in PLN/kWh",
@@ -65,7 +61,6 @@
           "min_soc": "Minimum SOC (%)",
           "min_soc_pv": "Morning Sell Minimum SOC (%)",
           "max_soc": "Maximum SOC (%)",
-          "battery_capacity_entity": "Battery Capacity Entity (Optional)",
           "balancing_interval_days": "Balancing Interval (Days)",
           "balancing_pv_threshold_kwh": "Balancing PV Threshold (kWh)"
         },
@@ -78,7 +73,6 @@
           "min_soc": "Minimum SOC to preserve battery health",
           "min_soc_pv": "Minimum SOC used only by the morning sell algorithm when allowing deeper discharge on PV days",
           "max_soc": "Maximum SOC (may be limited by inverter)",
-          "battery_capacity_entity": "Entity to read/write capacity dynamically",
           "balancing_interval_days": "How often to trigger full balancing if PV forecast is low (default 14 days)",
           "balancing_pv_threshold_kwh": "Only enable balancing when tomorrow's PV forecast is below this threshold"
         }
@@ -214,8 +208,6 @@
         "title": "Price Entity Configuration",
         "description": "Update electricity price configuration",
         "data": {
-          "price_sensor": "Current Price Sensor",
-          "tomorrow_price_sensor": "Tomorrow Price Sensor (Optional)",
           "buy_price_sensor": "Buy Price Sensor (Optional)",
           "sell_price_sensor": "Sell Price Sensor (Optional)",
           "min_arbitrage_price": "Minimum Arbitrage Margin (PLN/kWh)",
@@ -227,8 +219,6 @@
           "daytime_min_price_sensor": "Daytime Min Price Sensor (Optional)"
         },
         "data_description": {
-          "price_sensor": "Sensor providing current electricity price (PLN/MWh)",
-          "tomorrow_price_sensor": "Sensor providing tomorrow's price data (PLN/MWh)",
           "buy_price_sensor": "Sensor providing the current buy price in PLN/kWh",
           "sell_price_sensor": "Sensor providing the current sell price in PLN/kWh",
           "min_arbitrage_price": "Minimum arbitrage margin required in PLN/kWh",

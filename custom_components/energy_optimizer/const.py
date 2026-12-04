@@ -3,8 +3,6 @@
 DOMAIN = "energy_optimizer"
 
 # Config flow steps
-CONF_PRICE_SENSOR = "price_sensor"
-CONF_TOMORROW_PRICE_SENSOR = "tomorrow_price_sensor"
 CONF_BUY_PRICE_SENSOR = "buy_price_sensor"
 CONF_SELL_PRICE_SENSOR = "sell_price_sensor"
 CONF_MIN_ARBITRAGE_PRICE = "min_arbitrage_price"
@@ -22,7 +20,6 @@ CONF_BATTERY_EFFICIENCY = "battery_efficiency"
 CONF_MIN_SOC = "min_soc"
 CONF_MIN_SOC_PV = "min_soc_pv"
 CONF_MAX_SOC = "max_soc"
-CONF_BATTERY_CAPACITY_ENTITY = "battery_capacity_entity"
 
 CONF_WORK_MODE_ENTITY = "work_mode_entity"
 CONF_INVERTER_EXPORT_SURPLUS_SWITCH = "inverter_export_surplus_switch"
@@ -65,16 +62,12 @@ CONF_LOAD_USAGE_12_16 = "load_usage_12_16"
 CONF_LOAD_USAGE_16_20 = "load_usage_16_20"
 CONF_LOAD_USAGE_20_24 = "load_usage_20_24"
 
-# Today's consumption tracking for dynamic ratio
-CONF_TODAY_LOAD_SENSOR = "today_load_sensor"
-
 CONF_PV_FORECAST_TODAY = "pv_forecast_today"
 CONF_PV_FORECAST_TOMORROW = "pv_forecast_tomorrow"
 CONF_PV_FORECAST_REMAINING = "pv_forecast_remaining"
 CONF_PV_PRODUCTION_SENSOR = "pv_production_sensor"
 CONF_PV_PEAK_FORECAST = "pv_peak_forecast"
 CONF_WEATHER_FORECAST = "weather_forecast"
-CONF_PV_FORECAST_SENSOR = "pv_forecast_sensor"
 CONF_PV_EFFICIENCY = "pv_efficiency"
 CONF_USE_PV_FORECAST_COMPENSATION = "use_pv_forecast_compensation"
 
@@ -112,7 +105,6 @@ DEFAULT_PV_EFFICIENCY = 0.9
 DEFAULT_MIN_ARBITRAGE_PRICE = 0.0
 DEFAULT_MORNING_SELL_PV_COVERAGE_MARGIN = 0.5
 DEFAULT_EXPORT_BLOCK_OFFGRID_THRESHOLD = 3.5
-DEFAULT_TODAY_LOAD_SENSOR = "sensor.load_usage_daily"
 DEFAULT_HEAT_PUMP_FORECAST_DOMAIN = "heat_pump_predictor"
 DEFAULT_HEAT_PUMP_FORECAST_SERVICE = "calculate_forecast_energy"
 PRICE_UNIT_PLN_PER_KWH = "PLN/kWh"
