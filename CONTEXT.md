@@ -96,11 +96,13 @@ price has no limit and the check fails closed.
 
 ### Low-Tariff Period
 
-A stretch of time during which the low tariff applies, described by two dated entities: the start and the end of the
-next Low-Tariff Period (`low_tariff_start_sensor`, `low_tariff_end_sensor`). When the start comes before the end the
-high tariff is active now; when the end comes before the start a Low-Tariff Period is running. Weekends and public
-holidays are simply long Low-Tariff Periods. Without both entities the high tariff is assumed active until 22:00 today.
-_Avoid_: High-Tariff Window (an hour-of-day boundary pair used by the other actions)
+A stretch of time during which the low tariff applies, described by the start and the end of the next Low-Tariff
+Period. They are read from the High-Tariff entities: the period starts where the high tariff ends
+(`high_tariff_end_hour_sensor`) and ends where it starts (`high_tariff_start_hour_sensor`). A state with a full date
+and time is used as it is; a bare hour means its next occurrence. When the start comes before the end the high tariff
+is active now; when the end comes before the start a Low-Tariff Period is running. Weekends and public holidays are
+simply long Low-Tariff Periods. Without both entities the high tariff is assumed active until 22:00 today.
+_Avoid_: High-Tariff Window (the hour-of-day boundary pair the other actions take from the same entities)
 
 ### Evening Sell Reserve Horizon
 
