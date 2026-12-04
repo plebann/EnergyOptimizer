@@ -51,10 +51,18 @@ _CONSUME_WINDOW_ENTITY_MIGRATIONS = (
     ),
 )
 
+_REMOVED_SENSOR_SETTINGS = (
+    "price_sensor",
+    "tomorrow_price_sensor",
+    "today_load_sensor",
+    "pv_forecast_sensor",
+    "battery_capacity_entity",
+)
+
 
 async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Migrate an Energy Optimizer config entry."""
-    if entry.version >= 7:
+    if entry.version >= 8:
         return True
 
     registry = er.async_get(hass)
@@ -118,33 +126,49 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             hass.config_entries.async_update_entry(entry, version=6)
 
     # v6 -> v7: rename the upcoming buy-window entities.
-    for old_suffix, new_suffix in (
-        ("night_buy_window_tomorrow", "night_buy_next_window"),
-        ("day_buy_window_tomorrow", "day_buy_next_window"),
-    ):
-        old_unique_id = f"{entry.entry_id}_{old_suffix}"
-        entity_id = registry.async_get_entity_id("sensor", DOMAIN, old_unique_id)
-        if entity_id is None:
-            continue
-        new_unique_id = f"{entry.entry_id}_{new_suffix}"
-        default_old = f"sensor.energy_optimizer_{old_suffix}"
-        default_new = f"sensor.energy_optimizer_{new_suffix}"
-        new_entity_id = (
-            registry.async_generate_entity_id(
-                "sensor", default_new.removeprefix("sensor.")
+    if entry.version < 7:
+        for old_suffix, new_suffix in (
+            ("night_buy_window_tomorrow", "night_buy_next_window"),
+            ("day_buy_window_tomorrow", "day_buy_next_window"),
+        ):
+            old_unique_id = f"{entry.entry_id}_{old_suffix}"
+            entity_id = registry.async_get_entity_id("sensor", DOMAIN, old_unique_id)
+            if entity_id is None:
+                continue
+            new_unique_id = f"{entry.entry_id}_{new_suffix}"
+            default_old = f"sensor.energy_optimizer_{old_suffix}"
+            default_new = f"sensor.energy_optimizer_{new_suffix}"
+            new_entity_id = (
+                registry.async_generate_entity_id(
+                    "sensor", default_new.removeprefix("sensor.")
+                )
+                if entity_id == default_old
+                else None
             )
-            if entity_id == default_old
-            else None
+            if new_entity_id is not None:
+                registry.async_update_entity(
+                    entity_id,
+                    new_entity_id=new_entity_id,
+                    new_unique_id=new_unique_id,
+                )
+            else:
+                registry.async_update_entity(entity_id, new_unique_id=new_unique_id)
+        hass.config_entries.async_update_entry(entry, version=7)
+
+    # v7 -> v8: drop settings the runtime no longer reads. price_sensor was a
+    # hidden fallback for sell_price_sensor (different unit, PLN/MWh), so it is
+    # not carried over; the rest never had any runtime effect.
+    data = dict(entry.data)
+    if data.get("price_sensor") and not data.get("sell_price_sensor"):
+        _LOGGER.warning(
+            "Energy Optimizer no longer falls back to the legacy price sensor "
+            "(%s). Configure a sell price sensor to keep export block control "
+            "running",
+            data["price_sensor"],
         )
-        if new_entity_id is not None:
-            registry.async_update_entity(
-                entity_id,
-                new_entity_id=new_entity_id,
-                new_unique_id=new_unique_id,
-            )
-        else:
-            registry.async_update_entity(entity_id, new_unique_id=new_unique_id)
-    hass.config_entries.async_update_entry(entry, version=7)
+    for key in _REMOVED_SENSOR_SETTINGS:
+        data.pop(key, None)
+    hass.config_entries.async_update_entry(entry, data=data, version=8)
     return True
 
 

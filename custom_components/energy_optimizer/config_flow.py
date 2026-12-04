@@ -15,7 +15,6 @@ from .const import (
     CONF_BALANCING_INTERVAL_DAYS,
     CONF_BALANCING_PV_THRESHOLD,
     CONF_BATTERY_CAPACITY_AH,
-    CONF_BATTERY_CAPACITY_ENTITY,
     CONF_BATTERY_CURRENT_SENSOR,
     CONF_BATTERY_EFFICIENCY,
     CONF_BATTERY_POWER_SENSOR,
@@ -64,7 +63,6 @@ from .const import (
     CONF_PROG6_TIME_START_ENTITY,
     CONF_PV_EFFICIENCY,
     CONF_PV_FORECAST_REMAINING,
-    CONF_PV_FORECAST_SENSOR,
     CONF_PV_FORECAST_TODAY,
     CONF_PV_FORECAST_TOMORROW,
     CONF_PV_PEAK_FORECAST,
@@ -72,8 +70,6 @@ from .const import (
     CONF_HIGH_TARIFF_START_HOUR_SENSOR,
     CONF_HIGH_TARIFF_END_HOUR_SENSOR,
     CONF_SELL_PRICE_SENSOR,
-    CONF_TODAY_LOAD_SENSOR,
-    CONF_TOMORROW_PRICE_SENSOR,
     CONF_WEATHER_FORECAST,
     CONF_WORK_MODE_ENTITY,
     DEFAULT_BALANCING_INTERVAL_DAYS,
@@ -90,7 +86,6 @@ from .const import (
     DEFAULT_MIN_SOC,
     DEFAULT_MIN_SOC_PV,
     DEFAULT_PV_EFFICIENCY,
-    DEFAULT_TODAY_LOAD_SENSOR,
     DOMAIN,
     PRICE_UNIT_PLN_PER_KWH,
 )
@@ -114,7 +109,7 @@ def create_selector(min_val: float, max_val: float, step_size: float, unit: str,
 class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for Energy Optimizer."""
 
-    VERSION = 7
+    VERSION = 8
 
     def __init__(self) -> None:
         """Initialize config flow."""
@@ -154,9 +149,6 @@ class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         schema = vol.Schema(
             {
-                vol.Optional(CONF_TOMORROW_PRICE_SENSOR): selector.EntitySelector(
-                    selector.EntitySelectorConfig(domain="sensor")
-                ),
                 vol.Optional(CONF_BUY_PRICE_SENSOR): selector.EntitySelector(
                     selector.EntitySelectorConfig(domain="sensor")
                 ),
@@ -267,9 +259,6 @@ class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 ),
                 vol.Required(CONF_MAX_SOC, default=DEFAULT_MAX_SOC): vol.All(
                     vol.Coerce(float), vol.Range(min=0, max=100)
-                ),
-                vol.Optional(CONF_BATTERY_CAPACITY_ENTITY): selector.EntitySelector(
-                    selector.EntitySelectorConfig(domain="number")
                 ),
                 vol.Optional(
                     CONF_BALANCING_INTERVAL_DAYS, default=DEFAULT_BALANCING_INTERVAL_DAYS
@@ -414,9 +403,6 @@ class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 vol.Optional(CONF_HIGH_TARIFF_START_HOUR_SENSOR): selector.EntitySelector(
                     selector.EntitySelectorConfig(domain=["input_datetime", "sensor", "time"])
                 ),
-                vol.Optional(CONF_PV_FORECAST_SENSOR): selector.EntitySelector(
-                    selector.EntitySelectorConfig(domain="sensor")
-                ),
                 vol.Optional(
                     CONF_PV_EFFICIENCY,
                     default=DEFAULT_PV_EFFICIENCY,
@@ -458,12 +444,6 @@ class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         schema = vol.Schema(
             {
-                vol.Optional(
-                    CONF_TODAY_LOAD_SENSOR,
-                    description={"suggested_value": DEFAULT_TODAY_LOAD_SENSOR},
-                ): selector.EntitySelector(
-                    selector.EntitySelectorConfig(domain="sensor")
-                ),
                 vol.Optional(CONF_LOAD_USAGE_00_04): selector.EntitySelector(
                     selector.EntitySelectorConfig(domain="sensor")
                 ),
@@ -833,12 +813,6 @@ class EnergyOptimizerOptionsFlow(config_entries.OptionsFlow):
         schema = vol.Schema(
             {
                 vol.Optional(
-                    CONF_TOMORROW_PRICE_SENSOR,
-                    default=self._config_entry.data.get(CONF_TOMORROW_PRICE_SENSOR),
-                ): selector.EntitySelector(
-                    selector.EntitySelectorConfig(domain="sensor")
-                ),
-                vol.Optional(
                     CONF_BUY_PRICE_SENSOR,
                     default=self._config_entry.data.get(CONF_BUY_PRICE_SENSOR),
                 ): selector.EntitySelector(
@@ -980,12 +954,6 @@ class EnergyOptimizerOptionsFlow(config_entries.OptionsFlow):
                     CONF_MAX_SOC,
                     default=self._config_entry.data.get(CONF_MAX_SOC, DEFAULT_MAX_SOC),
                 ): create_selector(0, 100, 0.1, "%"),
-                vol.Optional(
-                    CONF_BATTERY_CAPACITY_ENTITY,
-                    default=self._config_entry.data.get(CONF_BATTERY_CAPACITY_ENTITY),
-                ): selector.EntitySelector(
-                    selector.EntitySelectorConfig(domain="number")
-                ),
                 vol.Optional(
                     CONF_BALANCING_INTERVAL_DAYS,
                     default=self._config_entry.data.get(
@@ -1229,12 +1197,6 @@ class EnergyOptimizerOptionsFlow(config_entries.OptionsFlow):
                     selector.EntitySelectorConfig(domain=["input_datetime", "sensor", "time"])
                 ),
                 vol.Optional(
-                    CONF_PV_FORECAST_SENSOR,
-                    default=self._config_entry.data.get(CONF_PV_FORECAST_SENSOR),
-                ): selector.EntitySelector(
-                    selector.EntitySelectorConfig(domain="sensor")
-                ),
-                vol.Optional(
                     CONF_PV_FORECAST_TODAY,
                     default=self._config_entry.data.get(CONF_PV_FORECAST_TODAY),
                 ): selector.EntitySelector(
@@ -1298,12 +1260,6 @@ class EnergyOptimizerOptionsFlow(config_entries.OptionsFlow):
 
         schema = vol.Schema(
             {
-                vol.Optional(
-                    CONF_TODAY_LOAD_SENSOR,
-                    default=self._config_entry.data.get(CONF_TODAY_LOAD_SENSOR),
-                ): selector.EntitySelector(
-                    selector.EntitySelectorConfig(domain="sensor")
-                ),
                 vol.Optional(
                     CONF_LOAD_USAGE_00_04,
                     default=self._config_entry.data.get(CONF_LOAD_USAGE_00_04),

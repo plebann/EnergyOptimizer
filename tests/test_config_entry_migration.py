@@ -190,7 +190,7 @@ async def test_migration_is_idempotent(monkeypatch: pytest.MonkeyPatch) -> None:
     hass.config_entries.async_update_entry.assert_any_call(entry, version=3)
     hass.config_entries.async_update_entry.assert_any_call(entry, version=4)
     hass.config_entries.async_update_entry.assert_any_call(entry, version=5)
-    assert entry.version == 7
+    assert entry.version == 8
 
 
 @pytest.mark.asyncio
@@ -209,7 +209,7 @@ async def test_migration_tolerates_entry_without_old_entities(
     hass.config_entries.async_update_entry.assert_any_call(entry, version=3)
     hass.config_entries.async_update_entry.assert_any_call(entry, version=4)
     hass.config_entries.async_update_entry.assert_any_call(entry, version=5)
-    assert entry.version == 7
+    assert entry.version == 8
 
 
 @pytest.mark.asyncio
@@ -225,16 +225,16 @@ async def test_max_sell_energy_key_removed_on_migration(
 
     assert await async_migrate_entry(hass, entry)
 
-    assert entry.version == 7
+    assert entry.version == 8
     assert "max_sell_energy" not in entry.data
     registry.async_update_entity.assert_not_called()
 
 
 @pytest.mark.asyncio
-async def test_new_entry_v7_does_not_run_migration(
+async def test_new_entry_v8_does_not_run_migration(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    hass, entry, _ = _migration_context(version=7)
+    hass, entry, _ = _migration_context(version=8)
     async_get = MagicMock()
     monkeypatch.setattr(
         "custom_components.energy_optimizer.er.async_get",
@@ -260,7 +260,7 @@ async def test_v4_to_v5_renames_charge_current_entity_key(
 
     assert await async_migrate_entry(hass, entry)
 
-    assert entry.version == 7
+    assert entry.version == 8
     assert "charge_current_entity" not in entry.data
     assert entry.data["grid_charge_current_entity"] == "number.charge_current"
     registry.async_update_entity.assert_not_called()
@@ -279,7 +279,7 @@ async def test_v4_without_old_key_only_bumps_version(
 
     assert await async_migrate_entry(hass, entry)
 
-    assert entry.version == 7
+    assert entry.version == 8
     assert "charge_current_entity" not in entry.data
     assert "grid_charge_current_entity" not in entry.data
     assert entry.data["work_mode_entity"] == "select.mode"
@@ -298,7 +298,7 @@ async def test_v5_to_v6_renames_max_charge_current_entity_key(
 
     assert await async_migrate_entry(hass, entry)
 
-    assert entry.version == 7
+    assert entry.version == 8
     assert "max_charge_current_entity" not in entry.data
     assert entry.data["charge_current_entity"] == "number.max_charge_current"
 
@@ -316,7 +316,7 @@ async def test_v5_without_old_key_only_bumps_version(
 
     assert await async_migrate_entry(hass, entry)
 
-    assert entry.version == 7
+    assert entry.version == 8
     assert "charge_current_entity" not in entry.data
     assert "grid_charge_current_entity" not in entry.data
     assert entry.data["work_mode_entity"] == "select.mode"
@@ -337,7 +337,7 @@ async def test_v4_with_both_legacy_charge_keys_migrates_to_distinct_keys(
 
     assert await async_migrate_entry(hass, entry)
 
-    assert entry.version == 7
+    assert entry.version == 8
     assert entry.data["grid_charge_current_entity"] == "number.charge_current"
     assert entry.data["charge_current_entity"] == "number.max_charge_current"
 
@@ -357,7 +357,7 @@ async def test_v6_entry_only_runs_buy_window_rename(
 
     assert await async_migrate_entry(hass, entry)
 
-    assert entry.version == 7
+    assert entry.version == 8
     assert entry.data["charge_current_entity"] == "number.max_charge_current"
     assert entry.data["grid_charge_current_entity"] == "number.grid_charge_current"
     versions = [
@@ -365,7 +365,7 @@ async def test_v6_entry_only_runs_buy_window_rename(
         for c in hass.config_entries.async_update_entry.call_args_list
         if "version" in c.kwargs
     ]
-    assert versions == [7]
+    assert versions == [7, 8]
 
 
 @pytest.mark.asyncio
@@ -406,7 +406,7 @@ async def test_v6_to_v7_renames_buy_window_entities_with_default_ids(
             new_unique_id="entry-1_day_buy_next_window",
         ),
     ]
-    assert entry.version == 7
+    assert entry.version == 8
 
 
 @pytest.mark.asyncio
@@ -437,9 +437,63 @@ async def test_v6_to_v7_keeps_customized_entity_ids(
     registry.async_generate_entity_id.assert_not_called()
 
 
+@pytest.mark.asyncio
+async def test_migrate_v7_drops_settings_the_runtime_no_longer_reads() -> None:
+    hass, entry, _ = _migration_context(version=7)
+    entry.data = {
+        "price_sensor": "sensor.price",
+        "tomorrow_price_sensor": "sensor.tomorrow_price",
+        "today_load_sensor": "sensor.load_usage_daily",
+        "pv_forecast_sensor": "sensor.pv_forecast",
+        "battery_capacity_entity": "number.capacity",
+        "sell_price_sensor": "sensor.sell_price",
+        "battery_capacity_ah": 100,
+    }
+
+    assert await async_migrate_entry(hass, entry)
+
+    assert entry.data == {
+        "sell_price_sensor": "sensor.sell_price",
+        "battery_capacity_ah": 100,
+    }
+    assert entry.version == 8
+
+
+@pytest.mark.asyncio
+async def test_migrate_v7_warns_when_only_legacy_price_sensor_was_set(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    hass, entry, _ = _migration_context(version=7)
+    entry.data = {"price_sensor": "sensor.price"}
+
+    with caplog.at_level("WARNING"):
+        assert await async_migrate_entry(hass, entry)
+
+    assert entry.data == {}
+    assert "sensor.price" in caplog.text
+    assert "sell price sensor" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_migrate_v7_does_not_warn_when_sell_price_sensor_is_set(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    hass, entry, _ = _migration_context(version=7)
+    entry.data = {
+        "price_sensor": "sensor.price",
+        "sell_price_sensor": "sensor.sell_price",
+    }
+
+    with caplog.at_level("WARNING"):
+        assert await async_migrate_entry(hass, entry)
+
+    assert entry.data == {"sell_price_sensor": "sensor.sell_price"}
+    assert caplog.text == ""
+
+
 def test_config_flow_version_matches_latest_migration() -> None:
     from custom_components.energy_optimizer.config_flow import (
         EnergyOptimizerConfigFlow,
     )
 
-    assert EnergyOptimizerConfigFlow.VERSION == 7
+    assert EnergyOptimizerConfigFlow.VERSION == 8

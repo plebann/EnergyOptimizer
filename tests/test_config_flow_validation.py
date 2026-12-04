@@ -150,7 +150,6 @@ def test_validate_price_entities_validates_optional_buy_and_sell_sources() -> No
     result = asyncio.run(
         flow._validate_price_entities(
             {
-                "price_sensor": "sensor.price",
                 "buy_price_sensor": "sensor.buy_price",
                 "sell_price_sensor": "sensor.sell_price",
             }
@@ -172,7 +171,6 @@ def test_validate_price_entities_rejects_non_numeric_buy_source() -> None:
     result = asyncio.run(
         flow._validate_price_entities(
             {
-                "price_sensor": "sensor.price",
                 "buy_price_sensor": "sensor.buy_price",
             }
         )

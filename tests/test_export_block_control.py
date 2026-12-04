@@ -15,8 +15,8 @@ from custom_components.energy_optimizer.const import (
     CONF_INVERTER_EXPORT_SURPLUS_SWITCH,
     CONF_INVERTER_OFFGRID_SWITCH,
     CONF_LOAD_USAGE_12_16,
-    CONF_PRICE_SENSOR,
     CONF_PV_FORECAST_TODAY,
+    CONF_SELL_PRICE_SENSOR,
     DOMAIN,
 )
 from custom_components.energy_optimizer.decision_engine.export_block_control import (
@@ -58,7 +58,7 @@ def _setup_hass(
     entry.domain = DOMAIN
     entry.options = {}
     entry.data = {
-        CONF_PRICE_SENSOR: _PRICE_ENTITY,
+        CONF_SELL_PRICE_SENSOR: _PRICE_ENTITY,
         CONF_PV_FORECAST_TODAY: _PV_ENTITY,
         CONF_LOAD_USAGE_12_16: _LOAD_ENTITY,
         CONF_BATTERY_SOC_SENSOR: _SOC_ENTITY,
@@ -261,3 +261,17 @@ async def test_effectively_zero_price_uses_export_control(
 
     assert decision["action"] == "block_export_offgrid"
     assert hass.services.async_call.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_legacy_price_sensor_alone_does_not_drive_export_control() -> None:
+    """Only the sell price sensor counts; a stored legacy price_sensor is ignored."""
+    hass = _setup_hass()
+    entry = hass.config_entries.async_get_entry.return_value
+    del entry.data[CONF_SELL_PRICE_SENSOR]
+    entry.data["price_sensor"] = _PRICE_ENTITY
+
+    decision = await async_run_export_block_control(hass, entry_id=_ENTRY_ID)
+
+    assert _service_calls(hass) == []
+    assert decision["reason"] == "missing_sell_price_sensor"

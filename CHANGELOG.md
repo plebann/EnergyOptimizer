@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- The hidden `price_sensor` fallback for Export Block Control is gone (#107). The config flow stopped offering `price_sensor`, but a value saved by an older version still enabled the action and fed it a price. Export Block Control now runs only when `sell_price_sensor` is configured; the config entry migration (version 8) deletes the stored `price_sensor` and logs a warning when no `sell_price_sensor` is set.
+- Removed `tomorrow_price_sensor`, `today_load_sensor`, `pv_forecast_sensor` and `battery_capacity_entity` from the config and options flows (#107). No runtime code read them, so their values had no effect; the same migration deletes the stored values.
+
 ### Changed
 
 - Every Market Window (Night Buy, Day Buy, Morning Sell, Evening Sell, Consume, High-Tariff) is now read from one immutable snapshot returned by the Market Window Resolver instead of being parsed back from the integration's own window sensors (epic #69, ADR 0003). Decisions, the scheduler and the window sensors read the same snapshot; a window that cannot be resolved becomes a Default Market Window with the same hours as before, and its source (plan, prices, config entity, default) is recorded in decision details and the scheduled-actions diagnostics. Sensor states and attributes and decision outcomes are unchanged. The old `resolve_*` window helpers, `get_internal_window_price` and `get_internal_sensor_entity_id` are removed.

@@ -60,8 +60,6 @@ _BATTERY_PARAMS_SUBMISSION: dict[str, float] = {
 def _options_submission(max_discharge_power: float | None = None) -> dict:
     """Full options battery_params submission; omit the field when None."""
     data = dict(_BATTERY_PARAMS_SUBMISSION)
-    # Provide a valid entity id so EntitySelector default (None) is not hit.
-    data["battery_capacity_entity"] = "number.capacity"
     if max_discharge_power is not None:
         data[CONF_MAX_DISCHARGE_POWER] = max_discharge_power
     return data
