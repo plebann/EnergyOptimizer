@@ -34,6 +34,7 @@ from custom_components.energy_optimizer.decision_engine.evening_sell import (
 from custom_components.energy_optimizer.decision_engine.sell_base import SellRequest
 from custom_components.energy_optimizer.calculations.price_windows import ArbitrageBuyHourResult
 from custom_components.energy_optimizer.market_windows import (
+    LowTariff,
     MarketWindows,
     MarketWindowSource,
     RankedMarketWindow,
@@ -339,7 +340,7 @@ async def test_evening_sell_uses_next_day_qualifying_buy_hour(
     def _find(_prices, _entity_id, **kwargs):
         bounds["start"] = kwargs["start_local"]
         bounds["end"] = kwargs["end_local"]
-        bounds["max_buy_price"] = kwargs["max_buy_price"]
+        bounds["kwargs"] = set(kwargs)
         return ArbitrageBuyHourResult(
             datetime(2026, 2, 25, 1, tzinfo=timezone.utc),
             200.0,
@@ -362,10 +363,11 @@ async def test_evening_sell_uses_next_day_qualifying_buy_hour(
 
     await async_run_evening_sell(hass, entry_id="entry-1", margin=1.0)
 
-    assert bounds["start"].hour == 18
+    # The high tariff is active by default, so the search starts with the low tariff.
+    assert bounds["start"] == datetime(2026, 2, 24, 22, tzinfo=_NOW.tzinfo)
     assert bounds["end"].date() == datetime(2026, 2, 25).date()
     assert bounds["end"].hour == 4
-    assert bounds["max_buy_price"] == 240.0
+    assert "max_buy_price" not in bounds["kwargs"]
     assert forecast_windows == [(18, 1), (17, 18)]
     assert outcomes[-1].details["sell_horizon_mode"] == "arbitrage"
     assert outcomes[-1].details["arbitrage_hour"] == 1
@@ -376,45 +378,203 @@ async def test_evening_sell_uses_next_day_qualifying_buy_hour(
 
 
 @pytest.mark.asyncio
-async def test_evening_sell_without_qualifying_buy_price_requires_pv_sufficiency(
+async def test_evening_sell_without_qualifying_buy_hour_keeps_reserve_to_night_buy_start(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Above the Night Buy price limit the reserve ends at the Morning Charge start."""
     config = _base_config()
     config[CONF_BUY_PRICE_SENSOR] = "sensor.buy_price"
-    states = _base_states()
-    hass = _setup_hass(config, states, windows=_windows(night_buy=_default_night_buy()))
+    hass = _setup_hass(config, _base_states(), windows=_windows(night_buy_start_hour=1))
     outcomes: list = []
     _patch_common(monkeypatch, outcomes)
-
-    local_now = datetime(2026, 2, 24, 17, tzinfo=timezone.utc)
-    monkeypatch.setattr(f"{EVENING}.dt_util.as_local", lambda _dt: local_now)
+    monkeypatch.setattr(f"{EVENING}.dt_util.as_local", lambda _dt: _NOW)
     monkeypatch.setattr(f"{EVENING}.get_buy_price_payload", lambda *args, **kwargs: [{}])
-    captured_max_buy_price: float | None = 0.0
+    monkeypatch.setattr(
+        f"{EVENING}.find_first_arbitrage_buy_hour",
+        lambda *args, **kwargs: ArbitrageBuyHourResult(
+            None, None, None, "margin_not_reached"
+        ),
+    )
+    forecast_windows: list[tuple[int, int]] = []
 
-    def _find(*args, **kwargs):
-        nonlocal captured_max_buy_price
-        captured_max_buy_price = kwargs["max_buy_price"]
-        return ArbitrageBuyHourResult(None, None, None, "margin_not_reached")
+    async def _hp(_hass, _config, *, start_hour, end_hour):
+        forecast_windows.append((start_hour, end_hour))
+        return 1.0, {}
 
-    monkeypatch.setattr(f"{EVENING}.find_first_arbitrage_buy_hour", _find)
-    monkeypatch.setattr(f"{EVENING}.get_heat_pump_forecast_window", AsyncMock(return_value=(1.0, {})))
+    monkeypatch.setattr(f"{EVENING}.get_heat_pump_forecast_window", _hp)
     monkeypatch.setattr(f"{EVENING}.get_pv_forecast_window", lambda *args, **kwargs: (2.0, {}))
     monkeypatch.setattr(f"{EVENING}.calculate_losses", lambda *args, **kwargs: (0.0, 0.0))
     monkeypatch.setattr(f"{EVENING}.calculate_battery_reserve", lambda *args, **kwargs: 10.0)
+    monkeypatch.setattr(f"{EVENING}.calculate_surplus_energy", lambda *args, **kwargs: 5.0)
+
+    await async_run_evening_sell(hass, entry_id="entry-1", margin=1.0)
+
+    assert outcomes[-1].action_type == "high_sell"
+    assert forecast_windows == [(18, 1), (17, 18)]
+    assert outcomes[-1].details["sell_horizon_mode"] == "night_buy_window"
+    assert outcomes[-1].details["arbitrage_reason"] == "margin_not_reached"
+    assert outcomes[-1].details["buy_window_price_limit"] == 240.0
+    assert outcomes[-1].history_windows == [["sr", 18, "next_h", 1, "nb_s", True]]
+
+
+@pytest.mark.asyncio
+async def test_evening_sell_in_active_low_tariff_searches_from_the_sell_window_end(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With the low tariff active the next hour can qualify, leaving no reserve."""
+    config = _base_config()
+    config[CONF_BUY_PRICE_SENSOR] = "sensor.buy_price"
+    windows = replace(
+        _windows(night_buy_start_hour=1),
+        low_tariff=LowTariff(
+            active=True,
+            start=_NOW + timedelta(days=2),
+            source=MarketWindowSource.CONFIG_ENTITY,
+        ),
+    )
+    hass = _setup_hass(config, _base_states(), windows=windows)
+    outcomes: list = []
+    _patch_common(monkeypatch, outcomes)
+    monkeypatch.setattr(f"{EVENING}.dt_util.as_local", lambda _dt: _NOW)
+    monkeypatch.setattr(f"{EVENING}.get_buy_price_payload", lambda *args, **kwargs: [{}])
+    bounds: dict[str, object] = {}
+
+    def _find(_prices, _entity_id, **kwargs):
+        bounds["start"] = kwargs["start_local"]
+        return ArbitrageBuyHourResult(kwargs["start_local"], 200.0, 500.0, "enabled")
+
+    monkeypatch.setattr(f"{EVENING}.find_first_arbitrage_buy_hour", _find)
+    forecast_windows: list[tuple[int, int]] = []
+
+    async def _hp(_hass, _config, *, start_hour, end_hour):
+        forecast_windows.append((start_hour, end_hour))
+        return 1.0, {}
+
+    monkeypatch.setattr(f"{EVENING}.get_heat_pump_forecast_window", _hp)
+    monkeypatch.setattr(f"{EVENING}.calculate_battery_reserve", lambda *args, **kwargs: 10.0)
+    surplus_inputs: dict[str, float] = {}
+
+    def _surplus(reserve, required, pv):
+        surplus_inputs.update(reserve=reserve, required=required, pv=pv)
+        return 5.0
+
+    monkeypatch.setattr(f"{EVENING}.calculate_surplus_energy", _surplus)
+
+    await async_run_evening_sell(hass, entry_id="entry-1", margin=1.0)
+
+    assert bounds["start"] == datetime(2026, 2, 24, 18, tzinfo=_NOW.tzinfo)
+    assert outcomes[-1].action_type == "high_sell"
+    assert outcomes[-1].details["sell_horizon_mode"] == "arbitrage"
+    # Only the sell hour itself is forecast: the reserve window is empty.
+    assert forecast_windows == [(17, 18)]
+    assert surplus_inputs == {"reserve": 10.0, "required": 0.0, "pv": 0.0}
+
+
+def _patch_no_pv_sufficiency(
+    monkeypatch: pytest.MonkeyPatch, forecast_windows: list[tuple[int, int]]
+) -> None:
+    """Patch a surplus-sell run whose next day never reaches PV sufficiency."""
+
+    async def _hp(_hass, _config, *, start_hour, end_hour):
+        forecast_windows.append((start_hour, end_hour))
+        return 1.0, {}
+
+    monkeypatch.setattr(f"{EVENING}.dt_util.as_local", lambda _dt: _NOW)
+    monkeypatch.setattr(f"{EVENING}.get_buy_price_payload", lambda *args, **kwargs: [{}])
+    monkeypatch.setattr(
+        f"{EVENING}.find_first_arbitrage_buy_hour",
+        MagicMock(side_effect=AssertionError("no arbitrage search expected")),
+    )
+    monkeypatch.setattr(f"{EVENING}.get_heat_pump_forecast_window", _hp)
+    monkeypatch.setattr(f"{EVENING}.get_pv_forecast_window", lambda *args, **kwargs: (2.0, {}))
+    monkeypatch.setattr(f"{EVENING}.calculate_losses", lambda *args, **kwargs: (0.0, 0.0))
+    monkeypatch.setattr(f"{EVENING}.calculate_battery_reserve", lambda *args, **kwargs: 12.0)
     monkeypatch.setattr(
         f"{EVENING}.calculate_sufficiency_window",
         lambda **kwargs: (9.0, 8.0, 1.0, 13, False),
     )
 
+
+def _day_buy_tomorrow(price: float) -> ResolvedMarketWindow:
+    start = datetime.combine(
+        _NOW.date() + timedelta(days=1), time(14), tzinfo=_NOW.tzinfo
+    )
+    return ResolvedMarketWindow(
+        start=start,
+        end=start + timedelta(hours=2),
+        price=price,
+        source=MarketWindowSource.PLAN,
+    )
+
+
+@pytest.mark.asyncio
+async def test_evening_sell_below_night_buy_limit_without_day_buy_price_does_not_sell(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Neither the Night Buy nor the Day Buy price is known: both gates fail closed."""
+    config = _base_config()
+    config[CONF_BUY_PRICE_SENSOR] = "sensor.buy_price"
+    hass = _setup_hass(
+        config, _base_states(), windows=_windows(night_buy=_default_night_buy())
+    )
+    outcomes: list = []
+    _patch_common(monkeypatch, outcomes)
+    _patch_no_pv_sufficiency(monkeypatch, [])
+
     await async_run_evening_sell(hass, entry_id="entry-1", margin=1.0)
 
     assert outcomes[-1].action_type == "no_action"
+    assert "Day Buy Window price limit" in (outcomes[-1].reason or "")
     assert outcomes[-1].details["sell_horizon_mode"] == "normal"
-    assert outcomes[-1].details["arbitrage_reason"] == "margin_not_reached"
-    assert captured_max_buy_price is None
     assert outcomes[-1].details["buy_window_reference_price"] is None
     assert outcomes[-1].details["buy_window_reference_source"] == "default"
     assert outcomes[-1].details["buy_window_price_limit"] is None
+    assert outcomes[-1].details["day_buy_price_limit"] is None
+
+
+@pytest.mark.asyncio
+async def test_evening_sell_below_night_buy_limit_keeps_reserve_to_day_buy_start(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Without PV sufficiency the reserve runs to a cheap enough Day Buy Window."""
+    config = _base_config()
+    config[CONF_BUY_PRICE_SENSOR] = "sensor.buy_price"
+    windows = replace(
+        _windows(primary_price=230.0), day_buy_next=_day_buy_tomorrow(150.0)
+    )
+    hass = _setup_hass(config, _base_states(), windows=windows)
+    outcomes: list = []
+    _patch_common(monkeypatch, outcomes)
+    forecast_windows: list[tuple[int, int]] = []
+    _patch_no_pv_sufficiency(monkeypatch, forecast_windows)
+
+    await async_run_evening_sell(hass, entry_id="entry-1", margin=1.0)
+
+    assert outcomes[-1].action_type == "sell"
+    assert forecast_windows[0] == (0, 14)
+    assert outcomes[-1].details["day_buy_price_limit"] == 180.0
+    assert outcomes[-1].history_windows == [["sr", 18, "next_h", 14, "db_s", True]]
+
+
+@pytest.mark.asyncio
+async def test_evening_sell_below_night_and_day_buy_limits_does_not_sell(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = _base_config()
+    config[CONF_BUY_PRICE_SENSOR] = "sensor.buy_price"
+    windows = replace(
+        _windows(primary_price=230.0), day_buy_next=_day_buy_tomorrow(200.0)
+    )
+    hass = _setup_hass(config, _base_states(), windows=windows)
+    outcomes: list = []
+    _patch_common(monkeypatch, outcomes)
+    _patch_no_pv_sufficiency(monkeypatch, [])
+
+    await async_run_evening_sell(hass, entry_id="entry-1", margin=1.0)
+
+    assert outcomes[-1].action_type == "no_action"
+    assert outcomes[-1].details["day_buy_reference_price"] == 200.0
+    assert outcomes[-1].details["day_buy_price_limit"] == 240.0
 
 
 @pytest.mark.asyncio
@@ -994,38 +1154,3 @@ async def test_evening_sell_reads_one_snapshot_per_run(
 
     assert resolver.windows.call_count == 1
     assert strategy.windows == _windows()
-
-
-@pytest.mark.asyncio
-async def test_evening_sell_default_night_buy_searches_to_tomorrows_start_hour(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Without a resolved Night Buy Window the search runs to tomorrow's start hour."""
-    config = _base_config()
-    config[CONF_BUY_PRICE_SENSOR] = "sensor.buy_price"
-    hass = _setup_hass(
-        config, _base_states(), windows=_windows(night_buy=_default_night_buy())
-    )
-    outcomes: list = []
-    _patch_common(monkeypatch, outcomes)
-    monkeypatch.setattr(f"{EVENING}.dt_util.as_local", lambda _dt: _NOW)
-    monkeypatch.setattr(f"{EVENING}.get_buy_price_payload", lambda *args, **kwargs: [{}])
-    bounds: dict[str, object] = {}
-
-    def _find(_prices, _entity_id, **kwargs):
-        bounds["end"] = kwargs["end_local"]
-        return ArbitrageBuyHourResult(None, None, None, "margin_not_reached")
-
-    monkeypatch.setattr(f"{EVENING}.find_first_arbitrage_buy_hour", _find)
-    monkeypatch.setattr(f"{EVENING}.get_heat_pump_forecast_window", AsyncMock(return_value=(1.0, {})))
-    monkeypatch.setattr(f"{EVENING}.get_pv_forecast_window", lambda *args, **kwargs: (2.0, {}))
-    monkeypatch.setattr(f"{EVENING}.calculate_losses", lambda *args, **kwargs: (0.0, 0.0))
-    monkeypatch.setattr(f"{EVENING}.calculate_battery_reserve", lambda *args, **kwargs: 10.0)
-    monkeypatch.setattr(
-        f"{EVENING}.calculate_sufficiency_window",
-        lambda **kwargs: (9.0, 8.0, 1.0, 13, False),
-    )
-
-    await async_run_evening_sell(hass, entry_id="entry-1", margin=1.0)
-
-    assert bounds["end"] == datetime(2026, 2, 25, 22, tzinfo=_NOW.tzinfo)

@@ -13,11 +13,14 @@ from custom_components.energy_optimizer.const import (
     CONF_BUY_PRICE_SENSOR,
     CONF_HIGH_TARIFF_END_HOUR_SENSOR,
     CONF_HIGH_TARIFF_START_HOUR_SENSOR,
+    CONF_LOW_TARIFF_END_SENSOR,
+    CONF_LOW_TARIFF_START_SENSOR,
     CONF_SELL_PRICE_SENSOR,
     DOMAIN,
 )
 from custom_components.energy_optimizer.market_windows import (
     CoordinatorMarketWindowResolver,
+    LowTariff,
     MarketWindows,
     MarketWindowSource,
     RankedMarketWindow,
@@ -108,6 +111,7 @@ ALL_WINDOW_FIELDS = frozenset(
         "morning_sell_buy_reference",
         "high_tariff_start",
         "high_tariff_end",
+        "low_tariff",
     }
 )
 
@@ -408,6 +412,13 @@ class TestDefaultMarketWindows:
         assert defaults.high_tariff_start == ResolvedHour(15, MarketWindowSource.DEFAULT)
         assert defaults.high_tariff_end == ResolvedHour(13, MarketWindowSource.DEFAULT)
 
+    def test_low_tariff_defaults_to_high_tariff_active_until_22_today(self) -> None:
+        defaults = default_market_windows(_dt(8, 12))
+
+        assert defaults.low_tariff == LowTariff(
+            active=False, start=_dt(8, 22), source=MarketWindowSource.DEFAULT
+        )
+
     def test_morning_sell_buy_reference_defaults_to_the_hour_after_the_sell_until_tariff_end(
         self,
     ) -> None:
@@ -702,6 +713,86 @@ class TestCoordinatorMarketWindowResolverHighTariff:
         snapshot = resolver.windows(NOW)
         assert snapshot.high_tariff_start == ResolvedHour(15, MarketWindowSource.DEFAULT)
         assert snapshot.high_tariff_end == ResolvedHour(13, MarketWindowSource.DEFAULT)
+
+    @staticmethod
+    def _low_tariff_resolver(
+        start: object, end: object
+    ) -> CoordinatorMarketWindowResolver:
+        return _resolver(
+            hass=_hass({"sensor.low_start": start, "sensor.low_end": end}),
+            entry=_entry(
+                **{
+                    CONF_LOW_TARIFF_START_SENSOR: "sensor.low_start",
+                    CONF_LOW_TARIFF_END_SENSOR: "sensor.low_end",
+                }
+            ),
+        )
+
+    def test_low_tariff_start_before_end_means_the_high_tariff_is_active(self) -> None:
+        # Friday noon: the low tariff starts tonight and lasts the weekend.
+        resolver = self._low_tariff_resolver(
+            "2026-05-08T22:00:00+02:00", "2026-05-11T06:00:00+02:00"
+        )
+
+        assert resolver.windows(NOW).low_tariff == LowTariff(
+            active=False, start=_dt(8, 22), source=MarketWindowSource.CONFIG_ENTITY
+        )
+
+    def test_low_tariff_end_before_start_means_the_low_tariff_is_active(self) -> None:
+        # A weekend day: the running period ends Monday 06:00, the next starts 13:00.
+        resolver = self._low_tariff_resolver(
+            "2026-05-11T13:00:00+02:00", "2026-05-11T06:00:00+02:00"
+        )
+
+        assert resolver.windows(NOW).low_tariff == LowTariff(
+            active=True, start=_dt(11, 13), source=MarketWindowSource.CONFIG_ENTITY
+        )
+
+    def test_low_tariff_bounds_compare_as_instants_in_the_repeated_dst_hour(
+        self,
+    ) -> None:
+        # 02:45 CEST is half an hour before 02:15 CET, though later on the clock.
+        resolver = self._low_tariff_resolver(
+            "2026-10-25T02:15:00+01:00", "2026-10-25T02:45:00+02:00"
+        )
+
+        assert resolver.windows(NOW).low_tariff.active is True
+
+    def test_low_tariff_reads_a_naive_state_as_local_time(self) -> None:
+        resolver = self._low_tariff_resolver(
+            "2026-05-08 22:00:00", "2026-05-11 06:00:00"
+        )
+
+        assert resolver.windows(NOW).low_tariff.start == _dt(8, 22)
+
+    @pytest.mark.parametrize(
+        ("start", "end"),
+        [
+            ("2026-05-08T22:00:00+02:00", "unavailable"),
+            ("soon", "2026-05-11T06:00:00+02:00"),
+            ("22", "6"),
+            ("2026-05-08", "2026-05-11T06:00:00+02:00"),
+            ("2026-05-08T22:00:00+02:00", "2026-05-11"),
+        ],
+    )
+    def test_low_tariff_without_two_valid_dates_falls_back_to_the_default(
+        self, start: str, end: str
+    ) -> None:
+        resolver = self._low_tariff_resolver(start, end)
+
+        assert resolver.windows(NOW).low_tariff == LowTariff(
+            active=False, start=_dt(8, 22), source=MarketWindowSource.DEFAULT
+        )
+
+    def test_low_tariff_with_one_entity_configured_falls_back_to_the_default(
+        self,
+    ) -> None:
+        resolver = _resolver(
+            hass=_hass({"sensor.low_start": "2026-05-11T13:00:00+02:00"}),
+            entry=_entry(**{CONF_LOW_TARIFF_START_SENSOR: "sensor.low_start"}),
+        )
+
+        assert resolver.windows(NOW).low_tariff.source is MarketWindowSource.DEFAULT
 
     def test_default_day_buy_windows_end_at_the_configured_tariff_start(self) -> None:
         resolver = _resolver(

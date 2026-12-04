@@ -20,6 +20,8 @@ from .const import (
     CONF_BUY_PRICE_SENSOR,
     CONF_HIGH_TARIFF_END_HOUR_SENSOR,
     CONF_HIGH_TARIFF_START_HOUR_SENSOR,
+    CONF_LOW_TARIFF_END_SENSOR,
+    CONF_LOW_TARIFF_START_SENSOR,
     CONF_SELL_PRICE_SENSOR,
     DOMAIN,
     NIGHT_BUY_WINDOW_END_HOUR,
@@ -162,6 +164,19 @@ class ResolvedHour:
 
 
 @dataclass(frozen=True, slots=True)
+class LowTariff:
+    """The low-tariff state: whether it is active now and when the next period starts.
+
+    `start` is the start of the next low-tariff period, so while `active` it
+    lies beyond the period that is running now.
+    """
+
+    active: bool
+    start: datetime
+    source: MarketWindowSource
+
+
+@dataclass(frozen=True, slots=True)
 class MarketWindows:
     """Every Market Window the decision engine reads, anchored at `now`."""
 
@@ -180,6 +195,7 @@ class MarketWindows:
     morning_sell_buy_reference: ResolvedMarketWindow
     high_tariff_start: ResolvedHour
     high_tariff_end: ResolvedHour
+    low_tariff: LowTariff
 
     def changed_from(self, previous: MarketWindows | None) -> frozenset[str]:
         """Return the window fields whose value differs from `previous`."""
@@ -264,6 +280,17 @@ def _default_ranked(
     )
 
 
+def _default_low_tariff(now: datetime) -> LowTariff:
+    """The high tariff is active and the low tariff starts today with the night range."""
+    return LowTariff(
+        active=False,
+        start=now.replace(
+            hour=NIGHT_BUY_WINDOW_START_HOUR, minute=0, second=0, microsecond=0
+        ),
+        source=MarketWindowSource.DEFAULT,
+    )
+
+
 def default_market_windows(
     now: datetime, *, reason: DefaultReason = "unavailable"
 ) -> MarketWindows:
@@ -338,6 +365,7 @@ def default_market_windows(
         high_tariff_end=ResolvedHour(
             DEFAULT_HIGH_TARIFF_END_HOUR, MarketWindowSource.DEFAULT
         ),
+        low_tariff=_default_low_tariff(now),
     )
 
 
@@ -431,6 +459,38 @@ def _parse_clock(state_value: object) -> time | None:
     if dt_value is not None:
         return dt_util.as_local(dt_value).time()
     return dt_util.parse_time(raw_value)
+
+
+def _parse_local_datetime(state_value: object) -> datetime:
+    """Parse a full date and time from an entity state into local time."""
+    raw_value = str(state_value)
+    # A date-only state would parse as midnight and pass for a real boundary.
+    dt_value = (
+        None
+        if dt_util.parse_date(raw_value) is not None
+        else dt_util.parse_datetime(raw_value)
+    )
+    if dt_value is None:
+        raise ValueError(f"{state_value!r} is not a date and time")
+    if dt_value.tzinfo is None:
+        dt_value = dt_value.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE)
+    return dt_util.as_local(dt_value)
+
+
+def _low_tariff(
+    bounds: tuple[datetime, datetime], source: MarketWindowSource
+) -> LowTariff:
+    """The low tariff is active when its next end comes before its next start.
+
+    Compared as instants: same-zone datetimes would otherwise compare by wall
+    time and ignore ``fold`` in the repeated DST hour.
+    """
+    start, end = bounds
+    return LowTariff(
+        active=end.astimezone(UTC) < start.astimezone(UTC),
+        start=start,
+        source=source,
+    )
 
 
 def _parse_hour_number(state_value: object) -> int:
@@ -761,6 +821,12 @@ class CoordinatorMarketWindowResolver:
             morning_sell_buy_reference=morning_sell_buy_reference,
             high_tariff_start=high_tariff_start,
             high_tariff_end=high_tariff_end,
+            low_tariff=_resolve(
+                [(MarketWindowSource.CONFIG_ENTITY, self._low_tariff_bounds)],
+                build=_low_tariff,
+                default=lambda _reason: _default_low_tariff(current),
+                name="Low-tariff period",
+            ),
         )
 
     # --- one chain per field kind ------------------------------------------
@@ -840,6 +906,14 @@ class CoordinatorMarketWindowResolver:
         if state is None or state.state in _UNAVAILABLE_STATES:
             return entity_id, None
         return entity_id, state.state
+
+    def _low_tariff_bounds(self) -> tuple[datetime, datetime] | None:
+        """Read the next low-tariff start and end; both entities are needed."""
+        _start_entity, raw_start = self._entity_state(CONF_LOW_TARIFF_START_SENSOR)
+        _end_entity, raw_end = self._entity_state(CONF_LOW_TARIFF_END_SENSOR)
+        if raw_start is None or raw_end is None:
+            return None
+        return _parse_local_datetime(raw_start), _parse_local_datetime(raw_end)
 
     def _config_hour(self, config_key: str, *, lowest: int, highest: int) -> int | None:
         """Read an hour inside [lowest, highest] from the configured entity."""

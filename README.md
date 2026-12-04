@@ -47,7 +47,7 @@ Both sensors publish the cheapest 8-quarter-hour (2-hour) sell-price window betw
 ## Configuration (UI-Only)
 
 - Mandatory: a buy price sensor or a sell price sensor (at least one), battery SOC sensor, battery power sensor, battery capacity/voltage/efficiency, max charge current, max export power, min/max SOC, the grid charge current entity, and at least one program SOC entity. Programs 2 and 4 also need their start-time entity when their SOC entity is configured.
-- Optional: further program SOC entities (up to 6) and start times for programs 1, 3, 5 and 6, PV forecast sensors, daily or windowed load sensors, high-tariff start/end hour sensors, work mode, charge/discharge current, export power and grid charge switch entities, export surplus and off-grid switches, BEV charging sensors, heat pump toggle with its forecast service, and balancing interval and PV threshold.
+- Optional: further program SOC entities (up to 6) and start times for programs 1, 3, 5 and 6, PV forecast sensors, daily or windowed load sensors, high-tariff start/end hour sensors, next low-tariff start/end date sensors, work mode, charge/discharge current, export power and grid charge switch entities, export surplus and off-grid switches, BEV charging sensors, heat pump toggle with its forecast service, and balancing interval and PV threshold.
 - Options flow: change the same settings after setup.
 
 ### Service Architecture
@@ -81,13 +81,13 @@ Each history record uses these compact keys:
 | `t` | Decision timestamp in local ISO 8601 format |
 | `s` | Scenario: `mc` morning charge, `ac` afternoon charge, `ms` morning sell, `es` evening sell, `ot` other |
 | `a` | Action: `c` charge, `e` secure energy, `s` sell, `n` no action, `r` sell restore, `o` other |
-| `r` | Compact decision reason. Sell horizon: `arb` arbitrage, `pv` PV sufficiency, `db` day-buy boundary, `sf` static fallback, `sun` sunset, `n` normal. Otherwise: `completed`, `balancing`, `no_surplus`, `no_sufficiency`, `other` |
+| `r` | Compact decision reason. Sell horizon: `arb` arbitrage, `pv` PV sufficiency, `db` day-buy boundary, `nb` night-buy boundary, `sf` static fallback, `sun` sunset, `n` normal. Otherwise: `completed`, `balancing`, `no_surplus`, `no_sufficiency`, `other` |
 | `v` | Applied values: `s` target SOC, `c` charge current, `e` export power |
 | `m` | Metrics: `g` charge gap, `n` needed reserve, `x` sell surplus, `q` required energy, `p` sell price, `b` arbitrage buy price, `m` arbitrage margin |
 | `w` | Final decision horizons, each as `[purpose, start_hour, start_kind, end_hour, end_kind, ends_tomorrow]` |
 
 The current purpose codes are `cr` (charge reserve) and `sr` (sell reserve).
-Boundary codes are `nb_e` (night buy end), `db_s` (day buy start), `nb_t_s` (tomorrow night buy start), `next_h` (next full hour),
+Boundary codes are `nb_e` (night buy end), `nb_s` (night buy start), `db_s` (day buy start), `nb_t_s` (tomorrow night buy start), `next_h` (next full hour),
 `day_e` (end of the current day), `pv_s` (PV sufficiency), `arb_b` (arbitrage buy hour), `tariff_e` (tariff end),
 `sw_e` (sell window end), and `sunset` (sunset).
 

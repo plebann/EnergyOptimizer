@@ -1,101 +1,116 @@
 # Sprzedaż w szczycie wieczornym — Opis akcji
 
-## Semantyka planu
-
-Cena i granica arbitrażu pochodzą z `night_buy_next_window`, czyli planu nocy
-22:00–06:00 identyfikowanego datą poranka. Przy chwilowym braku planu granicą
-awaryjną jest 22:00; brak danych nie tworzy pustego poprawnego planu.
-
 ## Cel
 
 Zarządzanie sprzedażą energii z magazynu wieczorem z użyciem dwóch okien sprzedaży:
 
-- **okno `A`** — wyższa cena wieczorna,
-- **okno `B`** — niższa cena wieczorna.
-
-## Aktualna granica horyzontu zapotrzebowania
-
-Dla każdego aktywnego okna A/B arbitrage jest możliwy tylko do pierwszej
-późniejszej godziny przed `night_buy_next_window`, w której średnia cena
-zakupu jest ściśle niższa od ceny tego okna sprzedaży pomniejszonej o
-`min_arbitrage_margin`. Bez takiej godziny energia jest zachowywana do
-jutrzejszej samowystarczalności PV; gdy jej nie ma, sprzedaż nie jest
-uruchamiana.
+- **okno `A`** — wyższa cena wieczorna (Primary Market Window),
+- **okno `B`** — niższa cena wieczorna (Secondary Market Window), jeśli ranking je wyznaczył.
 
 Logika działa niezależnie od kolejności czasowej okien (`A First` albo `B First`) i dla każdego wywołania rozstrzyga:
 
-- czy bieżące okno jest korzystniejsze niż cena jutrzejszego poranka,
+- czy sprzedaż w bieżącym oknie jest dozwolona,
+- do której godziny trzeba zachować rezerwę energii w magazynie,
 - ile energii można sprzedać w jednej pełnej godzinie według `max_export_power`,
 - czy sprzedaż ma zostać rozpoczęta, kontynuowana, czy zakończona przez `sell_restore`.
 
+## Źródło okien i cen
+
+Wszystkie okna są czytane z jednej migawki Market Window Resolvera na początku przebiegu:
+
+- **Okna sprzedaży `A`/`B`**: ranking okien sprzedaży z cen `sell_price_sensor` w godzinach 16:00–22:00 (sensor `evening_sell_window`). Bez cen przyjmowane jest okno 17:00 bez ceny.
+- **Cena jutrzejszego poranka**: Primary Market Window jutrzejszego Morning Sell (`morning_sell_window_tomorrow`).
+- **Okienko Morning Charge**: Night Buy Window (`night_buy_next_window`), czyli plan nocy 22:00–06:00 identyfikowany datą poranka. Jego początek to start Morning Charge, a jego cena to cena odkupu nocnego.
+- **Jutrzejsze Day Buy Window** (`day_buy_next_window`): okno dziennego zakupu dnia, w którym kończy się Night Buy Window.
+- **Stan taniej taryfy**: encje `low_tariff_start_sensor` i `low_tariff_end_sensor` (patrz niżej).
+
+## Stan taniej taryfy
+
+Dwie opcjonalne encje z pełną datą i godziną:
+
+- `low_tariff_start_sensor` — początek kolejnego okresu taniej taryfy,
+- `low_tariff_end_sensor` — koniec kolejnego okresu taniej taryfy.
+
+Jeśli początek wypada przed końcem, trwa droga taryfa. Jeśli koniec wypada przed początkiem, tania taryfa trwa teraz.
+
+Przykłady: w piątek o 21:00 początek to piątek 22:00, a koniec to poniedziałek 06:00. W sobotę o 17:00 koniec to poniedziałek 06:00, a początek to poniedziałek 13:00.
+
+Gdy którakolwiek encja nie jest skonfigurowana, jest niedostępna albo nie zawiera daty, przyjmowane jest, że trwa droga taryfa, a tania zaczyna się dziś o 22:00.
+
+Weekendy i święta nie mają osobnej reguły: wynikają z wartości tych encji i z cen.
+
 ## Wyzwalacz
 
-- Godzina głównego okna wieczornego `A`: `evening_max_price_hour_sensor` (domyślnie 17:00)
-- Opcjonalna godzina drugiego okna `B`: `evening_second_max_price_hour_sensor`
-- Możliwość ręcznego wywołania przez serwis `energy_optimizer.evening_peak_sell`
+- Godzina okna `A` i opcjonalnie okna `B` z rankingu okien sprzedaży; scheduler uruchamia akcję o pełnej godzinie każdego z nich.
+- Ręczne wywołanie przez serwis `energy_optimizer.evening_peak_sell`.
 
-## Wejścia (koncepcyjne)
+## Wejścia
 
-- Aktualny SOC baterii i parametry magazynu (pojemność, napięcie, sprawność)
-- Polityki SOC (limity minimalne/maksymalne)
+- Aktualny SOC baterii i parametry magazynu (pojemność, napięcie, sprawność, `min_soc`)
 - Docelowy SOC programu 5 (rozładowanie do sieci)
-- Cena okna `A` (`evening_max_price_sensor`)
-- Cena okna `B` (`evening_second_max_price_sensor`), jeśli skonfigurowana
-- Cena jutrzejszego porannego szczytu (`tomorrow_morning_max_price_sensor`)
-- Minimalna cena arbitrażu (`min_arbitrage_price`, PLN/kWh) — minimalny próg **Arbitrage Margin**
-- Arbitrage Buy Reference: cena `night_buy_next_window` (koszt nocnego odkupienia energii po dzisiejszej sprzedaży)
-- Przewidywane zużycie energii w oknie od teraz+1h do startu taryfy niskiej:
-  - Zużycie domowe (z czujników w okienkach 4-godzinnych)
-  - Zużycie Pompy Ciepła (integracja zewnętrzna)
-- Przewidywana produkcja PV (Solcast) z kompensacją prognozy (bez `pv_efficiency`)
+- Cena bieżącego okna sprzedaży, cena jutrzejszego Morning Sell
+- Cena i początek Night Buy Window, cena i początek jutrzejszego Day Buy Window
+- Godzinowe ceny zakupu z `buy_price_sensor`
+- Stan taniej taryfy
+- `min_arbitrage_price` (PLN/kWh) — próg marży dla godziny arbitrażu
+- Przewidywane zużycie w horyzoncie rezerwy:
+  - zużycie domowe (czujniki w okienkach 4-godzinnych),
+  - zużycie pompy ciepła (integracja zewnętrzna)
+- Przewidywana produkcja PV z `pv_efficiency` i kompensacją prognozy
 - Rzeczywista produkcja PV (`pv_production_sensor`) do ograniczenia nadwyżki
-- Straty dzienne falownika
+- Straty falownika
 - Margines bezpieczeństwa (domyślnie 1.1 = +10%)
-- Sensor godziny startu wysokiej taryfy: `high_tariff_start_hour_sensor` (domyślnie 22:00)
-- Maksymalna moc eksportu falownika (`max_export_power`) — używana jako cap energii możliwej do sprzedaży w jednej pełnej godzinie:
-   - `hourly_cap_kwh = max_export_power / 1000`
-- Encja trybu pracy falownika (`work_mode_entity`)
-- Encja limitu mocy eksportu (`export_power_entity`)
-- Tryb testowy sprzedaży (`test_sell_mode`)
+- Godzina końca wysokiej taryfy `high_tariff_end_hour_sensor` (domyślnie 13:00) — używana tylko jako koniec jutrzejszego okna, gdy nie ma planu Day Buy Window
+- `max_export_power` — limit mocy eksportu i cap energii jednej godziny sprzedaży: `hourly_cap_kwh = max_export_power / 1000`
+- `max_discharge_power` — limit mocy rozładowania DC
+- Encja trybu pracy falownika (`work_mode_entity`) i encja limitu mocy eksportu (`export_power_entity`)
+- Tryb testowy (`test_mode`)
 
-## Przebieg decyzji (wysoki poziom)
+## Reguły decyzji
 
-1. Scheduler uruchamia jedno lub dwa okna wieczorne, przekazując do logiki tylko metadane:
-   - czy bieżące okno to `A` czy `B`,
-   - czy jest to pierwsze czy drugie okno chronologicznie.
-2. Logika sprzedaży dla każdego wywołania:
-   - rozpoznaje bieżące okno (`A/B`) i jego pozycję (`first/second`),
-   - porównuje bieżącą cenę z ceną jutrzejszego poranka,
-   - oblicza bazowy `surplus_kwh`,
-   - dzieli sprzedaż pomiędzy okna zgodnie z regułami `A First` / `B First`,
-   - w drugim oknie może aktywnie zakończyć sprzedaż przez `sell_restore`.
+Reguły są stosowane osobno dla każdego okna `A`/`B`, z ceną tego okna.
 
-### Wspólne reguły
+### 1. Warunek ceny jutrzejszego poranka
 
-1. **Wczesne wyjście względem ceny jutro rano**
-   - Jeśli cena bieżącego okna nie jest wyższa niż cena jutro rano:
-     - w **pierwszym** oknie → `no_action`,
-     - w **drugim** oknie, jeśli sprzedaż jest aktywna → `sell_restore`.
+Cena bieżącego okna musi być wyższa niż cena jutrzejszego Morning Sell. W przeciwnym razie:
 
-2. **Bazowe wyliczenie nadwyżki**
-   - Gdy `current_window_price - night_buy_next_window_price > min_arbitrage_price`
-     używana jest ścieżka `high_sell`.
-   - Gdy margin nie przekracza progu lub brakuje ceny buy reference, używana jest ścieżka
-     `sell` (surplus sell, fail-closed dla high sell).
+- w **pierwszym** oknie → `no_action`,
+- w **drugim** oknie przy aktywnej sprzedaży → `sell_restore`.
 
-3. **Cap jednej godziny sprzedaży**
-   - `hourly_cap_kwh = max_export_power / 1000`
-   - To ograniczenie służy do podziału energii między okna `A` i `B`.
+Warunek jest pomijany, gdy cena jutrzejszego poranka jest nieznana, gdy brakuje ceny bieżącego okna albo gdy `buy_price_sensor` nie jest skonfigurowany.
 
-### Reguły podziału energii między okna
+### 2. Warunek ceny odkupu nocnego
+
+Sprawdzane jest, czy cena bieżącego okna jest wyższa niż `1.2 ×` cena Night Buy Window. Bez ceny Night Buy Window warunek jest niespełniony.
+
+### 3. Warunek 2 spełniony — sprzedaż z odkupem (`high_sell`)
+
+- Rezerwa jest liczona od końca okna sprzedaży do startu Morning Charge (początek Night Buy Window).
+- Arbitraż może ją skrócić: rezerwa kończy się na pierwszej godzinie, w której `cena zakupu + min_arbitrage_price < cena sprzedaży`.
+- Godzina arbitrażu jest szukana od początku taniej taryfy, a gdy tania taryfa już trwa, od końca okna sprzedaży. Szukanie kończy się przed startem Morning Charge.
+- Jeśli w przeszukiwanym zakresie brakuje ceny którejkolwiek godziny, arbitraż nie skraca rezerwy.
+- Gdy godzina arbitrażu wypada zaraz po oknie sprzedaży, rezerwa wynosi zero.
+- Nadwyżka bazowa: `max(0, rezerwa_magazynu + prognoza_PV - zapotrzebowanie)`.
+
+### 4. Warunek 2 niespełniony — sprzedaż samej nadwyżki (`sell`)
+
+Odkup w nocy się nie opłaca, więc sprzedawana jest tylko energia niepotrzebna do czasu, gdy jutro pojawi się PV albo tani zakup dzienny:
+
+- **Jutro PV osiąga samowystarczalność**: rezerwa jest liczona do godziny samowystarczalności.
+- **Nie osiąga, a cena bieżącego okna jest wyższa niż `1.2 ×` cena jutrzejszego Day Buy Window**: rezerwa jest liczona do początku Day Buy Window.
+- **W pozostałych przypadkach**: brak sprzedaży. Bez ceny Day Buy Window warunek jest niespełniony.
+
+Bilans jest liczony w dwóch oknach: dziś od godziny po bieżącej do 24:00 oraz jutro od 00:00 do końca rezerwy. Nadwyżka bazowa: `max(0, rezerwa_magazynu - (today_net + tomorrow_net))`.
+
+### 5. Podział energii między okna
+
+`hourly_cap_kwh = max_export_power / 1000` ogranicza energię jednej godziny sprzedaży.
 
 #### `A First`
 
-- W pierwszym oknie `A` sprzedawane jest:
-  - `min(surplus_kwh, hourly_cap_kwh)`
+- W pierwszym oknie `A` sprzedawane jest `min(surplus_kwh, hourly_cap_kwh)`.
 - W drugim oknie `B` sprzedawana jest tylko pozostałość.
 - Jeśli w drugim oknie nie ma już nadwyżki, a sprzedaż jest aktywna, uruchamiany jest `sell_restore`.
-- Jeśli `B` nie jest korzystniejsze niż jutro rano, `B` nie kontynuuje sprzedaży i przy aktywnej sprzedaży następuje `sell_restore`.
 
 #### `B First`
 
@@ -103,120 +118,97 @@ Logika działa niezależnie od kolejności czasowej okien (`A First` albo `B Fir
   - `reserved_for_A = min(surplus_kwh, hourly_cap_kwh)`
   - `overflow_for_B = max(0, surplus_kwh - reserved_for_A)`
 - `B` sprzedaje tylko `overflow_for_B`.
-- Późniejsze okno `A` sprzedaje:
-  - `min(surplus_kwh, hourly_cap_kwh)`
+- Późniejsze okno `A` sprzedaje `min(surplus_kwh, hourly_cap_kwh)`.
 - Jeśli w późniejszym `A` nie ma już nic do sprzedaży, a sprzedaż jest aktywna, uruchamiany jest `sell_restore`.
+
+## Ścieżki awaryjne
+
+- **Brak ceny bieżącego okna**: sprzedaż samej nadwyżki bez warunków cenowych. Rezerwa do jutrzejszej samowystarczalności PV, a gdy jej nie ma, do godziny końca wysokiej taryfy.
+- **Brak `buy_price_sensor`**: gdy `cena okna - cena Night Buy Window > min_arbitrage_price`, sprzedaż `high_sell` z rezerwą do 22:00; w przeciwnym razie sprzedaż samej nadwyżki jak wyżej.
+- **`buy_price_sensor` skonfigurowany, ale bez danych cenowych**: jak przy niespełnionym warunku 2.
 
 ## Diagram (Mermaid)
 
 ```mermaid
 graph TD
    A[Run evening peak sell window] --> B[Resolve window metadata]
-   B --> C[Compare current window price with tomorrow morning price]
+   B --> C{Price above tomorrow morning price}
+   C -->|no, first window| D[No action]
+   C -->|no, second window, sell active| E[Sell restore]
+   C -->|yes| F{Price above 1.2 x Night Buy price}
 
-   C --> D[No action in first window when price is not better]
-   C --> E[Run sell restore in second window when sell is active]
-   C --> F[Choose base path high sell or surplus sell]
+   F -->|yes| G[Search arbitrage hour from low tariff start to Morning Charge start]
+   G -->|found| H[Reserve to arbitrage hour]
+   G -->|not found| I[Reserve to Morning Charge start]
 
-   F --> G[Compute base sellable surplus]
-   G --> H[Apply window order rules]
+   F -->|no| J{PV sufficiency tomorrow}
+   J -->|yes| K[Reserve to PV sufficiency hour]
+   J -->|no| L{Price above 1.2 x Day Buy price}
+   L -->|yes| M[Reserve to Day Buy start]
+   L -->|no| D
 
-   H --> I[A First current A sell min surplus and hourly cap]
-   H --> J[A First current B sell remaining surplus]
-   H --> K[B First current B sell only overflow above reserve]
-   H --> L[B First current A sell min surplus and hourly cap]
-
-   I --> M[Prepare execution]
-   J --> N[Check whether sellable amount remains]
+   H --> N[Compute surplus above reserve]
+   I --> N
    K --> N
-   L --> N
-
-   N --> E
-   N --> O[No action when nothing remains and no sell is active]
-   N --> M
-
-   M --> P[Clamp by PV production and compute target SOC]
-   P --> Q[No action when target SOC is not below current SOC]
+   M --> N
+   N --> O[Apply A/B window order rules]
+   O --> P[Clamp by PV production, DC limit and export limit]
+   P --> Q[No action when target SOC is below min_soc or not below current SOC]
    P --> R[Persist restore and write inverter settings]
 ```
 
-### Szczegóły decyzyjne
+## Wykonanie sprzedaży
 
-**`high_sell`:**
+**Ograniczenia nadwyżki:**
 
-- Okno bazowe: `(bieżąca_godzina + 1) -> tariff_start_hour`.
-- Nadwyżka bazowa: `max(0, rezerwa + prognoza_PV - zapotrzebowanie)`.
-- Po obliczeniu nadwyżki stosowany jest podział `A/B` według `A First` / `B First`.
-- `action_type`: `high_sell`.
-
-**`surplus sell`:**
-
-- OKNO 2: `00:00 -> tariff_end`, z wyznaczeniem jutrzejszej godziny wystarczalności PV.
-- OKNO 1: `now+1 -> 24:00`, bilans dzisiejszego wieczoru.
-- Nadwyżka bazowa: `max(0, reserve_kwh - (today_net + tomorrow_net))`.
-- Po obliczeniu nadwyżki stosowany jest podział `A/B` według `A First` / `B First`.
-- `action_type`: `sell`.
-
-**Ograniczenie nadwyżki do produkcji PV:**
-- Jeśli dostępny `pv_production_sensor` i nadwyżka przekracza dzisiejszą produkcję PV, nadwyżka jest ograniczana.
-- Celem jest uniknięcie sprzedaży energii, która mogła pochodzić z ładowania z sieci.
-
-**Podział energii między okna:**
-- `A First`:
-   - `A = min(surplus_kwh, hourly_cap_kwh)`
-   - `B = pozostałość`, jeśli nadal opłacalna względem jutra rano
-- `B First`:
-   - `B = max(0, surplus_kwh - min(surplus_kwh, hourly_cap_kwh))`
-   - `A = min(surplus_kwh, hourly_cap_kwh)`
-
-**Zatrzymanie sprzedaży w drugim oknie:**
-- Jeśli drugie okno nie ma już korzystnej ceny lub nie ma sellable surplus, a sprzedaż jest aktywna, wywoływany jest `sell_restore`.
+- Do dzisiejszej produkcji PV (`pv_production_sensor`), gdy sensor jest dostępny. Celem jest uniknięcie sprzedaży energii, która mogła pochodzić z ładowania z sieci.
+- Do limitu DC: `max(0, max_discharge_power × sprawność × czas_okna - zużycie_w_oknie)`. Gdy limit nie zostawia energii do sprzedaży → `no_action`.
+- Do limitu eksportu: `max_export_power × czas_okna / 1000`.
 
 **Docelowy SOC:**
-- `target_soc = max(current_soc - kwh_to_soc(nadwyżka), min_soc)`.
-- W zapisie do encji SOC wartość jest zaokrąglana w górę do pełnego procenta.
+
+- Energia pobierana z magazynu: `(eksport + zużycie_w_oknie_sprzedaży) / sprawność`.
+- `raw_target_soc = current_soc - kwh_to_soc(energia)`; wynik jest zaokrąglany w dół do pełnego procenta.
+- Gdy zaokrąglony wynik wypada poniżej `min_soc`, sprzedaż jest pomijana (`no_action`, „insufficient battery energy above minimum SOC").
+- Gdy docelowy SOC nie jest niższy od bieżącego → `no_action`.
 
 **Moc eksportu:**
-- Formuła: `round((nadwyżka × 1000 + 250) / 100) × 100` W.
-- Minimum: 100 W.
+
+- `min(ceil(eksport_kwh / czas_okna × 100) × 10, max_export_power)` W.
 
 ## Wpływ na maszynę stanów
 
 - `NORMAL → SELLING_TO_GRID`, gdy bieżące okno uruchamia sprzedaż (`Export First` + docelowy SOC programu 5).
 - `SELLING_TO_GRID → NORMAL`, gdy drugie okno wywoła `sell_restore` albo gdy zadziała fallback restore z harmonogramu.
 
-## Efekty sterowania (koncepcyjne)
+## Efekty sterowania
 
 - Ustawienie trybu pracy falownika na `Export First`
 - Ustawienie docelowego SOC programu 5
 - Ustawienie limitu mocy eksportu dla wyliczonej ilości energii w danym oknie
+- Zapis danych do przywrócenia ustawień po sprzedaży
 - Wywołanie `sell_restore`, gdy drugie okno kończy aktywną sprzedaż
-- W trybie testowym (`test_sell_mode`) wyłącznie logowanie decyzji bez zapisu do falownika
+- Przy błędzie zapisu do falownika wycofanie zmian i wynik `sell_failed`
+- W trybie testowym (`test_mode`) zapisy do falownika są pomijane
 
 ## Obsługa błędów
 
-**Aktualny stan (implementacja):**
-- Brak ceny bieżącego okna → fallback do gałęzi `surplus sell`
-- Gdy Arbitrage Margin nie przekracza progu albo brakuje ceny `night_buy_next_window`:
-   - nie kończy od razu,
-   - uruchamia gałąź `surplus sell`
-- Cena bieżącego okna nie wyższa niż cena jutro rano:
-   - w pierwszym oknie → `no_action`
-   - w drugim oknie przy aktywnej sprzedaży → `sell_restore`
-- W `surplus sell`: brak osiągnięcia godziny wystarczalności jutro → brak akcji
-- W `surplus sell`: brak nadwyżki (`reserve <= total_needed`) → brak akcji lub `sell_restore` w drugim oknie przy aktywnej sprzedaży
 - Brak wymaganych encji SOC → zakończenie na etapie walidacji wejścia
-- Brak `high_tariff_start_hour_sensor` → fallback do 22:00
+- Brak ceny Night Buy Window → warunek 2 niespełniony
+- Brak ceny Day Buy Window → warunek ceny Day Buy niespełniony
+- Brak encji taniej taryfy → przyjęcie drogiej taryfy do 22:00
+- Brak nadwyżki → `no_action` albo `sell_restore` w drugim oknie przy aktywnej sprzedaży
 - Brak prognozy PV/HP lub strat → przyjmowane wartości 0 zgodnie z helperami
 - Brak `pv_production_sensor` → pominięcie kroku ograniczania nadwyżki
 
-## Logowanie i powiadomienia
+## Logowanie i diagnostyka
 
-- Zaloguj typ decyzji: `high_sell` / `sell` / `no_action` / `sell_restore`
-- Zaloguj metadane okna: `A/B`, `first/second`, godzina bieżącego okna
-- Zaloguj kluczowe parametry: `current_soc`, `target_soc`, `surplus_kwh`, `export_power_w`, cena bieżącego okna, cena jutro rano i próg arbitrażu
+- Typ decyzji: `high_sell` / `sell` / `no_action` / `sell_restore` / `sell_failed`
+- Metadane okna: `A/B`, godzina bieżącego okna, źródło okna
+- `sell_horizon_mode`: `arbitrage` (rezerwa do godziny arbitrażu), `night_buy_window` (rezerwa do startu Morning Charge), `normal` (sprzedaż samej nadwyżki), `static_fallback` (brak `buy_price_sensor`)
+- Warunek 2: `buy_window_reference_price`, `buy_window_reference_source`, `buy_window_price_limit`
+- Warunek ceny Day Buy: `day_buy_reference_price`, `day_buy_reference_source`, `day_buy_price_limit`
+- Arbitraż: `arbitrage_hour`, `arbitrage_buy_price`, `arbitrage_margin`, `arbitrage_reason`
 - Dla `high_sell`: `reserve_kwh`, `required_kwh`, `pv_forecast_kwh`, `heat_pump_kwh`, `losses_kwh`, okno godzinowe
-- Dla `surplus sell`: `today_net_kwh`, `tomorrow_net_kwh`, `total_needed_kwh`, `sufficiency_hour`
-- Zaloguj `hourly_cap_kwh` oraz ilość energii przydzieloną bieżącemu oknu
-- Dodaj informację o `test_sell_mode`
-- Użyj ujednoliconego systemu logowania `log_decision_unified`
+- Dla `sell`: `today_net_kwh`, `tomorrow_net_kwh`, `total_needed_kwh`, `sufficiency_hour`
+- Ujednolicony system logowania `log_decision_unified`
