@@ -462,7 +462,8 @@ def _parse_clock(state_value: object) -> time | None:
 def _next_tariff_boundary(state_value: object, now: datetime) -> datetime:
     """Read a High-Tariff boundary as a local date and time.
 
-    A full date and time is used as it is; a bare hour means its next occurrence.
+    A full date and time is used as it is; a clock time or a bare hour means its
+    next occurrence.
     """
     raw_value = str(state_value)
     # A date-only state would parse as midnight and pass for a real boundary.
@@ -473,8 +474,9 @@ def _next_tariff_boundary(state_value: object, now: datetime) -> datetime:
         if dt_value.tzinfo is None:
             dt_value = dt_value.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE)
         return dt_util.as_local(dt_value)
+    clock = dt_util.parse_time(raw_value) or time(_parse_hour_number(state_value) % 24)
     boundary = now.replace(
-        hour=_parse_hour(state_value) % 24, minute=0, second=0, microsecond=0
+        hour=clock.hour, minute=clock.minute, second=clock.second, microsecond=0
     )
     return boundary if boundary > now else boundary + timedelta(days=1)
 

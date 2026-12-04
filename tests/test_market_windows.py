@@ -790,6 +790,11 @@ class TestCoordinatorMarketWindowResolverHighTariff:
             active=False, start=_dt(8, 22), source=MarketWindowSource.CONFIG_ENTITY
         )
 
+    def test_low_tariff_clock_time_keeps_its_minutes(self) -> None:
+        resolver = self._low_tariff_resolver("22:30:00", "06:00:00")
+
+        assert resolver.windows(NOW).low_tariff.start == _dt(8, 22, 30)
+
     def test_low_tariff_bare_hour_already_passed_today_moves_to_tomorrow(self) -> None:
         # Friday noon: the low tariff that started at 10:00 runs until 13:00.
         resolver = self._low_tariff_resolver("10", "13")
