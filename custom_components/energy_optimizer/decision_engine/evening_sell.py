@@ -585,6 +585,39 @@ class EveningSellStrategy(BaseSellStrategy):
             skip_restore=skip_restore,
         )
 
+    def _tomorrow_demand_end_hour(self, *, day_buy_gate: bool) -> int:
+        """Return the hour tomorrow's demand window ends without PV sufficiency."""
+        tariff_end_hour = self.windows.high_tariff_end.hour
+        if not day_buy_gate:
+            return tariff_end_hour
+        return self.windows.day_buy_next.start_hour_or(tariff_end_hour)
+
+    def _surplus_history_end_kind(
+        self, *, sufficiency_reached: bool, day_buy_gate: bool
+    ) -> str:
+        """Return the history boundary code of the surplus-sell demand horizon."""
+        if sufficiency_reached:
+            return "pv_s"
+        if day_buy_gate and not self.windows.day_buy_next.is_fallback:
+            return "db_s"
+        return "tariff_e"
+
+    def _day_buy_price_limit_exceeded(self) -> bool:
+        """Record tomorrow's Day Buy price limit and say whether the sell price beats it."""
+        day_buy = self.windows.day_buy_next
+        price = day_buy.price
+        limit = (
+            price * ARBITRAGE_BUY_WINDOW_PRICE_MULTIPLIER if price is not None else None
+        )
+        self._sell_horizon_details.update(
+            {
+                "day_buy_reference_price": round(price, 2) if price is not None else None,
+                "day_buy_reference_source": str(day_buy.source),
+                "day_buy_price_limit": round(limit, 2) if limit is not None else None,
+            }
+        )
+        return limit is not None and self.price > limit
+
     async def _surplus_sell(
         self,
         *,
@@ -609,10 +642,7 @@ class EveningSellStrategy(BaseSellStrategy):
             efficiency=self.battery_config.efficiency,
         )
 
-        tomorrow_end = self.windows.high_tariff_end.hour
-        day_buy = self.windows.day_buy_next
-        if day_buy_gate:
-            tomorrow_end = day_buy.start_hour_or(tomorrow_end)
+        tomorrow_end = self._tomorrow_demand_end_hour(day_buy_gate=day_buy_gate)
         tomorrow_hp_kwh, tomorrow_hp_hourly = await get_heat_pump_forecast_window(
             self.hass,
             self.config,
@@ -665,35 +695,14 @@ class EveningSellStrategy(BaseSellStrategy):
             if tomorrow_sufficiency.sufficiency_reached
             else tomorrow_end
         )
-        if tomorrow_sufficiency.sufficiency_reached:
-            history_end_kind = "pv_s"
-        elif day_buy_gate and not day_buy.is_fallback:
-            history_end_kind = "db_s"
-        else:
-            history_end_kind = "tariff_e"
-        day_buy_price_limit = (
-            day_buy.price * ARBITRAGE_BUY_WINDOW_PRICE_MULTIPLIER
-            if day_buy.price is not None
-            else None
+        history_end_kind = self._surplus_history_end_kind(
+            sufficiency_reached=tomorrow_sufficiency.sufficiency_reached,
+            day_buy_gate=day_buy_gate,
         )
-        if day_buy_gate and not tomorrow_sufficiency.sufficiency_reached:
-            self._sell_horizon_details.update(
-                {
-                    "day_buy_reference_price": (
-                        round(day_buy.price, 2) if day_buy.price is not None else None
-                    ),
-                    "day_buy_reference_source": str(day_buy.source),
-                    "day_buy_price_limit": (
-                        round(day_buy_price_limit, 2)
-                        if day_buy_price_limit is not None
-                        else None
-                    ),
-                }
-            )
         if (
             day_buy_gate
             and not tomorrow_sufficiency.sufficiency_reached
-            and (day_buy_price_limit is None or self.price <= day_buy_price_limit)
+            and not self._day_buy_price_limit_exceeded()
         ):
             outcome = self._apply_sell_horizon_details(self._apply_arbitrage_gate_details(
                 build_no_action_outcome(
