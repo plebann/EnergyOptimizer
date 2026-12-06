@@ -251,7 +251,7 @@ class BaseChargeStrategy(MarketWindowReader, ABC):
         if entry is None:
             return
         self.entry = entry
-        self.config = entry.data
+        self.config = dict(entry.data)
 
         prog_soc_state = self._get_prog_soc_state()
         if prog_soc_state is None:

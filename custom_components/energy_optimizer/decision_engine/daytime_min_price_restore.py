@@ -53,7 +53,7 @@ async def _async_run_daytime_min_price_restore(
 ) -> dict[str, bool]:
     """Restore configured controls after entry and audit resolution."""
     integration_context = Context()
-    config = entry.data
+    config = dict(entry.data)
 
     work_mode_entity = config.get(CONF_WORK_MODE_ENTITY)
     work_mode_restored = bool(work_mode_entity)
