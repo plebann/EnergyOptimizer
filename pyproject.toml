@@ -42,14 +42,3 @@ python_version = "3.12"
 packages = ["custom_components.energy_optimizer"]
 mypy_path = "$MYPY_CONFIG_FILE_DIR"
 explicit_package_bases = true
-
-# Baseline: modules with existing type errors, ignored one by one until fixed (#125-#127).
-# Remove an entry once its module is clean; do not add new ones.
-[[tool.mypy.overrides]]
-module = [
-    "custom_components.energy_optimizer.calculations.energy",
-    "custom_components.energy_optimizer.calculations.price_windows",
-    "custom_components.energy_optimizer.utils.forecast",
-    "custom_components.energy_optimizer.utils.pv_forecast",
-]
-ignore_errors = true
