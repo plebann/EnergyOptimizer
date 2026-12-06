@@ -20,11 +20,11 @@ report() { # message only, never blocks
 }
 
 # Changed files: working tree (incl. untracked) plus commits ahead of main.
-changed=$(git status --porcelain --untracked-files=all | sed -E 's/^.{3}//; s/.* -> //')
+changed=$(git status --porcelain --no-renames --untracked-files=all | sed -E 's/^.{3}//')
 base=$(git merge-base HEAD origin/main 2>/dev/null || git merge-base HEAD main 2>/dev/null)
 if [ -n "$base" ]; then
   changed="$changed
-$(git diff --name-only "$base" HEAD)"
+$(git diff --name-only --no-renames "$base" HEAD)"
 fi
 if ! printf '%s\n' "$changed" | grep -Eq '(\.py|(^|/)requirements[^/]*\.txt|(^|/)pyproject\.toml)"?$'; then
   exit 0
@@ -51,9 +51,8 @@ case $code in
     tail_out=$(printf '%s\n' "$output" | tail -n 40)
     reason="Tests failed (pytest exit $code). Fix them before stopping. Last output lines:
 $tail_out"
-    # JSON-encode via sed/awk (no python dependency on PATH)
-    esc=$(printf '%s' "$reason" | tr -d '\r' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/\t/\\t/g' | awk '{printf "%s\\n", $0}')
-    printf '{"decision":"block","reason":"%s"}\n' "$esc"
+    # json.dumps escapes every control character (e.g. ANSI escapes in pytest output)
+    printf '%s' "$reason" | "$python" -I -c 'import json,sys; print(json.dumps({"decision":"block","reason":sys.stdin.read()}))'
     exit 0
     ;;
   *) report "Stop hook: pytest exited with code $code (environment problem), not blocking." ;;
