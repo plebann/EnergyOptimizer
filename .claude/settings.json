@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(./.venv-win/Scripts/python.exe -m pytest:*)"
+    ]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop-tests.sh\"",
+            "timeout": 600
+          }
+        ]
+      }
+    ]
+  }
+}
