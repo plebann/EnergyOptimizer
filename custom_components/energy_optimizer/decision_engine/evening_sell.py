@@ -251,7 +251,11 @@ class EveningSellStrategy(BaseSellStrategy):
             sell_price=self.price,
             min_arbitrage_margin=self.threshold_price,
         )
-        if arbitrage.start_local is not None:
+        if (
+            arbitrage.start_local is not None
+            and arbitrage.average_price is not None
+            and arbitrage.arbitrage_margin is not None
+        ):
             arbitrage_hour = arbitrage.start_local.hour
             self._sell_horizon_details = {
                 "sell_horizon_mode": "arbitrage",

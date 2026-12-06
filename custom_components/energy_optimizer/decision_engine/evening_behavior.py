@@ -90,7 +90,7 @@ class PreservationContext:
     morning_needed_reserve_kwh: float
 
 
-def _coerce_float(value: object | None) -> float | None:
+def _coerce_float(value: Any) -> float | None:
     """Coerce arbitrary value to float when possible."""
     if value is None:
         return None
@@ -844,7 +844,7 @@ async def _async_run_evening_behavior(
     entry = resolve_entry(hass, entry_id)
     if entry is None:
         return
-    config = entry.data
+    config = dict(entry.data)
     bc = get_battery_config(config)
 
     pv_compensation_details = _update_pv_compensation(

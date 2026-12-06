@@ -43,29 +43,6 @@ packages = ["custom_components.energy_optimizer"]
 mypy_path = "$MYPY_CONFIG_FILE_DIR"
 explicit_package_bases = true
 
-# Baseline: modules with existing type errors, ignored one by one until fixed (#125-#127).
-# Remove an entry once its module is clean; do not add new ones.
-[[tool.mypy.overrides]]
-module = [
-    "custom_components.energy_optimizer.calculations.energy",
-    "custom_components.energy_optimizer.calculations.price_windows",
-    "custom_components.energy_optimizer.decision_engine.afternoon_charge",
-    "custom_components.energy_optimizer.decision_engine.charge_base",
-    "custom_components.energy_optimizer.decision_engine.common",
-    "custom_components.energy_optimizer.decision_engine.daytime_min_price_restore",
-    "custom_components.energy_optimizer.decision_engine.evening_behavior",
-    "custom_components.energy_optimizer.decision_engine.evening_sell",
-    "custom_components.energy_optimizer.decision_engine.export_block_control",
-    "custom_components.energy_optimizer.decision_engine.morning_charge",
-    "custom_components.energy_optimizer.decision_engine.morning_sell",
-    "custom_components.energy_optimizer.decision_engine.program4_solar_reset",
-    "custom_components.energy_optimizer.decision_engine.sell_base",
-    "custom_components.energy_optimizer.decision_engine.solar_charge_block",
-    "custom_components.energy_optimizer.utils.forecast",
-    "custom_components.energy_optimizer.utils.pv_forecast",
-]
-ignore_errors = true
-
 # HA 2026.10+ validates service and form schemas with probatio; voluptuous schemas still work
 # through its shim and are the only option while hacs.json allows older Home Assistant.
 [[tool.mypy.overrides]]

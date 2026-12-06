@@ -1,10 +1,11 @@
 """PV forecast utilities."""
 from __future__ import annotations
 
+import contextlib
 import logging
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.helpers.sun import get_astral_event_date
 from homeassistant.util import dt as dt_util
@@ -135,7 +136,7 @@ def get_morning_pv_forecast(
         if target_date > now.date()
         else CONF_PV_FORECAST_TODAY
     )
-    source_entity = config.get(source_key)
+    source_entity = _config_entity_id(config, source_key)
     if not source_entity:
         return _invalid_morning_forecast(
             source_entity=None,
@@ -272,7 +273,7 @@ def _invalid_morning_forecast(
     source_entity: str | None,
     *,
     failure_reason: str,
-    **details: object,
+    **details: Any,
 ) -> MorningPVForecast:
     """Return the safe fallback when the aggregate forecast is invalid."""
     return MorningPVForecast(
@@ -474,9 +475,9 @@ def _period_audit_details(
     }
 
 
-def _snapshot_details(pv_state: object | None, now: datetime) -> dict[str, object]:
+def _snapshot_details(pv_state: object | None, now: datetime) -> dict[str, Any]:
     """Return a scalar-only snapshot of the forecast entity read."""
-    details = _evaluation_details(now)
+    details: dict[str, Any] = dict(_evaluation_details(now))
     if pv_state is None:
         return details
     source_state = getattr(pv_state, "state", None)
@@ -492,6 +493,12 @@ def _snapshot_details(pv_state: object | None, now: datetime) -> dict[str, objec
         }
     )
     return details
+
+
+def _config_entity_id(config: dict[str, object], key: str) -> str | None:
+    """Return a configured entity id, or None when unset or not a string."""
+    value = config.get(key)
+    return value if isinstance(value, str) else None
 
 
 def _evaluation_details(now: datetime) -> dict[str, str]:
@@ -511,7 +518,7 @@ def _serialize_datetime(value: object) -> str | None:
 
 def _hourly_audit_details(
     result: _HourlyForecastParseResult,
-) -> dict[str, object]:
+) -> dict[str, Any]:
     """Map parser metadata to the public forecast audit model."""
     return {
         "selected_attribute": result.selected_attribute,
@@ -591,7 +598,12 @@ def get_forecast_adjusted_kwh(
         pv_forecast_remaining_entity=pv_forecast_remaining_entity,
         pv_production_entity=pv_production_entity,
     )
-    if reason is not None:
+    if (
+        reason is not None
+        or today_kwh is None
+        or remaining_kwh is None
+        or production_kwh is None
+    ):
         return None, reason
 
     forecast_adjusted, factor_today, reason = _calculate_forecast_adjustment(
@@ -620,7 +632,7 @@ def get_pv_forecast(
     apply_efficiency: bool = True,
     compensate: bool = False,
     entry_id: str | None = None,
-) -> dict[int, float]:
+) -> tuple[float, dict[int, float]]:
     """Return PV forecast energy per hour between start and end hour."""
     hourly_kwh = _collect_pv_forecast_hourly_kwh(
         hass, config, start_hour=start_hour, end_hour=end_hour
@@ -663,8 +675,8 @@ def _collect_pv_forecast_hourly_kwh(
         return hourly_kwh
 
     now_hour = dt_util.now().hour
-    today_sensor = config.get(CONF_PV_FORECAST_TODAY)
-    tomorrow_sensor = config.get(CONF_PV_FORECAST_TOMORROW)
+    today_sensor = _config_entity_id(config, CONF_PV_FORECAST_TODAY)
+    tomorrow_sensor = _config_entity_id(config, CONF_PV_FORECAST_TOMORROW)
     segments: list[tuple[list[dict], int, int]] = []
 
     if end_hour < start_hour:
@@ -758,10 +770,10 @@ def _apply_pv_efficiency(
     if pv_efficiency is None:
         return hourly_kwh
 
-    try:
-        efficiency = float(pv_efficiency)
-    except (ValueError, TypeError):
-        efficiency = DEFAULT_PV_EFFICIENCY
+    efficiency = DEFAULT_PV_EFFICIENCY
+    if isinstance(pv_efficiency, (str, int, float)):
+        with contextlib.suppress(ValueError):
+            efficiency = float(pv_efficiency)
 
     return {hour: value * efficiency for hour, value in hourly_kwh.items()}
 
@@ -778,7 +790,12 @@ def _apply_pv_compensation(
     today_kwh, remaining_kwh, production_kwh, reason = _get_forecast_inputs(
         hass, config
     )
-    if reason is not None:
+    if (
+        reason is not None
+        or today_kwh is None
+        or remaining_kwh is None
+        or production_kwh is None
+    ):
         return hourly_kwh
 
     _, factor_today, reason = _calculate_forecast_adjustment(
@@ -863,11 +880,15 @@ def _get_forecast_inputs(
     pv_forecast_remaining_entity: str | None = None,
     pv_production_entity: str | None = None,
 ) -> tuple[float | None, float | None, float | None, str | None]:
-    remaining_sensor = pv_forecast_remaining_entity or config.get(
-        CONF_PV_FORECAST_REMAINING
+    remaining_sensor = pv_forecast_remaining_entity or _config_entity_id(
+        config, CONF_PV_FORECAST_REMAINING
     )
-    today_sensor = pv_forecast_today_entity or config.get(CONF_PV_FORECAST_TODAY)
-    production_sensor = pv_production_entity or config.get(CONF_PV_PRODUCTION_SENSOR)
+    today_sensor = pv_forecast_today_entity or _config_entity_id(
+        config, CONF_PV_FORECAST_TODAY
+    )
+    production_sensor = pv_production_entity or _config_entity_id(
+        config, CONF_PV_PRODUCTION_SENSOR
+    )
     if not remaining_sensor or not today_sensor or not production_sensor:
         return None, None, None, "missing_sensor"
 

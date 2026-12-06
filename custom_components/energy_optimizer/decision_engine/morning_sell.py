@@ -30,6 +30,7 @@ from ..const import (
 )
 from ..decision_engine.common import (
     ForecastData,
+    SufficiencyResult,
     build_evening_sell_outcome,
     build_no_action_outcome,
     compute_sufficiency,
@@ -199,10 +200,12 @@ class MorningSellStrategy(BaseSellStrategy):
                     previous_value = float(state.state)
                 except (TypeError, ValueError):
                     previous_value = None
-                try:
-                    max_current = float(state.attributes.get("max"))
-                except (TypeError, ValueError):
-                    max_current = None
+                max_attribute = state.attributes.get("max")
+                if max_attribute is not None:
+                    try:
+                        max_current = float(max_attribute)
+                    except (TypeError, ValueError):
+                        max_current = None
 
         voltage_entity = self.config.get(CONF_BATTERY_VOLTAGE_SENSOR)
         voltage = None
@@ -487,7 +490,7 @@ class MorningSellStrategy(BaseSellStrategy):
 
         def _resolve_sufficiency(
             forecasts: ForecastData,
-        ) -> object:
+        ) -> SufficiencyResult:
             return compute_sufficiency(
                 forecasts,
                 calculator=calculate_sufficiency_window,
@@ -570,7 +573,11 @@ class MorningSellStrategy(BaseSellStrategy):
                     max_buy_price=buy_window_price_limit,
                 )
                 horizon_details["arbitrage_reason"] = arbitrage.reason
-                if arbitrage.start_local is not None:
+                if (
+                    arbitrage.start_local is not None
+                    and arbitrage.average_price is not None
+                    and arbitrage.arbitrage_margin is not None
+                ):
                     arbitrage_hour = arbitrage.start_local.hour
                     margin_achievable = True
                     horizon_details["arbitrage_hour"] = arbitrage_hour

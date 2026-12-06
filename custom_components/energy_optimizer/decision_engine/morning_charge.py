@@ -5,7 +5,7 @@ import logging
 import math
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
@@ -920,7 +920,7 @@ async def async_run_morning_charge(
 
 def _calculate_morning_arbitrage_kwh(
     hass: HomeAssistant,
-    config: dict[str, object],
+    config: dict[str, Any],
     *,
     windows: MarketWindows,
     forecasts: ForecastData,

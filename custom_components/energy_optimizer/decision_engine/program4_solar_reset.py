@@ -54,7 +54,7 @@ async def _async_run_program4_solar_reset(
     entry = resolve_entry(hass, entry_id)
     if entry is None:
         return
-    config = entry.data
+    config = dict(entry.data)
 
     prog4_start = resolve_prog4_start_time(hass, config)
     if prog4_start is None:

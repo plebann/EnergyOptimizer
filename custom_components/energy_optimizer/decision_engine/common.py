@@ -208,7 +208,7 @@ async def gather_forecasts(
     morning_pv_forecast = None
     if use_morning_pv_fallback:
         if config.get(CONF_PV_FORECAST_TODAY):
-            pv_kwargs: dict[str, object] = {}
+            pv_kwargs: dict[str, Any] = {}
             if start_at is not None:
                 pv_kwargs["start_at"] = start_at
             if end_at is not None:
@@ -701,7 +701,7 @@ def get_entry_data(hass: HomeAssistant, entry_id: str) -> dict[str, Any] | None:
 
 
 def get_required_prog2_soc_state(
-    hass: HomeAssistant, config: dict[str, object]
+    hass: HomeAssistant, config: dict[str, Any]
 ) -> tuple[str, float] | None:
     """Return Program 2 SOC entity id and value when available."""
     prog2_soc_entity = config.get(CONF_PROG2_SOC_ENTITY)
@@ -716,7 +716,7 @@ def get_required_prog2_soc_state(
 
 
 def get_required_prog3_soc_state(
-    hass: HomeAssistant, config: dict[str, object]
+    hass: HomeAssistant, config: dict[str, Any]
 ) -> tuple[str, float] | None:
     """Return Program 3 SOC entity id and value when available."""
     prog3_soc_entity = config.get(CONF_PROG3_SOC_ENTITY)
@@ -731,7 +731,7 @@ def get_required_prog3_soc_state(
 
 
 def get_required_prog4_soc_state(
-    hass: HomeAssistant, config: dict[str, object]
+    hass: HomeAssistant, config: dict[str, Any]
 ) -> tuple[str, float] | None:
     """Return Program 4 SOC entity id and value when available."""
     prog4_soc_entity = config.get(CONF_PROG4_SOC_ENTITY)
@@ -746,7 +746,7 @@ def get_required_prog4_soc_state(
 
 
 def get_required_prog5_soc_state(
-    hass: HomeAssistant, config: dict[str, object]
+    hass: HomeAssistant, config: dict[str, Any]
 ) -> tuple[str, float] | None:
     """Return Program 5 SOC entity id and value when available."""
     prog5_soc_entity = config.get(CONF_PROG5_SOC_ENTITY)
@@ -761,7 +761,7 @@ def get_required_prog5_soc_state(
 
 
 def get_required_current_soc_state(
-    hass: HomeAssistant, config: dict[str, object]
+    hass: HomeAssistant, config: dict[str, Any]
 ) -> tuple[str, float] | None:
     """Return battery SOC entity id and value when available."""
     battery_soc_entity = config.get(CONF_BATTERY_SOC_SENSOR)
@@ -785,7 +785,7 @@ def build_charge_outcome_base(
     efficiency: float,
     pv_compensation_factor: float | None,
     arbitrage_kwh: float | None = None,
-    details_extra: dict[str, float | str | int | bool | None] | None = None,
+    details_extra: dict[str, Any] | None = None,
 ) -> DecisionOutcome:
     """Build the shared charge decision outcome payload."""
     summary = f"Battery scheduled to charge to {action.target_soc:.0f}%"
@@ -864,7 +864,7 @@ def build_morning_charge_outcome(
     arbitrage_details: dict[str, float | str] | None = None,
 ) -> DecisionOutcome:
     """Build a morning charge decision outcome."""
-    details_extra = {
+    details_extra: dict[str, Any] = {
         "required_sufficiency_kwh": round(sufficiency.required_sufficiency_kwh, 2),
         "pv_sufficiency_kwh": round(sufficiency.pv_sufficiency_kwh, 2),
         "needed_reserve_sufficiency_kwh": round(needed_reserve_sufficiency_kwh, 2),

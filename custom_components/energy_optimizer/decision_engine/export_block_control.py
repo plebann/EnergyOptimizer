@@ -456,7 +456,7 @@ async def _async_run_export_block_control(
         result=True,
     )
 
-    config = entry.data
+    config = dict(entry.data)
     price_entity = config.get(CONF_SELL_PRICE_SENSOR)
     if not price_entity:
         _LOGGER.warning("Export block control: no sell price sensor configured")
