@@ -39,6 +39,9 @@ jobs:
             git diff --check HEAD~1 HEAD || [ "$(git rev-list --count HEAD)" = "1" ]
           fi
 
+      - name: Check formatting
+        run: ruff format --check .
+
       - name: Lint
         run: ruff check .
 
