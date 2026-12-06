@@ -16,6 +16,8 @@ from custom_components.energy_optimizer.const import (
     CONF_PROG3_TIME_START_ENTITY,
     CONF_PROG4_SOC_ENTITY,
     CONF_PROG4_TIME_START_ENTITY,
+    CONF_PROG5_SOC_ENTITY,
+    CONF_PROG5_TIME_START_ENTITY,
     DOMAIN,
 )
 from custom_components.energy_optimizer.decision_engine.common import (
@@ -42,6 +44,8 @@ RFG_CONFIG = {
     CONF_PROG3_TIME_START_ENTITY: "time.prog3_start",
     CONF_PROG4_SOC_ENTITY: "number.prog4_soc",
     CONF_PROG4_TIME_START_ENTITY: "time.prog4_start",
+    CONF_PROG5_SOC_ENTITY: "number.prog5_soc",
+    CONF_PROG5_TIME_START_ENTITY: "time.prog5_start",
 }
 RFG_STATES = {
     **STATES,
@@ -49,6 +53,8 @@ RFG_STATES = {
     "time.prog3_start": "06:00:00",
     "number.prog4_soc": "10",
     "time.prog4_start": "13:00:00",
+    "number.prog5_soc": "10",
+    "time.prog5_start": "15:00:00",
 }
 
 
@@ -202,6 +208,34 @@ async def test_flat_price_charges_when_a_program_cannot_be_held() -> None:
     ]
     assert all(value > 20 for _, value in writes)
     assert _action_type(hass) == "charge"
+
+
+@pytest.mark.asyncio
+async def test_flat_price_charges_when_a_program_start_cannot_be_read() -> None:
+    """Program 3 would hide inside Program 2's interval and never be held."""
+    hass = _setup(_prices(0.6), states={"time.prog3_start": "unavailable"})
+
+    await async_run_morning_charge(hass, entry_id="entry-1", margin=1.0)
+
+    assert "number.prog3_soc" not in [entity for entity, _ in _soc_writes(hass)]
+    assert _action_type(hass) == "charge"
+
+
+@pytest.mark.asyncio
+async def test_held_program_already_at_the_target_keeps_its_value(
+    _schedule_completion: AsyncMock,
+) -> None:
+    """Program 3 already holds 20 %: completion must not lower it to min_soc."""
+    hass = _setup(_prices(0.6), states={"number.prog3_soc": "20"})
+
+    await async_run_morning_charge(hass, entry_id="entry-1", margin=1.0)
+
+    assert _action_type(hass) == "running_from_grid"
+    assert _schedule_completion.call_args.kwargs["restore_targets"] == {
+        "number.prog6_soc": 10.0,
+        "number.prog1_soc": 10.0,
+        "number.prog2_soc": 10.0,
+    }
 
 
 def test_average_buy_price_averages_each_hour_before_the_window() -> None:

@@ -197,14 +197,16 @@ definiuje `CONTEXT.md`.
 - Bramka nie jest stosowana (ładowanie jak dotąd), gdy brakuje ceny okna
   nocnego albo ceny choć jednej godziny Demand Window (`demand_price_gate:
   unavailable`) oraz gdy któregoś programu z zakresu zamrożenia nie da się
-  odczytać (`demand_price_gate: hold_unavailable`).
+  odczytać albo czas startu któregokolwiek z sześciu programów jest
+  nieczytelny lub nieskonfigurowany (`demand_price_gate: hold_unavailable`).
 
 **Zamrożenie programów.** Po zablokowaniu zakupu każdy program, którego
 przedział czasu nachodzi na okres od decyzji do końca Demand Window, dostaje
 bieżący SOC baterii zaokrąglony w górę (nie niżej niż podłoga SOC, nie wyżej
 niż `max_soc`). Przy udokumentowanych godzinach programów są to Programy 6, 1,
 2 i 3. Magazyn zachowuje energię, dom pobiera ją z sieci, a PV nadal może
-ładować magazyn. Godziny startu programów nie są zmieniane.
+ładować magazyn. Godziny startu programów nie są zmieniane. Program, który
+już ma wartość celu, nie jest zapisywany i po zakończeniu zachowuje tę wartość.
 
 **Arbitraż mimo blokady.** Bramka dotyczy tylko energii na zużycie. Gdy
 arbitraż jest aktywny, jego energia jest nadal kupowana: prąd ładowania jest

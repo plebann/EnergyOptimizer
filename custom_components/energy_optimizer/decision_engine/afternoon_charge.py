@@ -46,6 +46,8 @@ from ..decision_engine.common import (
 from ..helpers import get_buy_price_payload, get_float_state_info
 from ..market_windows import MarketWindows
 from ..service_handlers.charge_completion import (
+    afternoon_charge_lock,
+    async_clear_charge_completion,
     async_load_charge_completion_plan,
     async_schedule_charge_completion,
     get_charge_completion_plan,
@@ -108,6 +110,8 @@ class AfternoonChargeStrategy(BaseChargeStrategy):
     _purchase_blocked: bool = False
     _demand_gate_details: dict[str, float | str | None] = {}
     _prog5_before: tuple[str, float] | None = None
+    _hold_plan_persisted: bool = False
+    _hold_plan_is_new: bool = False
 
     @property
     def scenario_name(self) -> str:
@@ -283,9 +287,12 @@ class AfternoonChargeStrategy(BaseChargeStrategy):
         Program 4 holds that charge's temporary target: its normal value is
         then the one that charge's completion would have written.
         """
+        if self._hold_plan_persisted:
+            return
         plan = await async_load_charge_completion_plan(
             self.hass, self.entry, "afternoon"
         )
+        self._hold_plan_is_new = plan is None
         restore_targets = plan_restore_targets(plan) if plan else {}
         prog4_normal = (
             min(self.current_soc, self.bc.min_soc_pv)
@@ -307,12 +314,19 @@ class AfternoonChargeStrategy(BaseChargeStrategy):
             window_source=self.windows.day_buy.source.value,
             restore_targets=restore_targets,
         )
+        self._hold_plan_persisted = True
 
     async def _apply_charge_action(
         self,
         action: ChargeAction,
     ) -> list[dict[str, float | str]] | None:
-        """Write Program 4, and Program 5 too while the purchase is blocked."""
+        """Write Program 4, and Program 5 too while the purchase is blocked.
+
+        The hold's restore plan is stored before the first write, so an
+        interrupted run still returns the programs at the Demand Window end.
+        """
+        if self._purchase_blocked:
+            await self._schedule_hold_completion()
         entities_changed = await super()._apply_charge_action(action)
         if entities_changed is None or self._prog5_before is None:
             return entities_changed
@@ -331,7 +345,12 @@ class AfternoonChargeStrategy(BaseChargeStrategy):
         except HomeAssistantError as err:
             # Without Program 5 the hold is incomplete: undo it and report.
             self._last_charge_write_error = str(err)
-            await self._rollback_hold_writes(entities_changed)
+            rolled_back = await self._rollback_hold_writes(entities_changed)
+            if rolled_back and self._hold_plan_is_new:
+                # Nothing is left to restore; a failed rollback keeps the plan.
+                await async_clear_charge_completion(
+                    self.hass, self.entry, "afternoon"
+                )
             return None
         entities_changed.append(
             {"entity_id": prog5_entity, "value": action.target_soc}
@@ -340,21 +359,16 @@ class AfternoonChargeStrategy(BaseChargeStrategy):
 
     async def _rollback_hold_writes(
         self, entities_changed: list[dict[str, float | str]]
-    ) -> None:
-        """Best effort: return Program 4 and the grid charge current as they were."""
+    ) -> bool:
+        """Stop grid charging and return Program 4; report whether both worked.
+
+        Each write is attempted on its own, the charge current first.
+        """
         written = {str(change["entity_id"]) for change in entities_changed}
         grid_charge_current_entity = self.config.get(CONF_GRID_CHARGE_CURRENT_ENTITY)
-        try:
-            if self.prog_soc_entity in written:
-                await set_program_soc(
-                    self.hass,
-                    self.prog_soc_entity,
-                    self.prog_soc_value,
-                    entry=self.entry,
-                    logger=_LOGGER,
-                    context=self.integration_context,
-                )
-            if str(grid_charge_current_entity) in written:
+        rolled_back = True
+        if str(grid_charge_current_entity) in written:
+            try:
                 await set_charge_current(
                     self.hass,
                     str(grid_charge_current_entity),
@@ -363,8 +377,27 @@ class AfternoonChargeStrategy(BaseChargeStrategy):
                     logger=_LOGGER,
                     context=self.integration_context,
                 )
-        except HomeAssistantError as err:
-            _LOGGER.error("Afternoon charge failed to roll back the hold: %s", err)
+            except HomeAssistantError as err:
+                rolled_back = False
+                _LOGGER.error(
+                    "Afternoon charge failed to reset the charge current: %s", err
+                )
+        if self.prog_soc_entity in written:
+            try:
+                await set_program_soc(
+                    self.hass,
+                    self.prog_soc_entity,
+                    self.prog_soc_value,
+                    entry=self.entry,
+                    logger=_LOGGER,
+                    context=self.integration_context,
+                )
+            except HomeAssistantError as err:
+                rolled_back = False
+                _LOGGER.error(
+                    "Afternoon charge failed to roll back Program 4: %s", err
+                )
+        return rolled_back
 
     async def _schedule_completion(self) -> None:
         """Schedule Program 4 completion at the day buy window end."""
@@ -677,7 +710,9 @@ async def async_run_afternoon_charge(
     if entry is None:
         return
     strategy = AfternoonChargeStrategy(hass, entry_id=entry_id, margin=margin)
-    async with active_decision_audit(hass, entry, trigger=trigger):
+    async with afternoon_charge_lock(hass, entry), active_decision_audit(
+        hass, entry, trigger=trigger
+    ):
         await strategy.run()
 
 
@@ -696,8 +731,9 @@ def _simulate_afternoon(
 ) -> _SimulationResult:
     """Simulate hourly physical battery, load, PV and planned grid flows.
 
-    With `hold_battery` the battery does not supply the load: the house runs
-    from the grid, as it does while Running From Grid.
+    With `hold_battery` the battery does not supply the load up to 22:00: the
+    house runs from the grid, as it does while Running From Grid. After 22:00
+    the hold is over and the battery supplies the load again.
     """
     capacity_kwh = soc_to_kwh(100.0, bc.capacity_ah, bc.voltage)
     min_energy_kwh = capacity_kwh * bc.min_soc / 100.0
@@ -723,6 +759,11 @@ def _simulate_afternoon(
 
     horizon_hours = build_hour_window(forecasts.start_hour, forecasts.end_hour)
     charge_hours = set(build_hour_window(day_buy_start_hour, day_buy_end_hour))
+    held_hours = (
+        set(build_hour_window(forecasts.start_hour, NIGHT_BUY_WINDOW_START_HOUR))
+        if hold_battery
+        else set()
+    )
     sell_applied = False
     consumption_total = 0.0
     pv_surplus_total = 0.0
@@ -793,7 +834,7 @@ def _simulate_afternoon(
 
         battery_to_load_kwh = 0.0
         load_grid_import_kwh = deficit_kwh
-        if deficit_kwh > 0 and efficiency > 0 and not hold_battery:
+        if deficit_kwh > 0 and efficiency > 0 and hour not in held_hours:
             available_load_kwh = max(energy_kwh - min_energy_kwh, 0.0) * efficiency
             battery_to_load_kwh = min(deficit_kwh, available_load_kwh)
             energy_kwh -= battery_to_load_kwh / efficiency

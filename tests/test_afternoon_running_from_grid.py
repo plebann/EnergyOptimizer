@@ -1,6 +1,7 @@
 """Afternoon Charge holds Programs 4 and 5 when buying does not pay (ADR 0005)."""
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, time
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -52,16 +53,33 @@ async def _run(
     prog5_state: str = "12",
     pending_plan: dict | None = None,
     prog5_write_fails: bool = False,
+    prog4_rollback_fails: bool = False,
 ) -> tuple[MagicMock, AsyncMock]:
-    """Run Afternoon Charge at SOC 40 with a 0.30 Day Buy Window, 12:00-14:00."""
+    """Run Afternoon Charge at SOC 40 with a 0.30 Day Buy Window, 12:00-14:00.
+
+    The returned schedule mock carries `events` (the plan save and every
+    control write with whether the charge lock was held) and `clear_plan`.
+    """
     hass, _assist = _hass(current_soc=40.0)
-    if prog5_write_fails:
+    lock = asyncio.Lock()
+    events: list[tuple[str, bool]] = []
 
-        async def _call(_domain: str, _service: str, data: dict, **_kwargs) -> None:
-            if data.get("entity_id") == "number.program5_soc":
-                raise HomeAssistantError("program 5 write failed")
+    async def _call(_domain: str, _service: str, data: dict, **_kwargs) -> None:
+        entity_id = data.get("entity_id")
+        events.append((entity_id, lock.locked()))
+        if prog5_write_fails and entity_id == "number.program5_soc":
+            raise HomeAssistantError("program 5 write failed")
+        if (
+            prog4_rollback_fails
+            and entity_id == "number.program4_soc"
+            and data.get("value") == 40.0
+        ):
+            raise HomeAssistantError("program 4 rollback failed")
 
-        hass.services.async_call = AsyncMock(side_effect=_call)
+    async def _save_plan(*_args, **_kwargs) -> None:
+        events.append(("plan", lock.locked()))
+
+    hass.services.async_call = AsyncMock(side_effect=_call)
     config = hass.config_entries.async_get_entry.return_value.data
     config[CONF_BUY_PRICE_SENSOR] = BUY_SENSOR
     config[CONF_PROG5_SOC_ENTITY] = "number.program5_soc"
@@ -97,7 +115,9 @@ async def _run(
             high_tariff_start=ResolvedHour(14, MarketWindowSource.PRICES),
         )
     )
-    schedule = AsyncMock()
+    schedule = AsyncMock(side_effect=_save_plan)
+    schedule.events = events
+    schedule.clear_plan = AsyncMock()
     gate = (arbitrage_enabled, {"arbitrage_reason": "test"})
     with (
         patch(
@@ -114,6 +134,11 @@ async def _run(
             f"{_AFTERNOON_MODULE}.get_charge_completion_plan",
             return_value=pending_plan,
         ),
+        patch(
+            f"{_AFTERNOON_MODULE}.async_clear_charge_completion",
+            schedule.clear_plan,
+        ),
+        patch(f"{_AFTERNOON_MODULE}.afternoon_charge_lock", return_value=lock),
     ):
         await async_run_afternoon_charge(hass, entry_id="entry-1", margin=1.0)
     return hass, schedule
@@ -198,7 +223,86 @@ async def test_program_5_write_failure_undoes_the_hold_and_reports_it() -> None:
     assert writes["number.program4_soc"] == 40.0
     assert writes["number.charge_current"] == 0
     assert _action_type(hass) == "charge_failed"
-    schedule.assert_not_awaited()
+    # The plan was stored before the writes and dropped after a clean rollback.
+    schedule.assert_awaited_once()
+    schedule.clear_plan.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_failed_program_4_rollback_still_stops_charging_and_keeps_the_plan() -> (
+    None
+):
+    hass, schedule = await _run(
+        0.3, arbitrage_enabled=True, prog5_write_fails=True, prog4_rollback_fails=True
+    )
+
+    assert _number_writes(hass)["number.charge_current"] == 0
+    assert _action_type(hass) == "charge_failed"
+    schedule.clear_plan.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_hold_plan_is_stored_before_the_first_write_under_the_charge_lock() -> (
+    None
+):
+    _hass_, schedule = await _run(0.3)
+
+    events = schedule.events
+    # Program 4's start time is a permanent setting, written first.
+    order = [entity for entity, _ in events]
+    assert order.index("plan") < order.index("number.program4_soc")
+    assert {entity for entity, _ in events} >= {
+        "number.program4_soc",
+        "number.program5_soc",
+    }
+    assert all(locked for _, locked in events)
+    assert [entity for entity, _ in events].count("plan") == 1
+
+
+@pytest.mark.asyncio
+async def test_hold_ends_at_22_in_the_simulation() -> None:
+    """After 22:00 the battery supplies the load again, as it will in reality."""
+    usage = {hour: 0.3 for hour in range(12, 24)}
+
+    hass, _schedule = await _run(0.3, usage=usage)
+
+    history = hass.data[DOMAIN]["entry-1"]["optimization_history_sensor"]
+    details = history.add_entry.call_args.args[1]
+    assert _action_type(hass) == "running_from_grid"
+    # Ten held hours (12:00-22:00) import 0.3 kWh each; 22:00-24:00 run on battery.
+    assert details["projected_load_grid_import_kwh"] == pytest.approx(3.0)
+
+
+@pytest.mark.asyncio
+async def test_afternoon_completion_waits_for_the_charge_lock(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = _Store(
+        {
+            "charge_type": "afternoon",
+            "complete_at": HOLD_END.isoformat(),
+            "window_start": HOLD_END.isoformat(),
+            "window_end": HOLD_END.isoformat(),
+            "programs": [{"entity_id": "number.p4_soc", "soc": 20}],
+        }
+    )
+    monkeypatch.setattr(charge_completion, "_store", lambda *_args: store)
+    monkeypatch.setattr(charge_completion, "set_program_soc", AsyncMock())
+    monkeypatch.setattr(charge_completion, "set_charge_current", AsyncMock())
+    monkeypatch.setattr(charge_completion, "log_decision_unified", AsyncMock())
+    monkeypatch.setattr(charge_completion, "active_decision_audit", _audit)
+    hass = _completion_hass({"number.p4_soc": "50"})
+    entry = _entry({})
+
+    async with charge_completion.afternoon_charge_lock(hass, entry):
+        task = asyncio.ensure_future(
+            charge_completion.async_handle_charge_completion(hass, entry, "afternoon")
+        )
+        await asyncio.sleep(0)
+        assert store.removed is False
+    await task
+
+    assert store.removed is True
 
 
 @pytest.mark.asyncio

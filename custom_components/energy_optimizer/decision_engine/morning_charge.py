@@ -285,7 +285,9 @@ class MorningChargeStrategy(BaseChargeStrategy):
     def _hold_is_writable(self) -> bool:
         """Return whether every program up to the Demand Window end can be held.
 
-        A program that cannot be written would let the battery drain there.
+        A program that cannot be written would let the battery drain there, and
+        a program without a readable start would hide inside its neighbour's
+        interval, so either one rejects the hold.
         """
         starts: list[tuple[int, time]] = []
         writable: set[int] = set()
@@ -294,7 +296,7 @@ class MorningChargeStrategy(BaseChargeStrategy):
             if isinstance(read, str):
                 return True  # the run reports this failure itself
             if read is None:
-                continue
+                return False
             start, target = read
             starts.append((number, start))
             if target is not None:
@@ -552,7 +554,8 @@ class MorningChargeStrategy(BaseChargeStrategy):
         for program in self._program_set:
             if program.soc_entity in restore_targets:
                 continue
-            if program.soc_entity in written:
+            if program.soc_entity in written or self._running_from_grid:
+                # A held program already at the target keeps that value.
                 restore_targets[program.soc_entity] = program.value
             else:
                 restore_targets[program.soc_entity] = self.bc.min_soc

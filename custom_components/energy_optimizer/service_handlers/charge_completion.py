@@ -38,6 +38,7 @@ _RUNTIME_KEY = "charge_completion_listeners"
 _PLANS_KEY = "charge_completion_plans"
 _SNAPSHOT_CALLBACK_KEY = "charge_completion_snapshot_callback"
 _MORNING_LOCK_KEY = "morning_charge_lock"
+_AFTERNOON_LOCK_KEY = "afternoon_charge_lock"
 
 
 def _store(hass: HomeAssistant, entry: ConfigEntry, charge_type: ChargeType) -> Store:
@@ -68,10 +69,19 @@ def morning_charge_lock(hass: HomeAssistant, entry: ConfigEntry) -> asyncio.Lock
     plan; completion reads that plan and restores. Holding one lock across each
     keeps overlapping manual and scheduled runs from losing the original SOC.
     """
+    return _charge_lock(hass, entry, _MORNING_LOCK_KEY)
+
+
+def afternoon_charge_lock(hass: HomeAssistant, entry: ConfigEntry) -> asyncio.Lock:
+    """Return the per-entry lock serializing Afternoon Charge and its completion."""
+    return _charge_lock(hass, entry, _AFTERNOON_LOCK_KEY)
+
+
+def _charge_lock(hass: HomeAssistant, entry: ConfigEntry, key: str) -> asyncio.Lock:
     entry_data = hass.data.setdefault(DOMAIN, {}).setdefault(entry.entry_id, {})
-    lock = entry_data.get(_MORNING_LOCK_KEY)
+    lock = entry_data.get(key)
     if lock is None:
-        lock = entry_data[_MORNING_LOCK_KEY] = asyncio.Lock()
+        lock = entry_data[key] = asyncio.Lock()
     return lock
 
 
@@ -193,11 +203,9 @@ async def async_handle_charge_completion(
     charge_type: ChargeType,
 ) -> None:
     """Complete one temporary charge target and clear its persisted plan."""
-    if charge_type == "morning":
-        async with morning_charge_lock(hass, entry):
-            await _async_handle_charge_completion(hass, entry, charge_type)
-        return
-    await _async_handle_charge_completion(hass, entry, charge_type)
+    lock = morning_charge_lock if charge_type == "morning" else afternoon_charge_lock
+    async with lock(hass, entry):
+        await _async_handle_charge_completion(hass, entry, charge_type)
 
 
 async def _async_handle_charge_completion(
@@ -205,7 +213,7 @@ async def _async_handle_charge_completion(
     entry: ConfigEntry,
     charge_type: ChargeType,
 ) -> None:
-    """Complete one temporary charge target without taking the Morning lock."""
+    """Complete one temporary charge target without taking its charge lock."""
     store = _store(hass, entry, charge_type)
     plan = await store.async_load()
     if not isinstance(plan, dict):
@@ -578,10 +586,10 @@ async def async_restore_charge_completions(
 ) -> None:
     """Restore pending completion listeners and run overdue plans."""
     for charge_type in ("morning", "afternoon"):
-        if charge_type == "morning":
-            async with morning_charge_lock(hass, entry):
-                await _async_restore_charge_completion(hass, entry, charge_type)
-        else:
+        lock = (
+            morning_charge_lock if charge_type == "morning" else afternoon_charge_lock
+        )
+        async with lock(hass, entry):
             await _async_restore_charge_completion(hass, entry, charge_type)
 
 

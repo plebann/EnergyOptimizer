@@ -212,7 +212,7 @@ ochronne (deficyt bazowy > 0):
 
 **Zamrożenie Programów 4 i 5.** Po zablokowaniu zakupu plan jest liczony
 ponownie bez ładowania ochronnego, a symulacja nie pozwala magazynowi zasilać
-domu. Programy 4 i 5 dostają ten sam cel: wyliczony cel Programu 4, nie niższy
+domu do 22:00 (po 22:00 magazyn znów zasila dom). Programy 4 i 5 dostają ten sam cel: wyliczony cel Programu 4, nie niższy
 niż bieżący SOC zaokrąglony w górę (i nie niższy niż `min_soc`). Magazyn
 zachowuje energię do 22:00, dom pobiera ją z sieci, PV nadal może ładować.
 
@@ -273,7 +273,10 @@ Dodatkowo:
 - Sensor wsparcia z sieci po południu jest włączony, gdy ładowanie ochronne
   > 0 (arbitraż go nie włącza), w przeciwnym razie wyłączony.
 - Zakończenie jest planowane, gdy zmieniono SOC Programu 4, ustawiono prąd
-  ładowania > 0 albo zakup został zablokowany.
+  ładowania > 0 albo zakup został zablokowany. Przy zablokowanym zakupie plan
+  jest zapisywany przed pierwszym zapisem SOC.
+- Akcja i jej zakończenie wykonują się pod wspólną blokadą, więc ręczne i
+  zaplanowane uruchomienia nie nakładają się.
 
 ## Zakończenie akcji (reset)
 
@@ -314,9 +317,11 @@ przebiega inaczej — patrz „Praca z sieci”.
   kolejne zapisy nie są wykonywane
 - Błąd zapisu prądu ładowania → zapis SOC Programu 4 jest wycofywany, wynik
   `charge_failed`
-- Błąd zapisu SOC Programu 5 przy zamrożeniu → zapis Programu 4 i prądu
-  ładowania jest wycofywany, wynik `charge_failed`, zakończenie nie jest
-  planowane
+- Błąd zapisu SOC Programu 5 przy zamrożeniu → prąd ładowania jest zerowany,
+  a zapis Programu 4 wycofywany (każdy zapis osobno), wynik `charge_failed`.
+  Plan zakończenia, zapisany przed pierwszym zapisem zamrożenia, jest usuwany
+  po udanym wycofaniu; gdy wycofanie się nie powiedzie, plan zostaje i
+  zakończenie o 22:00 przywraca programy
 - Ładowanie ochronne niewykonalne w `day_buy_window` → ładowanie z największą
   przyjmowaną stawką, brak arbitrażu (`protection_infeasible`), brakująca
   energia w `uncovered_reserve_deficit_kwh`
