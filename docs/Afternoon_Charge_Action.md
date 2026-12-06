@@ -172,7 +172,7 @@ zmniejsza arbitraż, mała go nie ogranicza.
 
 - **Docelowy SOC Programu 4** = najwyższy SOC osiągany w symulacji w godzinach
   ładowania, zaokrąglony w górę do pełnego procenta, plus **Charge Target
-  Safety Margin** (1 pp, patrz `CONTEXT.md`), cięty do `max_soc`.
+  Safety Margin** (1 pp, patrz `GLOSSARY.md`), cięty do `max_soc`.
 - **Prąd ładowania z sieci** = `(stawka_ochrony + stawka_arbitrażu) × η × 1000
   / napięcie`, zaokrąglony w górę do pełnego ampera i cięty do maksymalnego
   prądu ładowania; 0 A, gdy nic nie jest planowane.
@@ -194,7 +194,7 @@ kosztuje po stratach nie mniej niż energia pobrana wprost z sieci, zakup na
 zużycie nie ma sensu. Decyzja i jej uzasadnienie:
 `docs/adr/0005-charge-for-consumption-is-gated-by-the-round-trip-price.md`;
 pojęcia **Demand Window**, **Demand Window Price** i **Running From Grid**
-definiuje `CONTEXT.md`.
+definiuje `GLOSSARY.md`.
 
 **Bramka ceny.** Uruchamia się tylko wtedy, gdy plan zawiera ładowanie
 ochronne (deficyt bazowy > 0):

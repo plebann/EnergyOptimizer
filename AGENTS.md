@@ -9,7 +9,7 @@ optimization with programmable SOC targets.
 - Domain name: `energy_optimizer`
 - All tests: `tests/` (pytest, asyncio auto mode)
 - Existing instruction files: `CLAUDE.md`, `.github/copilot-instructions.md`,
-  `CONTEXT.md` (glossary)
+  `GLOSSARY.md` (glossary)
 
 ## Essential Commands
 
@@ -67,7 +67,7 @@ decision flow. Use `get_float_state_info()` for graceful degradation.
 `hass.config_entries.async_setup()`. Never import integration modules directly
 in tests (breaks HACS validation).
 
-## Domain Vocabulary (see CONTEXT.md)
+## Domain Vocabulary (see GLOSSARY.md)
 
 Key terms: Market Window, Buy/Sell/Consume/High-Tariff Windows, Arbitrage
 Margin, Arbitrage Buy Reference, Solar Charge Block, Forced Battery Discharge,
@@ -78,6 +78,6 @@ Completion, Afternoon Charge Completion.
 
 - `.github/copilot-instructions.md` — Full standards, patterns, pitfalls, and
   code examples
-- `CONTEXT.md` — Domain glossary and terminology
+- `GLOSSARY.md` — Domain glossary and terminology
 - `README.md` — Feature overview and installation
 - HA docs: https://developers.home-assistant.io/

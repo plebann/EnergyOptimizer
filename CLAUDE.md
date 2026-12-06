@@ -76,7 +76,7 @@ Use the default triage label vocabulary: `needs-triage`, `needs-info`, `ready-fo
 
 ### Domain docs
 
-This repo uses a single-context domain docs layout: root `CONTEXT.md` plus root `docs/adr/`. See `docs/agents/domain.md`.
+This repo uses a single-context domain docs layout: root `GLOSSARY.md` plus root `docs/adr/`. See `docs/agents/domain.md`.
 
 ## Repo documentation
 
