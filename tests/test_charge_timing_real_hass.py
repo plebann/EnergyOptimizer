@@ -30,13 +30,13 @@ from custom_components.energy_optimizer.const import (
     CONF_PV_FORECAST_TOMORROW,
     DOMAIN,
 )
-from custom_components.energy_optimizer.decision_engine.evening_behavior import (
-    async_run_evening_behavior,
-)
 from custom_components.energy_optimizer.decision_engine.morning_charge import (
     async_run_morning_charge,
 )
 from custom_components.energy_optimizer.market_windows import StaticMarketWindowResolver
+from custom_components.energy_optimizer.scheduler.action_scheduler import (
+    ActionScheduler,
+)
 from custom_components.energy_optimizer.service_handlers.charge_completion import (
     async_restore_charge_completions,
     async_schedule_charge_completion,
@@ -255,19 +255,29 @@ async def test_extended_morning_hold_completes_before_evening_behavior_writes(
         if entity.endswith("_soc")
     )
 
-    freezer.move_to(complete_at + timedelta(seconds=1))
-    await async_run_evening_behavior(hass, entry_id=ENTRY_ID)
-
-    evening_writes = stub.writes[held + len(completion_writes) :]
-    assert {entity for entity, _ in evening_writes} >= {
-        "number.prog6_soc",
-        "number.prog1_soc",
-        "number.prog2_soc",
-    }
-    # No completion write lands after Evening Behavior has started writing.
-    assert stub.writes[: held + len(completion_writes)] == (
-        stub.writes[:held] + completion_writes
+    # The scheduler's own 21:59:01 listener runs Evening Behavior.
+    scheduler = ActionScheduler(
+        hass, entry, hass.data[DOMAIN][ENTRY_ID]["coordinator"]
     )
+    scheduler.start()
+    try:
+        await _advance(hass, freezer, complete_at + timedelta(seconds=1))
+        await hass.async_block_till_done(wait_background_tasks=True)
+    finally:
+        scheduler.stop()
+
+    program_socs = ("number.prog6_soc", "number.prog1_soc", "number.prog2_soc")
+    soc_writes = [
+        (entity, value) for entity, value in stub.writes[held:] if entity in program_socs
+    ]
+    # Completion returns the three programs first; Evening Behavior writes after.
+    assert [entity for entity, _ in soc_writes[:3]] == list(program_socs)
+    assert all(value == 10 for _, value in soc_writes[:3])
+    evening = soc_writes[3:]
+    assert {entity for entity, _ in evening} == set(program_socs)
+    # The last write to each program is Evening Behavior's, and it is what is held.
+    for entity in program_socs:
+        assert stub.value(entity) == [v for e, v in evening if e == entity][-1]
 
 
 async def test_persisted_completion_plan_is_restored_after_a_restart(

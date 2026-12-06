@@ -35,14 +35,15 @@ fi
 # running from a git worktree. It is a Linux venv, so pytest runs through WSL.
 
 main_root=$(cd "$(git rev-parse --git-common-dir)/.." 2>/dev/null && pwd)
+command -v wsl >/dev/null 2>&1 || report "Stop hook: wsl not found, tests were not run."
 for dir in "$root" "$main_root"; do
-  if [[ -x "$dir/.venv-wsl/bin/python" ]]; then
+  candidate=$(wsl wslpath -a "$(cygpath -m "$dir/.venv-wsl/bin/python")" 2>/dev/null | tr -d '\r')
+  if [[ -n "$candidate" ]] && wsl test -x "$candidate"; then
     venv_python="$dir/.venv-wsl/bin/python"
     break
   fi
 done
 [[ -n "$venv_python" ]] || report "Stop hook: .venv-wsl not found, tests were not run."
-command -v wsl >/dev/null 2>&1 || report "Stop hook: wsl not found, tests were not run."
 wsl_python=$(wsl wslpath -a "$(cygpath -m "$venv_python")" 2>/dev/null | tr -d '\r')
 wsl_root=$(wsl wslpath -a "$(cygpath -m "$root")" 2>/dev/null | tr -d '\r')
 [[ -n "$wsl_python" && -n "$wsl_root" ]] || report "Stop hook: wslpath failed, tests were not run."
