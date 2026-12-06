@@ -150,7 +150,7 @@ class NightBuyWindowPlanManager:
             if not isinstance(raw, dict):
                 continue
             try:
-                parsed = datetime.fromisoformat(str(raw["time"]).replace("Z", "+00:00"))
+                parsed = datetime.fromisoformat(str(raw["time"]))
                 parsed = (
                     parsed.replace(tzinfo=local_tz)
                     if parsed.tzinfo is None

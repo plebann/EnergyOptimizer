@@ -100,7 +100,7 @@ def _setup_hass(
                 ]
             },
         )
-    hass.states.get.side_effect = lambda entity_id: states.get(entity_id)
+    hass.states.get.side_effect = states.get
     hass.services.async_call = AsyncMock()
 
     battery_space_sensor = MagicMock()

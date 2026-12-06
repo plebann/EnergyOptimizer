@@ -41,7 +41,7 @@ def _mock_hass_with_state(state_obj: MagicMock | None) -> MagicMock:
 def _mock_hass_with_states(states: dict[str, MagicMock | None]) -> MagicMock:
     hass = MagicMock()
     hass.states = MagicMock()
-    hass.states.get.side_effect = lambda entity_id: states.get(entity_id)
+    hass.states.get.side_effect = states.get
     return hass
 
 

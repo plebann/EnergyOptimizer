@@ -253,7 +253,7 @@ async def test_failed_program_4_rollback_still_stops_charging_and_keeps_the_plan
 async def test_hold_plan_is_stored_before_the_first_write_under_the_charge_lock() -> (
     None
 ):
-    _hass_, schedule = await _run(0.3)
+    _, schedule = await _run(0.3)
 
     events = schedule.events
     # Program 4's start time is a permanent setting, written first.
@@ -279,7 +279,7 @@ async def test_failed_hold_after_a_charge_today_reinstates_the_charge_plan() -> 
         "window_source": "plan",
     }
 
-    _hass_, schedule = await _run(
+    _, schedule = await _run(
         0.3, arbitrage_enabled=True, prog5_write_fails=True, pending_plan=earlier
     )
 
@@ -314,7 +314,7 @@ async def test_failed_current_write_after_a_charge_today_reinstates_the_charge_p
 
 @pytest.mark.asyncio
 async def test_failed_current_write_drops_a_hold_plan_with_nothing_before_it() -> None:
-    _hass_, schedule = await _run(0.3, arbitrage_enabled=True, current_write_fails=True)
+    _, schedule = await _run(0.3, arbitrage_enabled=True, current_write_fails=True)
 
     schedule.assert_awaited_once()
     schedule.clear_plan.assert_awaited_once()
@@ -323,7 +323,7 @@ async def test_failed_current_write_drops_a_hold_plan_with_nothing_before_it() -
 @pytest.mark.asyncio
 async def test_failed_current_write_keeps_the_plan_when_program_4_stays_held() -> None:
     """The Program 4 rollback failed too: the plan still has to return it."""
-    _hass_, schedule = await _run(
+    _, schedule = await _run(
         0.3,
         arbitrage_enabled=True,
         current_write_fails=True,
@@ -344,7 +344,7 @@ async def test_hold_keeps_the_baselines_morning_charge_recorded() -> None:
         ]
     }
 
-    _hass_, schedule = await _run(0.3, morning_plan=morning)
+    _, schedule = await _run(0.3, morning_plan=morning)
 
     assert schedule.call_args.kwargs["restore_targets"] == {
         "number.program4_soc": 20.0,
@@ -430,7 +430,7 @@ async def test_charge_after_a_hold_today_still_releases_the_held_programs() -> N
         ]
     }
 
-    _hass_, schedule = await _run(0.9, pending_plan=held)
+    _, schedule = await _run(0.9, pending_plan=held)
 
     assert schedule.call_args.kwargs["restore_targets"] == {
         "number.program4_soc": 20.0,
@@ -441,7 +441,7 @@ async def test_charge_after_a_hold_today_still_releases_the_held_programs() -> N
 @pytest.mark.asyncio
 async def test_hold_after_a_charge_today_does_not_keep_the_charge_target() -> None:
     """Program 4 still holds the earlier charge's target, not its normal value."""
-    _hass_, schedule = await _run(0.3, pending_plan={"charge_type": "afternoon"})
+    _, schedule = await _run(0.3, pending_plan={"charge_type": "afternoon"})
 
     assert schedule.call_args.kwargs["restore_targets"] == {
         "number.program4_soc": min(40.0, DEFAULT_MIN_SOC_PV),

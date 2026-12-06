@@ -239,9 +239,7 @@ def test_select_consume_window_returns_none_for_gap_in_required_window() -> None
 @pytest.mark.unit
 def test_build_consume_window_result_ignores_tomorrow_even_when_cheaper() -> None:
     result = build_consume_window_result(
-        [_hourly_entry(8, 1.0), _hourly_entry(9, 1.0)]
-        + _full_day_entries(low_start_hour=12)
-        + [_hourly_entry(8, 0.1, day=TOMORROW), _hourly_entry(9, 0.1, day=TOMORROW)],
+        [_hourly_entry(8, 1.0), _hourly_entry(9, 1.0), *_full_day_entries(low_start_hour=12), _hourly_entry(8, 0.1, day=TOMORROW), _hourly_entry(9, 0.1, day=TOMORROW)],
         ENTITY_ID,
         now_local=datetime(2026, 5, 8, 12, 0, tzinfo=TZ),
     )

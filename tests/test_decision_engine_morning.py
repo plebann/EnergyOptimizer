@@ -60,7 +60,7 @@ pytestmark = pytest.mark.enable_socket
 
 
 @pytest.fixture(autouse=True)
-def _mock_charge_completion(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+def mock_charge_completion(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
     """Avoid real Home Assistant storage in decision-engine unit tests."""
     schedule = AsyncMock()
     monkeypatch.setattr(
@@ -1083,7 +1083,7 @@ def test_morning_charge_sizes_current_in_elapsed_time_across_a_dst_change() -> N
     [(window(22, 6, 0.3), "prices"), (market_windows().night_buy, "default")],
 )
 async def test_morning_charge_schedules_completion_at_the_snapshot_night_buy_window(
-    _mock_charge_completion: AsyncMock,
+    mock_charge_completion: AsyncMock,
     night_buy,
     expected_source: str,
 ) -> None:
@@ -1092,8 +1092,8 @@ async def test_morning_charge_schedules_completion_at_the_snapshot_night_buy_win
 
     await async_run_morning_charge(hass, entry_id="entry-1", margin=1.0)
 
-    _mock_charge_completion.assert_awaited_once()
-    kwargs = _mock_charge_completion.await_args.kwargs
+    mock_charge_completion.assert_awaited_once()
+    kwargs = mock_charge_completion.await_args.kwargs
     assert kwargs["charge_type"] == "morning"
     assert kwargs["complete_at"] == night_buy.end
     assert kwargs["window_start"] == night_buy.start
@@ -1325,7 +1325,7 @@ async def test_morning_secure_energy_writes_the_program_set_soc(
         for call in hass.services.async_call.call_args_list
         if call.args[0] in ("number", "time")
     ]
-    assert {entity: value for entity, value in written} == {
+    assert dict(written) == {
         "number.prog6_soc": 30,
         "number.prog1_soc": 30,
         "number.prog2_soc": 30,

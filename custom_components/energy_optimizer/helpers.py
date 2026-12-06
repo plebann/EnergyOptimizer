@@ -445,7 +445,7 @@ def _parse_time_from_state_value(state_value: object) -> time | None:
         return time(parsed_time.hour, parsed_time.minute)
 
     try:
-        native_dt = datetime.fromisoformat(raw_value.replace("Z", "+00:00"))
+        native_dt = datetime.fromisoformat(raw_value)
         return time(native_dt.hour, native_dt.minute)
     except ValueError:
         return None
