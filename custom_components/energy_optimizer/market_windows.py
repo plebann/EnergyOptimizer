@@ -307,6 +307,8 @@ def default_market_windows(
     today = now.date()
     tomorrow = today + timedelta(days=1)
     tz = now.tzinfo
+    if tz is None:
+        raise ValueError("now must be timezone-aware")
     return MarketWindows(
         now=now,
         night_buy=night_buy,
@@ -660,6 +662,7 @@ class CoordinatorMarketWindowResolver:
             current = current.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE)
         current = dt_util.as_local(current)
         tz = current.tzinfo
+        assert tz is not None  # as_local always returns an aware datetime
         today = current.date()
         tomorrow_local = current + timedelta(days=1)
         tomorrow = tomorrow_local.date()

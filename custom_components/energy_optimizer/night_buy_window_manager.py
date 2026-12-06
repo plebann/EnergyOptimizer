@@ -110,7 +110,7 @@ class NightBuyWindowPlanManager:
             }
         )
 
-    def _snapshot_dict(self) -> dict[str, object]:
+    def _snapshot_dict(self) -> dict[str, Any]:
         """Return the version-2 persistent shape."""
         def encode(plan: NightBuyWindowPlan | None) -> dict[str, object] | None:
             return plan.as_dict() if plan is not None else None
@@ -135,8 +135,8 @@ class NightBuyWindowPlanManager:
         hour as the configured sensors report them now; a plan for tomorrow
         therefore uses today's hours.
         """
-        range_start_hour = resolve_tariff_end_hour(self.hass, self.entry.data)
-        range_end_hour = resolve_tariff_start_hour(self.hass, self.entry.data)
+        range_start_hour = resolve_tariff_end_hour(self.hass, dict(self.entry.data))
+        range_end_hour = resolve_tariff_start_hour(self.hass, dict(self.entry.data))
         if range_end_hour - range_start_hour < 2:
             _LOGGER.warning(
                 "Day buy window range %02d:00-%02d:00 is shorter than two hours, no day plan",
@@ -416,7 +416,7 @@ class NightBuyWindowPlanManager:
             < self._upcoming.end.astimezone(UTC)
         )
 
-    def snapshot(self) -> dict[str, dict[str, object] | None]:
+    def snapshot(self) -> dict[str, Any]:
         """Return the serializable coordinator projection."""
         snapshot = self._snapshot_dict()
         # Keep the old projection during migration of consumers outside this

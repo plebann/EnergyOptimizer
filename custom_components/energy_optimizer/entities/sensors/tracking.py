@@ -196,7 +196,9 @@ class LastOptimizationSensor(EnergyOptimizerSensor, RestoreSensor):
         return self._attr_extra_state_attributes
 
     @property
-    def extra_restore_state_data(self) -> OptimizationExtraStoredData | None:
+    def extra_restore_state_data(  # type: ignore[override]
+        self,
+    ) -> OptimizationExtraStoredData | None:
         """Return extra data to persist."""
         if self._attr_native_value is None:
             return None
@@ -449,7 +451,9 @@ class OptimizationHistorySensor(EnergyOptimizerSensor, RestoreSensor):
         }
 
     @property
-    def extra_restore_state_data(self) -> HistoryExtraStoredData:
+    def extra_restore_state_data(  # type: ignore[override]
+        self,
+    ) -> HistoryExtraStoredData:
         """Return extra data to persist."""
         return HistoryExtraStoredData(
             native_value=self._attr_native_value,
@@ -466,7 +470,7 @@ class OptimizationHistorySensor(EnergyOptimizerSensor, RestoreSensor):
         windows: list[list[str | int | bool]] | None = None,
     ) -> None:
         """Add a compact optimization entry to the history."""
-        entry = {
+        entry: dict[str, Any] = {
             "t": dt_util.now().isoformat(),
             "s": _SCENARIO_CODES.get(scenario, "ot"),
             "a": _ACTION_CODES.get(action_type or "", "o"),
@@ -544,8 +548,7 @@ class OptimizationHistorySensor(EnergyOptimizerSensor, RestoreSensor):
         retained = [
             entry
             for entry in history
-            if cls._entry_timestamp(entry) is None
-            or cls._entry_timestamp(entry) >= cutoff
+            if (timestamp := cls._entry_timestamp(entry)) is None or timestamp >= cutoff
         ]
         while retained and cls._history_size(retained) > _HISTORY_MAX_BYTES:
             retained.pop()
