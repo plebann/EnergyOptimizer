@@ -176,9 +176,9 @@ class MinSocSensor(EnergyOptimizerSensor):
     _attr_state_class = SensorStateClass.MEASUREMENT
 
     @property
-    def native_value(self) -> int:
+    def native_value(self) -> float:
         """Return the configured minimum SOC."""
-        return int(self.config.get(CONF_MIN_SOC, DEFAULT_MIN_SOC))
+        return float(self.config.get(CONF_MIN_SOC, DEFAULT_MIN_SOC))
 
 
 class MaxSocSensor(EnergyOptimizerSensor):
@@ -191,6 +191,6 @@ class MaxSocSensor(EnergyOptimizerSensor):
     _attr_state_class = SensorStateClass.MEASUREMENT
 
     @property
-    def native_value(self) -> int:
+    def native_value(self) -> float:
         """Return the configured maximum SOC."""
-        return int(self.config.get(CONF_MAX_SOC, DEFAULT_MAX_SOC))
+        return float(self.config.get(CONF_MAX_SOC, DEFAULT_MAX_SOC))
