@@ -199,7 +199,7 @@ async def test_coordinator_creates_first_valid_plan_from_combined_prices(
     coordinator = EnergyOptimizerCoordinator(hass, entry)
     coordinator._night_buy_window_manager._async_save_snapshot = AsyncMock()
     monkeypatch.setattr(
-        "custom_components.energy_optimizer.coordinator.dt_util.now", lambda: now
+        "homeassistant.util.dt.now", lambda: now
     )
 
     data = await coordinator._async_update_data()
