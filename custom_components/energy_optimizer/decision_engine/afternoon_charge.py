@@ -1036,18 +1036,15 @@ def _build_afternoon_plan(
             >= initial_floor_deficit_kwh - _EPSILON_KWH
         )
 
-    if not allow_protection:
-        # The Demand Window Price blocks buying for consumption.
+    if not allow_protection or protection_is_satisfied(no_grid_simulation):
+        # Nothing to buy for consumption: the Demand Window Price blocks it,
+        # or the battery and PV already cover the load.
         protection_rate_kwh = 0.0
         protection_feasible = True
         protection_simulation = no_grid_simulation
     elif charge_hour_count == 0 or max_source_rate_kwh <= 0:
         protection_rate_kwh = 0.0
-        protection_feasible = protection_is_satisfied(no_grid_simulation)
-        protection_simulation = no_grid_simulation
-    elif protection_is_satisfied(no_grid_simulation):
-        protection_rate_kwh = 0.0
-        protection_feasible = True
+        protection_feasible = False
         protection_simulation = no_grid_simulation
     else:
         max_protection_rate = _max_uniform_rate(

@@ -297,7 +297,8 @@ async def test_blocked_purchase_still_buys_arbitrage_and_holds_it(
         "number.prog2_soc",
         "number.prog3_soc",
     ]
-    assert len({value for _, value in writes}) == 1 and writes[0][1] > 20
+    assert len({value for _, value in writes}) == 1
+    assert writes[0][1] > 20
     assert [w[2] for w in _writes(hass) if w[1] == "number.grid_charge_current"][0] > 0
     assert _action_type(hass) == "charge"
     assert _schedule_completion.call_args.kwargs["complete_at"] == DEMAND_END
