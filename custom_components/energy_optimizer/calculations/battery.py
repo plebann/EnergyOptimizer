@@ -4,7 +4,7 @@ from __future__ import annotations
 from math import ceil, floor
 
 # Fixed percentage point added to a charge target SOC after rounding up
-# (see "Charge Target Safety Margin" in CONTEXT.md).
+# (see "Charge Target Safety Margin" in GLOSSARY.md).
 CHARGE_TARGET_SAFETY_MARGIN = 1.0
 
 

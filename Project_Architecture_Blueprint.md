@@ -925,7 +925,7 @@ Consequences:
 - `.github/copilot-instructions.md` documents HA/HACS constraints and repo-specific patterns.
 - Tests encode compatibility behavior for calculations, helpers, sensors, scheduler, services, and decision engine scenarios.
 - Specs under `specs/` document feature-level plans and test expectations.
-- `CONTEXT.md` captures domain language.
+- `GLOSSARY.md` captures domain language.
 - Wayfinder tracker files under `.copilot-tracking/wayfinder/` record architecture planning decisions.
 
 ### Automated Checks

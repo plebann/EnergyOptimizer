@@ -154,7 +154,7 @@ Magazyn ma różne limity prądu ładowania w zależności od zakresu SOC:
 - 70-90% SOC: max 9A
 - 90-100% SOC: max 5A
 
-Wyznaczony docelowy SOC jest zaokrąglany w górę do pełnego procenta, a następnie podlega **Charge Target Safety Margin** (patrz `CONTEXT.md`): dokleja się 1 punkt procentowy, a wynik jest cięty do `max_soc` — np. wyliczenie 41.0 daje 42, a 99.5 przy `max_soc` 100 daje 100.
+Wyznaczony docelowy SOC jest zaokrąglany w górę do pełnego procenta, a następnie podlega **Charge Target Safety Margin** (patrz `GLOSSARY.md`): dokleja się 1 punkt procentowy, a wynik jest cięty do `max_soc` — np. wyliczenie 41.0 daje 42, a 99.5 przy `max_soc` 100 daje 100.
 
 Algorytm:
 1. Oblicz docelowy SOC na podstawie deficytu energii
@@ -181,7 +181,7 @@ z 1 kWh kupionej do magazynu dom odbiera tylko η² kWh (`battery_efficiency`
 jest sprawnością w jedną stronę). Decyzja i jej uzasadnienie:
 `docs/adr/0005-charge-for-consumption-is-gated-by-the-round-trip-price.md`;
 pojęcia **Demand Window**, **Demand Window Price** i **Running From Grid**
-definiuje `CONTEXT.md`.
+definiuje `GLOSSARY.md`.
 
 **Bramka ceny.** Uruchamia się tylko wtedy, gdy decyzja ma deficyt na zużycie
 (albo działa awaryjny rozszerzony horyzont):
