@@ -474,7 +474,7 @@ class MorningChargeStrategy(BaseChargeStrategy):
                 )
             except HomeAssistantError as err:
                 rolled_back = False
-                _LOGGER.error(
+                _LOGGER.exception(
                     "Morning charge failed to roll back %s: %s",
                     program.soc_entity,
                     err,

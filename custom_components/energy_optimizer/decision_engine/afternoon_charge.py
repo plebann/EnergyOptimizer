@@ -416,7 +416,7 @@ class AfternoonChargeStrategy(BaseChargeStrategy):
                 )
             except HomeAssistantError as err:
                 rolled_back = False
-                _LOGGER.error(
+                _LOGGER.exception(
                     "Afternoon charge failed to reset the charge current: %s", err
                 )
         if self.prog_soc_entity in written:
@@ -431,7 +431,7 @@ class AfternoonChargeStrategy(BaseChargeStrategy):
                 )
             except HomeAssistantError as err:
                 rolled_back = False
-                _LOGGER.error(
+                _LOGGER.exception(
                     "Afternoon charge failed to roll back Program 4: %s", err
                 )
         return rolled_back
