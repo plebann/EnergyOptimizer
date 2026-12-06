@@ -57,4 +57,3 @@ class EnergyOptimizerEntity(CoordinatorEntity):
 
 class EnergyOptimizerSensor(EnergyOptimizerEntity, SensorEntity):
     """Base sensor class for Energy Optimizer."""
-
