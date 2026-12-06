@@ -261,11 +261,10 @@ async def test_planning_creates_independent_night_and_day_plans_after_fourteen()
         {"sensor.buy": payload}, now=datetime(2026, 10, 27, 14, 0, tzinfo=TZ)
     )
 
-    assert manager._upcoming is not None and manager._upcoming.plan_date == tomorrow
-    assert (
-        manager._day_upcoming is not None
-        and manager._day_upcoming.plan_date == tomorrow
-    )
+    assert manager._upcoming is not None
+    assert manager._upcoming.plan_date == tomorrow
+    assert manager._day_upcoming is not None
+    assert manager._day_upcoming.plan_date == tomorrow
     manager._async_save_snapshot.assert_awaited_once()
 
 

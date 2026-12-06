@@ -362,7 +362,7 @@ class BaseSellStrategy(MarketWindowReader, ABC):
 
         await self._log_outcome(evaluation)
 
-    async def _execute_sell(
+    async def _execute_sell(  # NOSONAR(S3776) shared sell tail, splitting it is out of scope for the format change
         self, request: SellRequest, *, skip_restore: bool = False
     ) -> None:
         """Execute shared sell tail: clamp, target, writes and final outcome."""
