@@ -111,7 +111,7 @@ class AfternoonChargeStrategy(BaseChargeStrategy):
     _demand_gate_details: dict[str, float | str | None] = {}
     _prog5_before: tuple[str, float] | None = None
     _hold_plan_persisted: bool = False
-    _hold_plan_is_new: bool = False
+    _previous_plan: dict[str, Any] | None = None
 
     @property
     def scenario_name(self) -> str:
@@ -285,23 +285,32 @@ class AfternoonChargeStrategy(BaseChargeStrategy):
         A program already recorded by a pending plan keeps its first record.
         A pending plan without records comes from an earlier charge today, so
         Program 4 holds that charge's temporary target: its normal value is
-        then the one that charge's completion would have written.
+        then the one that charge's completion would have written. A program
+        still held by Morning Charge keeps the value Morning Charge recorded.
         """
         if self._hold_plan_persisted:
             return
         plan = await async_load_charge_completion_plan(
             self.hass, self.entry, "afternoon"
         )
-        self._hold_plan_is_new = plan is None
+        self._previous_plan = plan
         restore_targets = plan_restore_targets(plan) if plan else {}
+        morning_plan = get_charge_completion_plan(self.hass, self.entry, "morning")
+        morning_targets = plan_restore_targets(morning_plan) if morning_plan else {}
         prog4_normal = (
             min(self.current_soc, self.bc.min_soc_pv)
             if plan and not restore_targets
             else self.prog_soc_value
         )
-        restore_targets.setdefault(self.prog_soc_entity, prog4_normal)
+        restore_targets.setdefault(
+            self.prog_soc_entity,
+            morning_targets.get(self.prog_soc_entity, prog4_normal),
+        )
         if self._prog5_before is not None:
-            restore_targets.setdefault(*self._prog5_before)
+            prog5_entity, prog5_soc = self._prog5_before
+            restore_targets.setdefault(
+                prog5_entity, morning_targets.get(prog5_entity, prog5_soc)
+            )
         window_start, _ = self._resolve_completion_window()
         window_end = self._demand_window_end()
         await async_schedule_charge_completion(
@@ -346,16 +355,34 @@ class AfternoonChargeStrategy(BaseChargeStrategy):
             # Without Program 5 the hold is incomplete: undo it and report.
             self._last_charge_write_error = str(err)
             rolled_back = await self._rollback_hold_writes(entities_changed)
-            if rolled_back and self._hold_plan_is_new:
-                # Nothing is left to restore; a failed rollback keeps the plan.
-                await async_clear_charge_completion(
-                    self.hass, self.entry, "afternoon"
-                )
+            if rolled_back:
+                # Nothing of the hold is left; a failed rollback keeps its plan.
+                await self._reinstate_previous_plan()
             return None
         entities_changed.append(
             {"entity_id": prog5_entity, "value": action.target_soc}
         )
         return entities_changed
+
+    async def _reinstate_previous_plan(self) -> None:
+        """Return the completion plan to what it was before the hold."""
+        plan = self._previous_plan
+        complete_at = dt_util.parse_datetime(str(plan["complete_at"])) if plan else None
+        window_start = dt_util.parse_datetime(str(plan["window_start"])) if plan else None
+        window_end = dt_util.parse_datetime(str(plan["window_end"])) if plan else None
+        if plan is None or None in (complete_at, window_start, window_end):
+            await async_clear_charge_completion(self.hass, self.entry, "afternoon")
+            return
+        await async_schedule_charge_completion(
+            self.hass,
+            self.entry,
+            charge_type="afternoon",
+            complete_at=complete_at,
+            window_start=window_start,
+            window_end=window_end,
+            window_source=plan.get("window_source"),
+            restore_targets=plan_restore_targets(plan) or None,
+        )
 
     async def _rollback_hold_writes(
         self, entities_changed: list[dict[str, float | str]]
@@ -731,9 +758,10 @@ def _simulate_afternoon(
 ) -> _SimulationResult:
     """Simulate hourly physical battery, load, PV and planned grid flows.
 
-    With `hold_battery` the battery does not supply the load up to 22:00: the
-    house runs from the grid, as it does while Running From Grid. After 22:00
-    the hold is over and the battery supplies the load again.
+    With `hold_battery` the battery supplies the load up to 22:00 only from
+    energy above the held level (its starting energy, raised by grid charging):
+    the house runs from the grid, as it does while Running From Grid, but PV
+    stored above the held level is still used. After 22:00 the hold is over.
     """
     capacity_kwh = soc_to_kwh(100.0, bc.capacity_ah, bc.voltage)
     min_energy_kwh = capacity_kwh * bc.min_soc / 100.0
@@ -764,6 +792,7 @@ def _simulate_afternoon(
         if hold_battery
         else set()
     )
+    hold_floor_kwh = energy_kwh
     sell_applied = False
     consumption_total = 0.0
     pv_surplus_total = 0.0
@@ -834,8 +863,13 @@ def _simulate_afternoon(
 
         battery_to_load_kwh = 0.0
         load_grid_import_kwh = deficit_kwh
-        if deficit_kwh > 0 and efficiency > 0 and hour not in held_hours:
-            available_load_kwh = max(energy_kwh - min_energy_kwh, 0.0) * efficiency
+        if deficit_kwh > 0 and efficiency > 0:
+            load_floor_kwh = (
+                max(min_energy_kwh, hold_floor_kwh)
+                if hour in held_hours
+                else min_energy_kwh
+            )
+            available_load_kwh = max(energy_kwh - load_floor_kwh, 0.0) * efficiency
             battery_to_load_kwh = min(deficit_kwh, available_load_kwh)
             energy_kwh -= battery_to_load_kwh / efficiency
             load_grid_import_kwh -= battery_to_load_kwh
@@ -866,6 +900,7 @@ def _simulate_afternoon(
             )
             arbitrage_source_kwh = arbitrage_stored_kwh / efficiency
             energy_kwh += arbitrage_stored_kwh
+            hold_floor_kwh = max(hold_floor_kwh, energy_kwh)
             arbitrage_grid_total += arbitrage_source_kwh
             grid_stored_total += arbitrage_stored_kwh
             charge_window_peak_soc = max(

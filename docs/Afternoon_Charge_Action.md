@@ -206,13 +206,16 @@ ochronne (deficyt bazowy > 0):
 - Zakup jest zablokowany, gdy `cena_day_buy_window / η² >= Demand Window Price`
   (cena 0,60 i η = 0,9 → blokada do średniej 0,74).
 - Bramka nie jest stosowana (ładowanie jak dotąd), gdy brakuje ceny
-  `day_buy_window` albo ceny choć jednej godziny (`demand_price_gate:
+  `day_buy_window` albo ceny choć jednej godziny — także gdy godzina ma
+  niekompletny zestaw punktów kwadransowych (`demand_price_gate:
   unavailable`) oraz gdy SOC Programu 5 nie da się odczytać lub encja nie jest
   skonfigurowana (`demand_price_gate: hold_unavailable`).
 
 **Zamrożenie Programów 4 i 5.** Po zablokowaniu zakupu plan jest liczony
-ponownie bez ładowania ochronnego, a symulacja nie pozwala magazynowi zasilać
-domu do 22:00 (po 22:00 magazyn znów zasila dom). Programy 4 i 5 dostają ten sam cel: wyliczony cel Programu 4, nie niższy
+ponownie bez ładowania ochronnego, a symulacja do 22:00 pozwala magazynowi
+zasilać dom tylko energią ponad trzymany poziom (energia początkowa,
+podniesiona o ładowanie z sieci) — czyli PV zmagazynowanym w trakcie
+zamrożenia; po 22:00 magazyn znów zasila dom bez ograniczeń. Programy 4 i 5 dostają ten sam cel: wyliczony cel Programu 4, nie niższy
 niż bieżący SOC zaokrąglony w górę (i nie niższy niż `min_soc`). Magazyn
 zachowuje energię do 22:00, dom pobiera ją z sieci, PV nadal może ładować.
 
@@ -241,6 +244,11 @@ niezależnie od kolejności przywrócenia sprzedaży i zakończenia.
 - Blokada po wcześniejszym zakupie: jako Normal SOC Target Programu 4
   zapisywane jest `min(SOC baterii, min_soc_pv)`, a nie tymczasowy cel
   wcześniejszego ładowania.
+- Program nadal objęty oczekującym zakończeniem Morning Charge zachowuje
+  Normal SOC Target zapisany przez Morning Charge.
+- Nieudane zamrożenie po czystym wycofaniu zapisów przywraca plan
+  zakończenia sprzed zamrożenia (wcześniejsze ładowanie zachowuje swoje
+  zakończenie na końcu `day_buy_window`); gdy planu nie było, plan jest usuwany.
 
 **Diagnostyka.** Szczegóły decyzji zawierają `buy_window_price`,
 `demand_window_price`, `delivered_price` (`cena / η²`) i `demand_price_gate`
@@ -275,8 +283,9 @@ Dodatkowo:
 - Zakończenie jest planowane, gdy zmieniono SOC Programu 4, ustawiono prąd
   ładowania > 0 albo zakup został zablokowany. Przy zablokowanym zakupie plan
   jest zapisywany przed pierwszym zapisem SOC.
-- Akcja i jej zakończenie wykonują się pod wspólną blokadą, więc ręczne i
-  zaplanowane uruchomienia nie nakładają się.
+- Akcja i jej zakończenie wykonują się pod blokadą wspólną z Morning Charge
+  i jego zakończeniem, więc ręczne i zaplanowane uruchomienia oraz
+  zakończenie Morning Charge na początku `day_buy_window` nie nakładają się.
 
 ## Zakończenie akcji (reset)
 

@@ -187,10 +187,14 @@ definiuje `CONTEXT.md`.
 (albo działa awaryjny rozszerzony horyzont):
 
 - **Demand Window** = horyzont prognozy tej decyzji: od końca
-  `night_buy_next_window` do końca horyzontu zapotrzebowania.
+  `night_buy_next_window` do końca horyzontu zapotrzebowania, nie dalej
+  niż do 22:00 — od 22:00 Programami 6, 1 i 2 zarządza Evening Behavior,
+  więc rozszerzony horyzont nie jest ani wyceniany, ani zamrażany po 22:00.
 - **Demand Window Price** = zwykła średnia godzinowych cen zakupu
   (`buy_price_sensor`) z tego okresu; cena każdej godziny jest najpierw
-  uśredniana z jej punktów.
+  uśredniana z jej punktów. Godzina musi mieć jeden punkt o :00 albo
+  komplet czterech punktów kwadransowych — godzina niekompletna oznacza
+  brak ceny.
 - Zakup jest zablokowany, gdy `cena_okna_nocnego / η² >= Demand Window Price`.
   Przykład: cena 0,60 i η = 0,9 dają koszt energii oddanej 0,741 — zakup jest
   blokowany dla średniej ceny zapotrzebowania do 0,74, a dozwolony od 0,741.
@@ -207,6 +211,8 @@ niż `max_soc`). Przy udokumentowanych godzinach programów są to Programy 6, 1
 2 i 3. Magazyn zachowuje energię, dom pobiera ją z sieci, a PV nadal może
 ładować magazyn. Godziny startu programów nie są zmieniane. Program, który
 już ma wartość celu, nie jest zapisywany i po zakończeniu zachowuje tę wartość.
+Gdy nic nie jest kupowane, prąd ładowania jest zapisywany jako 0 A, co
+zatrzymuje ładowanie z sieci włączone przez wcześniejsze uruchomienie tego dnia.
 
 **Arbitraż mimo blokady.** Bramka dotyczy tylko energii na zużycie. Gdy
 arbitraż jest aktywny, jego energia jest nadal kupowana: prąd ładowania jest

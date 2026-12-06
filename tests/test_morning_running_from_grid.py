@@ -124,7 +124,8 @@ async def test_flat_price_freezes_every_program_up_to_the_demand_window_end(
         ("number.prog2_soc", 20.0),
         ("number.prog3_soc", 20.0),
     ]
-    assert not [w for w in _writes(hass) if w[1] == "number.grid_charge_current"]
+    # A grid charge started by an earlier run today is stopped.
+    assert [w[2] for w in _writes(hass) if w[1] == "number.grid_charge_current"] == [0]
     assert _action_type(hass) == "running_from_grid"
     plan = _schedule_completion.call_args.kwargs
     assert plan["complete_at"] == DEMAND_END
@@ -257,6 +258,53 @@ def test_average_buy_price_averages_each_hour_before_the_window() -> None:
             prices, start_local=start, end_local=start + timedelta(hours=3)
         )
         is None
+    )
+
+
+def test_average_buy_price_rejects_an_hour_with_missing_quarter_hours() -> None:
+    """Three of four slots could hide the expensive one."""
+    start = DEMAND_START
+    prices = [
+        {"time": (start + timedelta(minutes=minute)).isoformat(), "price": 0.5}
+        for minute in (0, 15, 30)
+    ]
+
+    assert (
+        average_buy_price_between(
+            prices, start_local=start, end_local=start + timedelta(hours=1)
+        )
+        is None
+    )
+
+
+@pytest.mark.asyncio
+async def test_extended_horizon_hold_ends_at_22(
+    _schedule_completion: AsyncMock,
+) -> None:
+    """From 22:00 Evening Behavior owns Programs 6, 1 and 2 again."""
+    prices = [
+        {
+            "time": datetime.combine(TOMORROW, time(hour), tzinfo=TZ).isoformat(),
+            "price": 0.3,
+        }
+        for hour in range(6, 22)
+    ]
+    hass = _hass(
+        RFG_STATES,
+        market_windows(
+            night_buy=window(22, 6, 0.3), day_buy=window(13, 15, 0.6, next_day=True)
+        ),
+        RFG_CONFIG,
+    )
+    coordinator = MagicMock()
+    coordinator.data = {"price_payloads": {BUY_SENSOR: {"prices": prices}}}
+    hass.data[DOMAIN]["entry-1"]["coordinator"] = coordinator
+
+    await async_run_morning_charge(hass, entry_id="entry-1", margin=1.0)
+
+    assert _action_type(hass) == "running_from_grid"
+    assert _schedule_completion.call_args.kwargs["complete_at"] == datetime.combine(
+        TOMORROW, time(22), tzinfo=TZ
     )
 
 

@@ -727,31 +727,34 @@ def average_buy_price_between(
 ) -> float | None:
     """Average the buy prices of the whole hours in [start_local, end_local).
 
-    Hourly and quarter-hour points are averaged per hour first. An hour of the
-    span without a price point makes the average unavailable.
+    Hourly and quarter-hour points are averaged per hour first. An hour needs
+    one point at :00 or all four quarter-hour points; any other hour of the
+    span makes the average unavailable.
     """
-    prices_by_hour: dict[datetime, list[float]] = {}
+    prices_by_hour: dict[datetime, list[tuple[int, float]]] = {}
     for entry in prices:
         if not isinstance(entry, dict):
             continue
         point_local = _parse_entry_time(entry.get("time"), start_local.tzinfo)
         if point_local is None or not start_local <= point_local < end_local:
             continue
+        if point_local.minute not in (0, 15, 30, 45):
+            continue
         try:
             price = float(entry.get("price"))
         except (TypeError, ValueError):
             continue
         hour_utc = _as_utc(point_local).replace(minute=0, second=0, microsecond=0)
-        prices_by_hour.setdefault(hour_utc, []).append(price)
+        prices_by_hour.setdefault(hour_utc, []).append((point_local.minute, price))
 
     hourly_averages: list[float] = []
     hour_utc = _as_utc(start_local)
     end_utc = _as_utc(end_local)
     while hour_utc < end_utc:
-        samples = prices_by_hour.get(hour_utc)
-        if not samples:
+        samples = prices_by_hour.get(hour_utc, [])
+        if sorted(minute for minute, _price in samples) not in ([0], [0, 15, 30, 45]):
             return None
-        hourly_averages.append(sum(samples) / len(samples))
+        hourly_averages.append(sum(price for _minute, price in samples) / len(samples))
         hour_utc += HOUR_DURATION
     if not hourly_averages:
         return None

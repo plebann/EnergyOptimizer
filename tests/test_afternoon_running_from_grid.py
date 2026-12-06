@@ -54,6 +54,8 @@ async def _run(
     pending_plan: dict | None = None,
     prog5_write_fails: bool = False,
     prog4_rollback_fails: bool = False,
+    morning_plan: dict | None = None,
+    pv: dict[int, float] | None = None,
 ) -> tuple[MagicMock, AsyncMock]:
     """Run Afternoon Charge at SOC 40 with a 0.30 Day Buy Window, 12:00-14:00.
 
@@ -122,7 +124,7 @@ async def _run(
     with (
         patch(
             f"{_CHARGE_BASE_MODULE}.gather_forecasts",
-            AsyncMock(return_value=_forecast(usage=usage)),
+            AsyncMock(return_value=_forecast(usage=usage, pv=pv)),
         ),
         patch(f"{_AFTERNOON_MODULE}.resolve_arbitrage_margin_gate", return_value=gate),
         patch(f"{_AFTERNOON_MODULE}.async_schedule_charge_completion", schedule),
@@ -132,7 +134,10 @@ async def _run(
         ),
         patch(
             f"{_AFTERNOON_MODULE}.get_charge_completion_plan",
-            return_value=pending_plan,
+            side_effect=lambda _hass_, _entry_, charge_type: {
+                "afternoon": pending_plan,
+                "morning": morning_plan,
+            }[charge_type],
         ),
         patch(
             f"{_AFTERNOON_MODULE}.async_clear_charge_completion",
@@ -257,6 +262,69 @@ async def test_hold_plan_is_stored_before_the_first_write_under_the_charge_lock(
     }
     assert all(locked for _, locked in events)
     assert [entity for entity, _ in events].count("plan") == 1
+
+
+@pytest.mark.asyncio
+async def test_failed_hold_after_a_charge_today_reinstates_the_charge_plan() -> None:
+    """The earlier charge keeps its completion at the end of the Day Buy Window."""
+    day_buy_end = datetime.combine(TODAY, time(14), tzinfo=TZ)
+    earlier = {
+        "charge_type": "afternoon",
+        "complete_at": day_buy_end.isoformat(),
+        "window_start": datetime.combine(TODAY, time(12), tzinfo=TZ).isoformat(),
+        "window_end": day_buy_end.isoformat(),
+        "window_source": "plan",
+    }
+
+    _hass_, schedule = await _run(
+        0.3, arbitrage_enabled=True, prog5_write_fails=True, pending_plan=earlier
+    )
+
+    assert schedule.await_count == 2
+    reinstated = schedule.await_args.kwargs
+    assert reinstated["complete_at"] == day_buy_end
+    assert reinstated["restore_targets"] is None
+    schedule.clear_plan.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_hold_keeps_the_baselines_morning_charge_recorded() -> None:
+    """Programs 4 and 5 still hold a Morning Charge target, not their own values."""
+    morning = {
+        "programs": [
+            {"entity_id": "number.program4_soc", "soc": 20},
+            {"entity_id": "number.program5_soc", "soc": 15},
+        ]
+    }
+
+    _hass_, schedule = await _run(0.3, morning_plan=morning)
+
+    assert schedule.call_args.kwargs["restore_targets"] == {
+        "number.program4_soc": 20.0,
+        "number.program5_soc": 15.0,
+    }
+
+
+@pytest.mark.asyncio
+async def test_pv_stored_above_the_held_level_supplies_the_load() -> None:
+    usage = {hour: 0.3 for hour in range(12, 22)}
+
+    hass, _schedule = await _run(0.3, usage=usage, pv={15: 1.0})
+
+    history = hass.data[DOMAIN]["entry-1"]["optimization_history_sensor"]
+    details = history.add_entry.call_args.args[1]
+    # 3.0 kWh of load: 0.3 straight from PV, 0.7 from the PV stored at 15:00.
+    assert details["projected_load_grid_import_kwh"] == pytest.approx(2.0)
+
+
+def test_charge_and_completion_share_one_lock_for_both_charges() -> None:
+    """A Morning Charge completion at the Day Buy start cannot overlap Afternoon Charge."""
+    hass = _completion_hass({})
+    entry = _entry({})
+
+    assert charge_completion.afternoon_charge_lock(
+        hass, entry
+    ) is charge_completion.morning_charge_lock(hass, entry)
 
 
 @pytest.mark.asyncio

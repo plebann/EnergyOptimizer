@@ -38,6 +38,7 @@ from ..const import (
     CONF_PROG6_TIME_START_ENTITY,
     CONF_PV_FORECAST_TOMORROW,
     CONF_PV_FORECAST_REMAINING,
+    NIGHT_BUY_WINDOW_START_HOUR,
 )
 from ..controllers.inverter import (
     set_charge_current,
@@ -268,6 +269,14 @@ class MorningChargeStrategy(BaseChargeStrategy):
             end = night.end.replace(hour=self.forecasts.end_hour % 24)
             if end <= night.end:
                 end += timedelta(days=1)
+        # Evening Behavior owns Programs 6, 1 and 2 from 22:00: an extended
+        # horizon is neither priced nor held past it.
+        evening = night.end.replace(
+            hour=NIGHT_BUY_WINDOW_START_HOUR, minute=0, second=0, microsecond=0
+        )
+        if evening <= night.end:
+            evening += timedelta(days=1)
+        end = min(end, evening)
         self._demand_window_end = end
         prices = get_buy_price_payload(
             self.hass, self.config, entry_id=self.entry.entry_id
@@ -831,7 +840,18 @@ class MorningChargeStrategy(BaseChargeStrategy):
                 **self._demand_gate_details,
             }
         )
-        entities_changed = await self._write_temporary_program_soc(target_soc)
+        if self._running_from_grid:
+            # Also stop a grid charge an earlier run today may have started.
+            entities_changed = await self._apply_charge_action(
+                ChargeAction(
+                    gap_to_charge_kwh=0.0,
+                    soc_delta=0.0,
+                    target_soc=target_soc,
+                    charge_current=0,
+                )
+            )
+        else:
+            entities_changed = await self._write_temporary_program_soc(target_soc)
         if entities_changed is None:
             return
         outcome.details["programs"] = self._program_numbers()

@@ -38,7 +38,6 @@ _RUNTIME_KEY = "charge_completion_listeners"
 _PLANS_KEY = "charge_completion_plans"
 _SNAPSHOT_CALLBACK_KEY = "charge_completion_snapshot_callback"
 _MORNING_LOCK_KEY = "morning_charge_lock"
-_AFTERNOON_LOCK_KEY = "afternoon_charge_lock"
 
 
 def _store(hass: HomeAssistant, entry: ConfigEntry, charge_type: ChargeType) -> Store:
@@ -73,8 +72,12 @@ def morning_charge_lock(hass: HomeAssistant, entry: ConfigEntry) -> asyncio.Lock
 
 
 def afternoon_charge_lock(hass: HomeAssistant, entry: ConfigEntry) -> asyncio.Lock:
-    """Return the per-entry lock serializing Afternoon Charge and its completion."""
-    return _charge_lock(hass, entry, _AFTERNOON_LOCK_KEY)
+    """Return the per-entry lock serializing Afternoon Charge and its completion.
+
+    It is the Morning Charge lock: a Morning Charge completion due at the Day
+    Buy Window start must not interleave with the Afternoon Charge writes.
+    """
+    return _charge_lock(hass, entry, _MORNING_LOCK_KEY)
 
 
 def _charge_lock(hass: HomeAssistant, entry: ConfigEntry, key: str) -> asyncio.Lock:
