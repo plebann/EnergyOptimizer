@@ -771,9 +771,9 @@ class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Check if state is numeric."""
         try:
             float(state)
-            return True
         except (ValueError, TypeError):
             return False
+        return True
 
     @staticmethod
     @callback

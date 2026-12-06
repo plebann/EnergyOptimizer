@@ -1,6 +1,9 @@
 """Tests for utility functions."""
 
+import pytest
+
 from custom_components.energy_optimizer.calculations.utils import (
+    build_hourly_usage_array,
     clamp,
     interpolate,
     is_valid_percentage,
@@ -87,11 +90,6 @@ def test_is_valid_percentage():
 # ===== Time-Windowed Calculation Tests =====
 
 
-import pytest
-
-from custom_components.energy_optimizer.calculations.utils import (
-    build_hourly_usage_array,
-)
 
 
 @pytest.mark.unit

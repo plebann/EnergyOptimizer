@@ -72,17 +72,17 @@ def _get_offgrid_threshold(hass: HomeAssistant, entry_id: str) -> float:
     )
     try:
         value = float(threshold_number.native_value)
-        record_input(
-            "export_block_offgrid_threshold",
-            source=None,
-            value=value,
-        )
-        return value
     except (AttributeError, TypeError, ValueError):
         _LOGGER.warning(
             "Export block control: threshold number unavailable; using its default value"
         )
         return 3.5
+    record_input(
+        "export_block_offgrid_threshold",
+        source=None,
+        value=value,
+    )
+    return value
 
 
 def _get_hourly_load_kwh(

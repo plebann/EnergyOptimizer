@@ -205,18 +205,16 @@ class BaseChargeStrategy(MarketWindowReader, ABC):
                             logger=_LOGGER,
                             context=self.integration_context,
                         )
-                    except HomeAssistantError as rollback_err:
+                    except HomeAssistantError:
                         self._program_soc_rollback_failed = True
                         _LOGGER.exception(
                             "%s failed to roll back program SOC after charge-current "
-                            "write failure: %s",
+                            "write failure",
                             self.scenario_name,
-                            rollback_err,
                         )
                 _LOGGER.exception(
-                    "%s charge-current write failed: %s",
+                    "%s charge-current write failed",
                     self.scenario_name,
-                    err,
                 )
                 return None
             entities_changed.append(

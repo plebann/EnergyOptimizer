@@ -7,8 +7,6 @@ from custom_components.energy_optimizer.utils.programs import (
     programs_overlapping_window,
 )
 
-UTC = UTC
-
 # Program layout used in the examples: P6 22:00, P1 01:30, P2 04:00, P3 06:00.
 LAYOUT = [
     ("p6", time(22, 0)),

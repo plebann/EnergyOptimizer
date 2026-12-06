@@ -168,8 +168,8 @@ def get_active_program_entity(
                 continue
                 
             configured_programs.append((soc_entity, start_dt))
-        except (ValueError, AttributeError, IndexError) as err:
-            _LOGGER.exception("Error parsing time from entity %s (state: %s): %s", start_time_entity_id, time_value, err)
+        except (ValueError, AttributeError, IndexError):
+            _LOGGER.exception("Error parsing time from entity %s (state: %s)", start_time_entity_id, time_value)
             continue
     
     if not configured_programs:
