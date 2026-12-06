@@ -10,6 +10,7 @@ from homeassistant.core import ServiceCall
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_BATTERY_SOC_SENSOR,
     DOMAIN,
     SERVICE_AFTERNOON_GRID_CHARGE,
     SERVICE_EVENING_PEAK_SELL,
@@ -93,8 +94,6 @@ async def check_and_update_balancing_completion(hass: HomeAssistant, entry) -> N
         hass: Home Assistant instance
         entry: Config entry
     """
-    from .const import CONF_BATTERY_SOC_SENSOR, DOMAIN
-    
     config = entry.data
     
     # Get battery SOC sensor
