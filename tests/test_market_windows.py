@@ -1,6 +1,7 @@
 """Tests for the Market Window Resolver vocabulary and the static adapter."""
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import FrozenInstanceError
 from datetime import UTC, datetime
 from unittest.mock import MagicMock, PropertyMock, patch
@@ -38,9 +39,12 @@ TZ = ZoneInfo("Europe/Warsaw")
 
 
 @pytest.fixture(autouse=True)
-def _home_assistant_local_time_is_warsaw(monkeypatch: pytest.MonkeyPatch) -> None:
+def _home_assistant_local_time_is_warsaw(verify_cleanup: None) -> Iterator[None]:
     """The resolver anchors every snapshot in Home Assistant's local zone."""
-    monkeypatch.setattr(dt_util, "DEFAULT_TIME_ZONE", TZ)
+    original = dt_util.DEFAULT_TIME_ZONE
+    dt_util.DEFAULT_TIME_ZONE = TZ
+    yield
+    dt_util.DEFAULT_TIME_ZONE = original
 
 
 def _dt(day: int, hour: int, minute: int = 0) -> datetime:

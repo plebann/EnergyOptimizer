@@ -692,6 +692,14 @@ w trakcie kolejnej akcji.
   porównywana co do sekundy z pozostałymi zapisującymi to samo sterowanie,
   łącznie z ponowieniem po 5 minutach.
 
+Wiersze tabeli o SOC Programów 6, 1, 2 i o prądzie ładowania z sieci potwierdzają
+testy z przesuwanym zegarem na prawdziwym `hass`
+(`tests/test_charge_timing_real_hass.py`): zakończenie Afternoon Charge o 22:00:00
+zeruje prąd tylko wtedy, gdy Morning Charge go nie przejął; zakończenie wstrzymania
+Morning Charge o 21:59:00 kończy zapisy do Programów 6, 1, 2 przed Evening Behavior
+o 21:59:01; zapisany plan zakończenia wraca po restarcie. Zmiana tabeli wymaga
+zmiany tych testów.
+
 Uzasadnienie: `docs/adr/0005-charge-for-consumption-is-gated-by-the-round-trip-price.md`.
 
 ---

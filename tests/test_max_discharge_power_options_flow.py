@@ -202,11 +202,11 @@ async def test_options_flow_field_absent_from_control_entities() -> None:
 @pytest.mark.asyncio
 async def test_fields_serialize_to_known_number_selector_shape() -> None:
     """Pin the exact selector JSON the HA frontend receives for this field."""
-    import voluptuous_serialize
+    import probatio
     from homeassistant.helpers import config_validation as cv
 
     async def _field(result):
-        out = voluptuous_serialize.convert(
+        out = probatio.to_field_list(
             result["data_schema"], custom_serializer=cv.custom_serializer
         )
         return next(f for f in out if f.get("name") == CONF_MAX_DISCHARGE_POWER)
