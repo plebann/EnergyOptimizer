@@ -4,12 +4,13 @@ from __future__ import annotations
 import logging
 from collections.abc import Sequence
 from datetime import UTC, datetime, time, timedelta
-from typing import Any
+from typing import Any, TypeVar
 
 from ..helpers import get_active_program_entity as _get_active_program_entity
 
 _LOGGER = logging.getLogger(__name__)
 
+_K = TypeVar("_K")
 
 
 def get_active_program_entity(
@@ -23,13 +24,13 @@ def get_active_program_entity(
     return _get_active_program_entity(hass, config, current_time)
 
 
-def programs_overlapping_window[K](
-    programs: Sequence[tuple[K, time]],
+def programs_overlapping_window(
+    programs: Sequence[tuple[_K, time]],
     *,
     window_start: datetime,
     window_end: datetime,
     now: datetime,
-) -> list[K]:
+) -> list[_K]:
     """Return program keys active at some point of the window, in time order.
 
     A program is active from its start time up to the next program's start
@@ -42,7 +43,7 @@ def programs_overlapping_window[K](
     window_end_utc = window_end.astimezone(UTC)
     tzinfo = max(now, window_start).tzinfo
     ordered = sorted(programs, key=lambda program: program[1])
-    overlaps: list[tuple[datetime, K]] = []
+    overlaps: list[tuple[datetime, _K]] = []
     for index, (key, start) in enumerate(ordered):
         next_start = ordered[(index + 1) % len(ordered)][1]
         if next_start == start and len(ordered) > 1:
