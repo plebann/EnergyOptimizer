@@ -66,8 +66,11 @@ module = [
 ]
 ignore_errors = true
 
-# HA 2026.10+ validates service schemas with probatio; voluptuous schemas still work
+# HA 2026.10+ validates service and form schemas with probatio; voluptuous schemas still work
 # through its shim and are the only option while hacs.json allows older Home Assistant.
 [[tool.mypy.overrides]]
-module = "custom_components.energy_optimizer.services"
+module = [
+    "custom_components.energy_optimizer.config_flow",
+    "custom_components.energy_optimizer.services",
+]
 disable_error_code = ["arg-type"]
