@@ -10,3 +10,42 @@ ignore = [
     "UP046",
     "UP047",
 ]
+
+[tool.mypy]
+python_version = "3.12"
+packages = ["custom_components.energy_optimizer"]
+mypy_path = "$MYPY_CONFIG_FILE_DIR"
+explicit_package_bases = true
+
+# Baseline: modules with existing type errors, ignored one by one until fixed (#125-#127).
+# Remove an entry once its module is clean; do not add new ones.
+[[tool.mypy.overrides]]
+module = [
+    "custom_components.energy_optimizer",
+    "custom_components.energy_optimizer.calculations.energy",
+    "custom_components.energy_optimizer.calculations.price_windows",
+    "custom_components.energy_optimizer.config_flow",
+    "custom_components.energy_optimizer.decision_engine.afternoon_charge",
+    "custom_components.energy_optimizer.decision_engine.charge_base",
+    "custom_components.energy_optimizer.decision_engine.common",
+    "custom_components.energy_optimizer.decision_engine.daytime_min_price_restore",
+    "custom_components.energy_optimizer.decision_engine.evening_behavior",
+    "custom_components.energy_optimizer.decision_engine.evening_sell",
+    "custom_components.energy_optimizer.decision_engine.export_block_control",
+    "custom_components.energy_optimizer.decision_engine.morning_charge",
+    "custom_components.energy_optimizer.decision_engine.morning_sell",
+    "custom_components.energy_optimizer.decision_engine.program4_solar_reset",
+    "custom_components.energy_optimizer.decision_engine.sell_base",
+    "custom_components.energy_optimizer.decision_engine.solar_charge_block",
+    "custom_components.energy_optimizer.entities.sensors.tracking",
+    "custom_components.energy_optimizer.market_windows",
+    "custom_components.energy_optimizer.night_buy_window",
+    "custom_components.energy_optimizer.night_buy_window_manager",
+    "custom_components.energy_optimizer.scheduler.action_scheduler",
+    "custom_components.energy_optimizer.sensor",
+    "custom_components.energy_optimizer.service_handlers.charge_completion",
+    "custom_components.energy_optimizer.service_handlers.sell_restore",
+    "custom_components.energy_optimizer.utils.forecast",
+    "custom_components.energy_optimizer.utils.pv_forecast",
+]
+ignore_errors = true
