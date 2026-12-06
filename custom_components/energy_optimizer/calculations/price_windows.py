@@ -742,12 +742,9 @@ def average_buy_price_between(
             continue
         if point_local.minute not in (0, 15, 30, 45):
             continue
-        raw_price = entry.get("price")
-        if raw_price is None:
-            continue
         try:
-            price = float(raw_price)
-        except (TypeError, ValueError):
+            price = float(entry["price"])
+        except (KeyError, TypeError, ValueError):
             continue
         hour_utc = _as_utc(point_local).replace(minute=0, second=0, microsecond=0)
         prices_by_hour.setdefault(hour_utc, []).append((point_local.minute, price))
