@@ -125,6 +125,7 @@ class MorningChargeStrategy(BaseChargeStrategy):
     _recorded_before: dict[str, float] = {}
     _persisted_targets: dict[str, float] = {}
     _running_from_grid: bool = False
+    _charge_current_on: bool = False
     _demand_window_end: datetime | None = None
     _demand_gate_details: dict[str, float | str | None] = {}
 
@@ -575,7 +576,8 @@ class MorningChargeStrategy(BaseChargeStrategy):
         restore has not succeeded yet, keeps its first record, so a repeated run
         never turns a temporary value into a restore target.
         A program that already held the target with no record falls back to
-        `min_soc`.
+        `min_soc`. With no program to restore, a completion is still scheduled
+        to zero a charge current this run turned on.
         """
         window_start, window_end = self._resolve_completion_window()
         recorded = await self._load_recorded_targets()
@@ -594,9 +596,9 @@ class MorningChargeStrategy(BaseChargeStrategy):
             for entity_id, soc in restore_targets.items()
             if entity_id in recorded or abs(soc - target_soc) > 0.01
         }
-        if not restore_targets or (
-            self._baselines_persisted and restore_targets == self._persisted_targets
-        ):
+        if not restore_targets and not self._charge_current_on:
+            return
+        if self._baselines_persisted and restore_targets == self._persisted_targets:
             return
         await async_schedule_charge_completion(
             self.hass,
@@ -633,6 +635,7 @@ class MorningChargeStrategy(BaseChargeStrategy):
                 await self._log_write_failure(str(err))
                 return None
             await async_take_charge_current(self.hass, self.entry, "morning")
+            self._charge_current_on = action.charge_current > 0
             entities_changed.append(
                 {"entity_id": str(grid_charge_current_entity), "value": action.charge_current}
             )

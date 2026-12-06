@@ -382,3 +382,17 @@ async def test_blocked_purchase_still_buys_arbitrage_and_holds_it(
     assert [w[2] for w in _writes(hass) if w[1] == "number.grid_charge_current"][0] > 0
     assert _action_type(hass) == "charge"
     assert _schedule_completion.call_args.kwargs["complete_at"] == DEMAND_END
+
+    # Every held program already at the target: the completion still has to
+    # zero the charge current this run turns on.
+    target = str(writes[0][1])
+    _schedule_completion.reset_mock()
+    held = {f"number.prog{number}_soc": target for number in (6, 1, 2, 3)}
+    hass = _setup(_prices(0.6), states={**RFG_STATES, **held})
+
+    await async_run_morning_charge(hass, entry_id="entry-1", margin=1.0)
+
+    assert _soc_writes(hass) == []
+    plan = _schedule_completion.call_args.kwargs
+    assert plan["restore_targets"] == {}
+    assert plan["complete_at"] == DEMAND_END

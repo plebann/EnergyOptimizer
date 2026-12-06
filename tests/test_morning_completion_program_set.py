@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
-from unittest.mock import ANY, AsyncMock
+from unittest.mock import ANY, AsyncMock, MagicMock
 
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
@@ -108,7 +108,13 @@ async def test_every_program_at_normal_target_is_no_action(
 ) -> None:
     store = _plan_store({"number.p6_soc": 20, "number.p1_soc": 15})
     _use(monkeypatch, store)
-    hass = _hass({"number.p6_soc": "20", "number.p1_soc": "15"})
+    hass = _hass(
+        {
+            "number.p6_soc": "20",
+            "number.p1_soc": "15",
+            "number.grid_charge_current": "0",
+        }
+    )
 
     await charge_completion.async_handle_charge_completion(
         hass, _entry(CONFIG), "morning"
@@ -118,6 +124,92 @@ async def test_every_program_at_normal_target_is_no_action(
     completion["set_current"].assert_not_awaited()
     assert completion["log"].await_args.args[2].action_type == "no_action"
     assert store.removed is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("programs", [{"number.p6_soc": 20}, {}])
+async def test_charge_current_is_zeroed_when_no_program_needs_restoring(
+    monkeypatch: pytest.MonkeyPatch,
+    completion: dict[str, AsyncMock],
+    programs: dict[str, float],
+) -> None:
+    """Held programs already at their targets, or a plan for the current alone."""
+    store = _plan_store(programs)
+    _use(monkeypatch, store)
+    hass = _hass({"number.p6_soc": "20", "number.grid_charge_current": "25"})
+
+    await charge_completion.async_handle_charge_completion(
+        hass, _entry(CONFIG), "morning"
+    )
+
+    completion["set_soc"].assert_not_awaited()
+    assert completion["set_current"].await_args.args[1:3] == (
+        "number.grid_charge_current",
+        0.0,
+    )
+    assert completion["log"].await_args.args[2].action_type == "charge_completed"
+    assert store.removed is True
+
+
+@pytest.mark.asyncio
+async def test_failed_charge_current_reset_is_retried_without_programs(
+    monkeypatch: pytest.MonkeyPatch, completion: dict[str, AsyncMock]
+) -> None:
+    store = _plan_store({"number.p6_soc": 20})
+    _use(monkeypatch, store)
+    hass = _hass({"number.p6_soc": "20", "number.grid_charge_current": "25"})
+    completion["set_current"].side_effect = HomeAssistantError("write failed")
+
+    await charge_completion.async_handle_charge_completion(
+        hass, _entry(CONFIG), "morning"
+    )
+
+    assert completion["reschedule"].await_args.kwargs["restore_targets"] == {}
+    assert completion["log"].await_args.args[2].action_type == "charge_completion_failed"
+    assert store.removed is False
+
+
+@pytest.mark.asyncio
+async def test_rewriting_a_plan_keeps_a_released_charge_current(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A program-only rerun must not take back a current Afternoon Charge set."""
+    store = _plan_store({})
+    _use(monkeypatch, store)
+    monkeypatch.setattr(charge_completion, "async_track_point_in_time", MagicMock())
+    hass = _hass({})
+    hass.data[DOMAIN]["entry-1"]["charge_completion_plans"] = {
+        "morning": {"charge_current_released": True}
+    }
+    now = dt_util.now()
+
+    await charge_completion.async_schedule_charge_completion(
+        hass,
+        _entry(CONFIG),
+        charge_type="morning",
+        complete_at=now,
+        window_start=now,
+        window_end=now,
+        restore_targets={"number.p6_soc": 20},
+    )
+
+    assert store.saved["charge_current_released"] is True
+
+
+@pytest.mark.asyncio
+async def test_writing_the_charge_current_takes_it_back(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = _plan_store({})
+    _use(monkeypatch, store)
+    hass = _hass({})
+    plan = {"charge_current_released": True}
+    hass.data[DOMAIN]["entry-1"]["charge_completion_plans"] = {"morning": plan}
+
+    await charge_completion.async_take_charge_current(hass, _entry(CONFIG), "morning")
+
+    assert "charge_current_released" not in plan
+    assert store.saved is plan
 
 
 @pytest.mark.asyncio

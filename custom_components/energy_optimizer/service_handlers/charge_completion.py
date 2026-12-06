@@ -136,10 +136,14 @@ async def async_take_charge_current(
 ) -> None:
     """Record that this charge now sets the grid charge current.
 
-    The other charge's pending completion then leaves the current alone, so it
-    cannot stop a charge that started after it.
+    Its own pending completion zeroes the current again, and the other
+    charge's pending completion leaves the current alone, so it cannot stop a
+    charge that started after it.
     """
     other: ChargeType = "afternoon" if charge_type == "morning" else "morning"
+    own_plan = get_charge_completion_plan(hass, entry, charge_type)
+    if own_plan is not None and own_plan.pop(_CURRENT_RELEASED, None):
+        await _store(hass, entry, charge_type).async_save(own_plan)
     plan = get_charge_completion_plan(hass, entry, other)
     if plan is None or plan.get(_CURRENT_RELEASED):
         return
@@ -182,15 +186,19 @@ async def async_schedule_charge_completion(
     window_end: datetime,
     window_source: str | None = None,
     restore_targets: dict[str, float] | None = None,
-    charge_current_released: bool = False,
+    charge_current_released: bool | None = None,
 ) -> None:
     """Persist and schedule a temporary charge-target completion.
 
     ``restore_targets`` maps each program SOC entity to the Normal SOC Target it
     returns to at completion; a plan without it uses the legacy single-program
     completion. ``charge_current_released`` keeps the completion from zeroing a
-    grid charge current the other charge has set since.
+    grid charge current the other charge has set since; left out, a plan being
+    rewritten keeps what it had.
     """
+    if charge_current_released is None:
+        previous = get_charge_completion_plan(hass, entry, charge_type)
+        charge_current_released = bool(previous and previous.get(_CURRENT_RELEASED))
     plan: dict[str, Any] = {
         "charge_type": charge_type,
         "complete_at": complete_at.isoformat(),
@@ -252,7 +260,7 @@ async def _async_handle_charge_completion(
         else "Afternoon Charge Completion"
     )
     restore_targets = plan_restore_targets(plan)
-    if restore_targets:
+    if "programs" in plan:
         await _async_complete_program_set(
             hass, entry, store, plan, restore_targets, context, scenario, charge_type
         )
@@ -424,6 +432,12 @@ def _read_completion_state(
     return pending, failures, reasons
 
 
+def _charge_current_is_on(hass: HomeAssistant, entity_id: str) -> bool:
+    """Return whether the grid charge current is not known to be zero."""
+    value, _, error = get_float_state_info(hass, entity_id)
+    return error is not None or value is None or abs(value) > 0.01
+
+
 async def _restore_programs(
     hass: HomeAssistant,
     entry: ConfigEntry,
@@ -432,11 +446,19 @@ async def _restore_programs(
     failures: dict[str, float],
     reasons: list[str],
     zero_current: bool,
-) -> list[dict[str, object]]:
-    """Zero the grid charge current once, then restore each program on its own."""
+) -> tuple[list[dict[str, object]], bool]:
+    """Zero the grid charge current once, then restore each program on its own.
+
+    The current is zeroed whether or not a program needs restoring. Returns
+    the entities written and whether the current reset failed.
+    """
     entities_changed: list[dict[str, object]] = []
     grid_charge_current_entity = entry.data.get(CONF_GRID_CHARGE_CURRENT_ENTITY)
-    if pending and zero_current and grid_charge_current_entity:
+    if (
+        zero_current
+        and grid_charge_current_entity
+        and _charge_current_is_on(hass, str(grid_charge_current_entity))
+    ):
         try:
             await set_charge_current(
                 hass,
@@ -449,7 +471,7 @@ async def _restore_programs(
         except HomeAssistantError as err:
             failures.update(pending)
             reasons.append(str(err))
-            return entities_changed
+            return entities_changed, True
         entities_changed.append(
             {"entity_id": str(grid_charge_current_entity), "value": 0.0}
         )
@@ -468,7 +490,7 @@ async def _restore_programs(
             reasons.append(f"{entity_id}: {err}")
         else:
             entities_changed.append({"entity_id": entity_id, "value": normal_soc})
-    return entities_changed
+    return entities_changed, False
 
 
 def _program_set_outcome(
@@ -518,13 +540,15 @@ async def _async_complete_program_set(
     """Return each recorded program to its Normal SOC Target, independently.
 
     A program that fails is retried alone after five minutes; programs already
-    restored are left as they are.
+    restored are left as they are. A failed charge current reset is retried
+    too, even when no program is left to restore.
     """
     pending, failures, reasons = _read_completion_state(hass, restore_targets)
     released = bool(plan.get(_CURRENT_RELEASED))
-    entities_changed = await _restore_programs(
+    entities_changed, current_failed = await _restore_programs(
         hass, entry, context, pending, failures, reasons, zero_current=not released
     )
+    failed = bool(failures) or current_failed
     details = {
         "programs": [
             {"entity_id": entity_id, "soc": soc}
@@ -537,7 +561,7 @@ async def _async_complete_program_set(
         hass, entry, trigger=f"scheduler:{charge_type}_charge_completion"
     ):
         outcome = _program_set_outcome(
-            scenario, details, bool(failures), reasons, entities_changed
+            scenario, details, failed, reasons, entities_changed
         )
         await log_decision_unified(
             hass, entry, outcome, context=context, logger=_LOGGER
@@ -545,7 +569,7 @@ async def _async_complete_program_set(
 
         window_start = dt_util.parse_datetime(str(plan["window_start"]))
         window_end = dt_util.parse_datetime(str(plan["window_end"]))
-        if failures and window_start is not None and window_end is not None:
+        if failed and window_start is not None and window_end is not None:
             await async_schedule_charge_completion(
                 hass,
                 entry,
@@ -558,7 +582,7 @@ async def _async_complete_program_set(
                 charge_current_released=released,
             )
             return
-        if failures:
+        if failed:
             _LOGGER.error(
                 "Cannot retry %s charge completion with invalid window data",
                 charge_type,
@@ -604,7 +628,7 @@ async def _async_restore_charge_completion(
             window_start=window_start,
             window_end=window_end,
             window_source=plan.get("window_source"),
-            restore_targets=plan_restore_targets(plan) or None,
+            restore_targets=plan_restore_targets(plan) if "programs" in plan else None,
             charge_current_released=bool(plan.get(_CURRENT_RELEASED)),
         )
 

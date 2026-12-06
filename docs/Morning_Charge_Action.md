@@ -226,7 +226,10 @@ zakończenie przywraca każdemu programowi jego **Normal SOC Target** i zeruje
 prąd ładowania. Nie dochodzi żadna dodatkowa akcja w ciągu dnia.
 Prąd ładowania należy do ładowania, które zapisało go jako ostatnie: jeśli
 po Morning Charge prąd ustawił Afternoon Charge, zakończenie Morning Charge
-(także ponawiane po błędzie) już go nie zeruje. Program nadal trzymany
+(także ponawiane po błędzie) już go nie zeruje; ponowne uruchomienie
+Morning Charge bez zapisu prądu tego nie zmienia. Zakończenie zeruje własny
+prąd także wtedy, gdy żaden program nie wymaga przywrócenia (jest planowane
+nawet dla samego prądu), a nieudane zerowanie jest ponawiane. Program nadal trzymany
 przez Afternoon Charge wraca do wartości zapisanej przez Afternoon Charge.
 Program 4 solar reset nie zapisuje Programu 4, dopóki trzyma go oczekujące
 zakończenie.
