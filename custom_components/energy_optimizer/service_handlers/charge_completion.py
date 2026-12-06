@@ -314,7 +314,11 @@ async def _async_handle_charge_completion(
                 reason=failure_reason,
                 details=details,
             )
-        elif abs(float(target_soc) - current_prog_soc) <= 0.01:
+        elif (
+            target_soc is not None
+            and current_prog_soc is not None
+            and abs(target_soc - current_prog_soc) <= 0.01
+        ):
             outcome = DecisionOutcome(
                 scenario=scenario,
                 action_type="no_action",
@@ -323,6 +327,8 @@ async def _async_handle_charge_completion(
                 details=details,
             )
         else:
+            # failure_reason is None only once target_soc has been resolved.
+            assert target_soc is not None
             grid_charge_current_entity = config.get(CONF_GRID_CHARGE_CURRENT_ENTITY)
             entities_changed: list[dict[str, object]] = []
             if grid_charge_current_entity and not plan.get(_CURRENT_RELEASED):
@@ -353,7 +359,7 @@ async def _async_handle_charge_completion(
                     await set_program_soc(
                         hass,
                         str(prog_entity),
-                        float(target_soc),
+                        target_soc,
                         entry=entry,
                         logger=_LOGGER,
                         context=context,
@@ -369,7 +375,7 @@ async def _async_handle_charge_completion(
                     )
                 else:
                     entities_changed.append(
-                        {"entity_id": str(prog_entity), "value": float(target_soc)}
+                        {"entity_id": str(prog_entity), "value": target_soc}
                     )
                     outcome = DecisionOutcome(
                         scenario=scenario,

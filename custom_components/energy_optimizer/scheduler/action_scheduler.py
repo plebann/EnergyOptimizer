@@ -101,7 +101,7 @@ class ActionScheduler:
         )
         entry_data = hass.data.get(DOMAIN, {}).get(entry.entry_id, {})
         self._resolver = resolver or entry_data.get("market_windows")
-        self._windows: MarketWindows | None = (
+        self._current_windows: MarketWindows | None = (
             self._resolver.windows() if self._resolver is not None else None
         )
         self._listeners: list[Callable[[], None]] = []
@@ -119,6 +119,17 @@ class ActionScheduler:
         self._sunset_listener: Callable[[], None] | None = None
         self._charge_completion_restore_task: asyncio.Task[None] | None = None
         self._tasks: set[asyncio.Task[Any]] = set()
+
+    @property
+    def _windows(self) -> MarketWindows:
+        """Return the current Market Windows snapshot (needs a resolver)."""
+        if self._current_windows is None:
+            raise RuntimeError("No Market Window resolver configured")
+        return self._current_windows
+
+    @_windows.setter
+    def _windows(self, windows: MarketWindows) -> None:
+        self._current_windows = windows
 
     def _create_task(self, coro) -> asyncio.Task[Any] | None:
         """Create and own a scheduler background task until it finishes."""
@@ -176,11 +187,11 @@ class ActionScheduler:
 
         self._sunrise_listener = async_track_sunrise(
             self.hass,
-            self._handle_sunrise,
+            self._handle_sunrise,  # type: ignore[arg-type]  # HassJob runs coroutine functions
         )
         self._sunset_listener = async_track_sunset(
             self.hass,
-            self._handle_sunset,
+            self._handle_sunset,  # type: ignore[arg-type]  # HassJob runs coroutine functions
         )
         if self._is_sun_above_horizon():
             self._start_price_hourly_listener()
@@ -421,7 +432,7 @@ class ActionScheduler:
         if self._resolver is None:
             return
         new = self._resolver.windows()
-        changed = new.changed_from(self._windows)
+        changed = new.changed_from(self._current_windows)
         self._windows = new
         callbacks = dict.fromkeys(
             (
@@ -581,7 +592,7 @@ class ActionScheduler:
             self._program4_solar_reset_listener()
             self._program4_solar_reset_listener = None
 
-        start_time = resolve_prog4_start_time(self.hass, self.entry.data)
+        start_time = resolve_prog4_start_time(self.hass, dict(self.entry.data))
         if start_time is None:
             self._publish_schedule_snapshot()
             return
@@ -824,7 +835,7 @@ class ActionScheduler:
                 )
             )
 
-        program4_start_time = resolve_prog4_start_time(self.hass, self.entry.data)
+        program4_start_time = resolve_prog4_start_time(self.hass, dict(self.entry.data))
         if (
             program4_start_time is not None
             and program4_start_time.hour < afternoon_charge_hour
