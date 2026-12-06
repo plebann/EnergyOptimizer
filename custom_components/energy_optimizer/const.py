@@ -151,4 +151,3 @@ NIGHT_BUY_WINDOW_EXPANSION_MULTIPLIER = 1.10
 # Update intervals (seconds)
 UPDATE_INTERVAL_FAST = 60  # For battery-related sensors
 UPDATE_INTERVAL_SLOW = 3600  # For daily forecasts
-BAD_TYPE: int = "not an int"
