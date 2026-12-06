@@ -22,7 +22,7 @@ report() { # message only, never blocks
 # Changed files: working tree (incl. untracked) plus commits ahead of main.
 changed=$(git status --porcelain --no-renames --untracked-files=all | sed -E 's/^.{3}//')
 base=$(git merge-base HEAD origin/main 2>/dev/null || git merge-base HEAD main 2>/dev/null)
-if [ -n "$base" ]; then
+if [[ -n "$base" ]]; then
   changed="$changed
 $(git diff --name-only --no-renames "$base" HEAD)"
 fi
@@ -35,12 +35,12 @@ fi
 python=""
 main_root=$(cd "$(git rev-parse --git-common-dir)/.." 2>/dev/null && pwd)
 for dir in "$root" "$main_root"; do
-  if [ -x "$dir/.venv-win/Scripts/python.exe" ]; then
+  if [[ -x "$dir/.venv-win/Scripts/python.exe" ]]; then
     python="$dir/.venv-win/Scripts/python.exe"
     break
   fi
 done
-[ -n "$python" ] || report "Stop hook: .venv-win not found, tests were not run."
+[[ -n "$python" ]] || report "Stop hook: .venv-win not found, tests were not run."
 
 output=$("$python" -m pytest tests/ -q 2>&1)
 code=$?
