@@ -16,27 +16,44 @@ from ..calculations.battery import (
     soc_to_kwh,
 )
 from ..calculations.energy import hourly_demand
+from ..calculations.price_windows import average_buy_price_between
 from ..const import (
     CONF_MIN_ARBITRAGE_PRICE,
     CONF_GRID_CHARGE_CURRENT_ENTITY,
     CONF_PROG4_TIME_START_ENTITY,
+    CONF_PROG5_SOC_ENTITY,
     NIGHT_BUY_WINDOW_START_HOUR,
 )
-from ..controllers.inverter import set_program_start_time
+from ..controllers.inverter import (
+    set_charge_current,
+    set_program_soc,
+    set_program_start_time,
+)
 from ..decision_engine.common import (
     BatteryConfig,
     ChargeAction,
     EnergyBalance,
     GAP_EPSILON_KWH,
     ForecastData,
+    mark_running_from_grid,
     mark_secure_energy,
     get_entry_data,
     get_required_prog4_soc_state,
     resolve_arbitrage_margin_gate,
+    resolve_demand_price_gate,
     resolve_entry,
 )
+from ..helpers import get_buy_price_payload, get_float_state_info
 from ..market_windows import MarketWindows
-from ..service_handlers.charge_completion import async_schedule_charge_completion
+from ..service_handlers.charge_completion import (
+    afternoon_charge_lock,
+    async_clear_charge_completion,
+    async_load_charge_completion_plan,
+    async_schedule_charge_completion,
+    async_take_charge_current,
+    get_charge_completion_plan,
+    plan_restore_targets,
+)
 from ..utils.decision_dump import active_decision_audit
 from ..utils.logging import DecisionOutcome, log_decision_unified
 from ..utils.time_window import build_hour_window
@@ -90,6 +107,12 @@ class _AfternoonPlan:
 
 class AfternoonChargeStrategy(BaseChargeStrategy):
     """Afternoon charge strategy using an hourly physical SOC simulation."""
+
+    _purchase_blocked: bool = False
+    _demand_gate_details: dict[str, float | str | None] = {}
+    _prog5_before: tuple[str, float] | None = None
+    _hold_plan_persisted: bool = False
+    _previous_plan: dict[str, Any] | None = None
 
     @property
     def scenario_name(self) -> str:
@@ -230,8 +253,197 @@ class AfternoonChargeStrategy(BaseChargeStrategy):
             return True
         return False
 
+    def _demand_window_end(self) -> datetime:
+        """Return 22:00 on the Day Buy Window's day, where Evening Behavior takes over."""
+        day_buy = self.windows.day_buy
+        return datetime.combine(
+            day_buy.start.date(),
+            time(NIGHT_BUY_WINDOW_START_HOUR),
+            tzinfo=day_buy.start.tzinfo,
+        )
+
+    def _demand_window_blocks_purchase(self) -> bool:
+        """Apply the Demand Window Price gate to the Day Buy Window."""
+        day_buy = self.windows.day_buy
+        prices = get_buy_price_payload(
+            self.hass, self.config, entry_id=self.entry.entry_id
+        )
+        demand_price = (
+            average_buy_price_between(
+                prices, start_local=day_buy.start, end_local=self._demand_window_end()
+            )
+            if prices
+            else None
+        )
+        blocked, self._demand_gate_details = resolve_demand_price_gate(
+            day_buy.price, demand_price, self.bc.efficiency
+        )
+        return blocked
+
+    async def _schedule_hold_completion(self) -> None:
+        """Return Programs 4 and 5 to their Normal SOC Target at 22:00.
+
+        A program already recorded by a pending plan keeps its first record.
+        A pending plan without records comes from an earlier charge today, so
+        Program 4 holds that charge's temporary target: its normal value is
+        then the one that charge's completion would have written. A program
+        still held by Morning Charge keeps the value Morning Charge recorded.
+        """
+        if self._hold_plan_persisted:
+            return
+        plan = await async_load_charge_completion_plan(
+            self.hass, self.entry, "afternoon"
+        )
+        self._previous_plan = plan
+        restore_targets = plan_restore_targets(plan) if plan else {}
+        morning_plan = get_charge_completion_plan(self.hass, self.entry, "morning")
+        morning_targets = plan_restore_targets(morning_plan) if morning_plan else {}
+        prog4_normal = (
+            min(self.current_soc, self.bc.min_soc_pv)
+            if plan and not restore_targets
+            else self.prog_soc_value
+        )
+        restore_targets.setdefault(
+            self.prog_soc_entity,
+            morning_targets.get(self.prog_soc_entity, prog4_normal),
+        )
+        if self._prog5_before is not None:
+            prog5_entity, prog5_soc = self._prog5_before
+            restore_targets.setdefault(
+                prog5_entity, morning_targets.get(prog5_entity, prog5_soc)
+            )
+        window_start, _ = self._resolve_completion_window()
+        window_end = self._demand_window_end()
+        await async_schedule_charge_completion(
+            self.hass,
+            self.entry,
+            charge_type="afternoon",
+            complete_at=window_end,
+            window_start=window_start,
+            window_end=window_end,
+            window_source=self.windows.day_buy.source.value,
+            restore_targets=restore_targets,
+        )
+        self._hold_plan_persisted = True
+
+    async def _apply_charge_action(
+        self,
+        action: ChargeAction,
+    ) -> list[dict[str, float | str]] | None:
+        """Write Program 4, and Program 5 too while the purchase is blocked.
+
+        The hold's restore plan is stored before the first write, so an
+        interrupted run still returns the programs at the Demand Window end.
+        """
+        if self._purchase_blocked:
+            await self._schedule_hold_completion()
+        entities_changed = await super()._apply_charge_action(action)
+        if entities_changed is None:
+            if self._hold_plan_persisted and not self._program_soc_rollback_failed:
+                # The charge current write failed and Program 4 is back:
+                # nothing of the hold is left.
+                await self._reinstate_previous_plan()
+            return None
+        await async_take_charge_current(self.hass, self.entry, "afternoon")
+        if self._prog5_before is None:
+            return entities_changed
+        prog5_entity, prog5_soc = self._prog5_before
+        if abs(action.target_soc - prog5_soc) <= 0.01:
+            return entities_changed
+        try:
+            await set_program_soc(
+                self.hass,
+                prog5_entity,
+                action.target_soc,
+                entry=self.entry,
+                logger=_LOGGER,
+                context=self.integration_context,
+            )
+        except HomeAssistantError as err:
+            # Without Program 5 the hold is incomplete: undo it and report.
+            self._last_charge_write_error = str(err)
+            rolled_back = await self._rollback_hold_writes(entities_changed)
+            if rolled_back:
+                # Nothing of the hold is left; a failed rollback keeps its plan.
+                await self._reinstate_previous_plan()
+            return None
+        entities_changed.append(
+            {"entity_id": prog5_entity, "value": action.target_soc}
+        )
+        return entities_changed
+
+    async def _reinstate_previous_plan(self) -> None:
+        """Return the completion plan to what it was before the hold."""
+        plan = self._previous_plan
+        complete_at = dt_util.parse_datetime(str(plan["complete_at"])) if plan else None
+        window_start = dt_util.parse_datetime(str(plan["window_start"])) if plan else None
+        window_end = dt_util.parse_datetime(str(plan["window_end"])) if plan else None
+        if plan is None or None in (complete_at, window_start, window_end):
+            await async_clear_charge_completion(self.hass, self.entry, "afternoon")
+            return
+        await async_schedule_charge_completion(
+            self.hass,
+            self.entry,
+            charge_type="afternoon",
+            complete_at=complete_at,
+            window_start=window_start,
+            window_end=window_end,
+            window_source=plan.get("window_source"),
+            restore_targets=plan_restore_targets(plan) or None,
+            charge_current_released=bool(plan.get("charge_current_released")),
+        )
+
+    async def _rollback_hold_writes(
+        self, entities_changed: list[dict[str, float | str]]
+    ) -> bool:
+        """Stop grid charging and return Program 4; report whether both worked.
+
+        Each write is attempted on its own, the charge current first.
+        """
+        written = {str(change["entity_id"]) for change in entities_changed}
+        grid_charge_current_entity = self.config.get(CONF_GRID_CHARGE_CURRENT_ENTITY)
+        rolled_back = True
+        if str(grid_charge_current_entity) in written:
+            try:
+                await set_charge_current(
+                    self.hass,
+                    str(grid_charge_current_entity),
+                    0.0,
+                    entry=self.entry,
+                    logger=_LOGGER,
+                    context=self.integration_context,
+                )
+            except HomeAssistantError as err:
+                rolled_back = False
+                _LOGGER.error(
+                    "Afternoon charge failed to reset the charge current: %s", err
+                )
+        if self.prog_soc_entity in written:
+            try:
+                await set_program_soc(
+                    self.hass,
+                    self.prog_soc_entity,
+                    self.prog_soc_value,
+                    entry=self.entry,
+                    logger=_LOGGER,
+                    context=self.integration_context,
+                )
+            except HomeAssistantError as err:
+                rolled_back = False
+                _LOGGER.error(
+                    "Afternoon charge failed to roll back Program 4: %s", err
+                )
+        return rolled_back
+
     async def _schedule_completion(self) -> None:
         """Schedule Program 4 completion at the day buy window end."""
+        if self._purchase_blocked:
+            await self._schedule_hold_completion()
+            return
+        # Programs held by an earlier, blocked run today are released with
+        # this charge instead of being forgotten.
+        plan = get_charge_completion_plan(self.hass, self.entry, "afternoon")
+        held = plan_restore_targets(plan) if plan else {}
         window_start, window_end = self._resolve_completion_window()
         await async_schedule_charge_completion(
             self.hass,
@@ -241,6 +453,7 @@ class AfternoonChargeStrategy(BaseChargeStrategy):
             window_start=window_start,
             window_end=window_end,
             window_source=self.windows.day_buy.source.value,
+            restore_targets=held or None,
         )
 
     async def _after_charge_action(
@@ -251,7 +464,7 @@ class AfternoonChargeStrategy(BaseChargeStrategy):
     ) -> None:
         """Schedule completion for an active charge or temporary SOC update."""
         charge_current = getattr(action, "charge_current", 0)
-        if program_soc_changed or (
+        if self._purchase_blocked or program_soc_changed or (
             isinstance(charge_current, (int, float)) and charge_current > 0
         ):
             await self._schedule_completion()
@@ -279,6 +492,33 @@ class AfternoonChargeStrategy(BaseChargeStrategy):
             day_buy_end_hour=self._day_buy_end_hour,
             sell_start_hour=self._sell_start_hour,
         )
+        self._demand_gate_details = {}
+        if (
+            self._plan.protection_grid_charge_kwh > _EPSILON_KWH
+            and self._demand_window_blocks_purchase()
+        ):
+            prog5_entity = self.config.get(CONF_PROG5_SOC_ENTITY)
+            prog5_soc, _, error = get_float_state_info(
+                self.hass, str(prog5_entity) if prog5_entity else None
+            )
+            if error is not None or prog5_soc is None:
+                # Program 5 cannot be held, so the battery would drain anyway.
+                self._demand_gate_details["demand_price_gate"] = "hold_unavailable"
+                return
+            self._prog5_before = (str(prog5_entity), prog5_soc)
+            # Only arbitrage energy is still worth buying.
+            self._purchase_blocked = True
+            self._plan = _build_afternoon_plan(
+                self.config,
+                windows=self.windows,
+                forecasts=self.forecasts,
+                bc=self.bc,
+                current_soc=self.current_soc,
+                day_buy_start_hour=self._day_buy_start_hour,
+                day_buy_end_hour=self._day_buy_end_hour,
+                sell_start_hour=self._sell_start_hour,
+                allow_protection=False,
+            )
 
     def _set_grid_assist(self, enabled: bool) -> None:
         """Toggle afternoon grid-assist flag sensor when available."""
@@ -325,13 +565,20 @@ class AfternoonChargeStrategy(BaseChargeStrategy):
             if total_capacity_kwh > 0
             else 0.0
         )
+        target_soc = calculate_charge_target_soc(
+            simulation.charge_window_peak_soc,
+            max_soc=self.bc.max_soc,
+        )
+        if self._purchase_blocked:
+            # Hold the energy the battery has now; never below the floor.
+            target_soc = min(
+                max(target_soc, float(ceil(max(self.current_soc, self.bc.min_soc)))),
+                self.bc.max_soc,
+            )
         return ChargeAction(
             gap_to_charge_kwh=self._plan.planned_grid_charge_kwh,
             soc_delta=grid_soc_delta,
-            target_soc=calculate_charge_target_soc(
-                simulation.charge_window_peak_soc,
-                max_soc=self.bc.max_soc,
-            ),
+            target_soc=target_soc,
             charge_current=simulation.planned_charge_current_a,
         )
 
@@ -396,6 +643,7 @@ class AfternoonChargeStrategy(BaseChargeStrategy):
             "window_start": window_start.isoformat(),
             "window_end": window_end.isoformat(),
             **self._plan.arbitrage_details,
+            **self._demand_gate_details,
         }
         return DecisionOutcome(
             scenario=self.scenario_name,
@@ -443,12 +691,27 @@ class AfternoonChargeStrategy(BaseChargeStrategy):
             change["entity_id"] == self.prog_soc_entity
             for change in entities_changed
         )
-        if program_soc_changed:
+        if program_soc_changed or self._purchase_blocked:
             await self._schedule_completion()
 
         outcome = self._build_charge_outcome(action, balance)
         outcome.history_windows = self._history_windows()
         outcome.entities_changed = entities_changed
+        if self._purchase_blocked:
+            mark_running_from_grid(
+                outcome,
+                current_soc=self.current_soc,
+                target_soc=action.target_soc,
+                program_numbers=[4, 5],
+            )
+            await log_decision_unified(
+                self.hass,
+                self.entry,
+                outcome,
+                context=self.integration_context,
+                logger=_LOGGER,
+            )
+            return
         peak_rise_kwh = soc_to_kwh(
             self._plan.simulation.charge_window_peak_soc - self.current_soc,
             self.bc.capacity_ah,
@@ -483,7 +746,9 @@ async def async_run_afternoon_charge(
     if entry is None:
         return
     strategy = AfternoonChargeStrategy(hass, entry_id=entry_id, margin=margin)
-    async with active_decision_audit(hass, entry, trigger=trigger):
+    async with afternoon_charge_lock(hass, entry), active_decision_audit(
+        hass, entry, trigger=trigger
+    ):
         await strategy.run()
 
 
@@ -498,8 +763,15 @@ def _simulate_afternoon(
     protection_rate_kwh: float,
     arbitrage_rate_kwh: float,
     virtual_sale_kwh: float,
+    hold_battery: bool = False,
 ) -> _SimulationResult:
-    """Simulate hourly physical battery, load, PV and planned grid flows."""
+    """Simulate hourly physical battery, load, PV and planned grid flows.
+
+    With `hold_battery` the battery supplies the load up to 22:00 only from
+    energy above the held level (its starting energy, raised by grid charging):
+    the house runs from the grid, as it does while Running From Grid, but PV
+    stored above the held level is still used. After 22:00 the hold is over.
+    """
     capacity_kwh = soc_to_kwh(100.0, bc.capacity_ah, bc.voltage)
     min_energy_kwh = capacity_kwh * bc.min_soc / 100.0
     max_energy_kwh = capacity_kwh * bc.max_soc / 100.0
@@ -524,6 +796,12 @@ def _simulate_afternoon(
 
     horizon_hours = build_hour_window(forecasts.start_hour, forecasts.end_hour)
     charge_hours = set(build_hour_window(day_buy_start_hour, day_buy_end_hour))
+    held_hours = (
+        set(build_hour_window(forecasts.start_hour, NIGHT_BUY_WINDOW_START_HOUR))
+        if hold_battery
+        else set()
+    )
+    hold_floor_kwh = energy_kwh
     sell_applied = False
     consumption_total = 0.0
     pv_surplus_total = 0.0
@@ -595,7 +873,12 @@ def _simulate_afternoon(
         battery_to_load_kwh = 0.0
         load_grid_import_kwh = deficit_kwh
         if deficit_kwh > 0 and efficiency > 0:
-            available_load_kwh = max(energy_kwh - min_energy_kwh, 0.0) * efficiency
+            load_floor_kwh = (
+                max(min_energy_kwh, hold_floor_kwh)
+                if hour in held_hours
+                else min_energy_kwh
+            )
+            available_load_kwh = max(energy_kwh - load_floor_kwh, 0.0) * efficiency
             battery_to_load_kwh = min(deficit_kwh, available_load_kwh)
             energy_kwh -= battery_to_load_kwh / efficiency
             load_grid_import_kwh -= battery_to_load_kwh
@@ -626,6 +909,7 @@ def _simulate_afternoon(
             )
             arbitrage_source_kwh = arbitrage_stored_kwh / efficiency
             energy_kwh += arbitrage_stored_kwh
+            hold_floor_kwh = max(hold_floor_kwh, energy_kwh)
             arbitrage_grid_total += arbitrage_source_kwh
             grid_stored_total += arbitrage_stored_kwh
             charge_window_peak_soc = max(
@@ -748,6 +1032,7 @@ def _build_afternoon_plan(
     day_buy_start_hour: int,
     day_buy_end_hour: int,
     sell_start_hour: int,
+    allow_protection: bool = True,
 ) -> _AfternoonPlan:
     """Plan protection first, then PV capacity, then physical arbitrage."""
     charge_hours = build_hour_window(day_buy_start_hour, day_buy_end_hour)
@@ -773,6 +1058,7 @@ def _build_afternoon_plan(
             protection_rate_kwh=rate_kwh,
             arbitrage_rate_kwh=0.0,
             virtual_sale_kwh=0.0,
+            hold_battery=not allow_protection,
         )
 
     no_grid_simulation = simulate_protection(0.0)
@@ -794,13 +1080,15 @@ def _build_afternoon_plan(
             >= initial_floor_deficit_kwh - _EPSILON_KWH
         )
 
-    if charge_hour_count == 0 or max_source_rate_kwh <= 0:
-        protection_rate_kwh = 0.0
-        protection_feasible = protection_is_satisfied(no_grid_simulation)
-        protection_simulation = no_grid_simulation
-    elif protection_is_satisfied(no_grid_simulation):
+    if not allow_protection or protection_is_satisfied(no_grid_simulation):
+        # Nothing to buy for consumption: the Demand Window Price blocks it,
+        # or the battery and PV already cover the load.
         protection_rate_kwh = 0.0
         protection_feasible = True
+        protection_simulation = no_grid_simulation
+    elif charge_hour_count == 0 or max_source_rate_kwh <= 0:
+        protection_rate_kwh = 0.0
+        protection_feasible = False
         protection_simulation = no_grid_simulation
     else:
         max_protection_rate = _max_uniform_rate(
@@ -895,6 +1183,7 @@ def _build_afternoon_plan(
                         protection_rate_kwh=protection_rate_kwh,
                         arbitrage_rate_kwh=rate_kwh,
                         virtual_sale_kwh=virtual_sale_kwh,
+                        hold_battery=not allow_protection,
                     )
 
                 def arbitrage_is_feasible(

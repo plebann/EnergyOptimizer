@@ -30,6 +30,7 @@ _SCENARIO_CODES = {
 _ACTION_CODES = {
     "charge": "c",
     "secure_energy": "e",
+    "running_from_grid": "g",
     "sell": "s",
     "high_sell": "s",
     "no_action": "n",

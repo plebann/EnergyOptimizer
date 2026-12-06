@@ -201,9 +201,37 @@ the epsilon in kWh, and the final written target, after the margin and the `max_
 target produced only by technical SOC rounding or a safety margin, with neither signal, is not
 Secure Energy. At the end of the window it restores only the program SOC; it never changes the grid-charge current.
 
+### Demand Window
+
+The span whose forecast demand a Morning Charge or Afternoon Charge decision covers: the decision's forecast horizon.
+For Morning Charge it runs from the end of the Night Buy Window to the Day Buy Window's start, or to the next Night Buy
+Window's start in the extended horizon; for Afternoon Charge it runs from the Day Buy Window's start to the next Night
+Buy Window's start. A Demand Window is not a Market Window: it is derived from the decision, not selected from prices.
+_Avoid_: Consume Window, forecast window
+
+### Demand Window Price
+
+The plain average of the buy prices over the hours of a Demand Window. A charge decision compares it with its Buy
+Window's price: buying for consumption pays only when `buy price / η²` is below the Demand Window Price, where η is the
+one-way `battery_efficiency`. If either price is unavailable the comparison is skipped and the charge runs. An hour
+with an incomplete set of quarter-hour prices makes the price unavailable. No decision averages hours after 22:00.
+
+### Running From Grid
+
+A decision that replaces a charge for consumption when `buy price / η²` is not below the Demand Window Price. It writes
+the current battery SOC to every program whose active interval overlaps the span from the decision time to the end of
+the Demand Window, so the battery keeps its energy, the house draws from the grid and PV may still charge the battery.
+At the end of the Demand Window each program returns to its Normal SOC Target. It applies only when the decision has an
+energy gap; it does not gate arbitrage charging: arbitrage energy is still bought and held the same way, reported as
+`charge`. When a program of that span cannot be read the charge runs as before. No hold lasts past 22:00, where Evening Behavior owns Programs 6, 1 and 2; Afternoon Charge holds Programs 4 and 5. A sell
+during the hold leaves its program at the sell target instead of restoring it. See
+`docs/adr/0005-charge-for-consumption-is-gated-by-the-round-trip-price.md`.
+_Avoid_: Secure Energy (which raises the program SOC above the current SOC), discharge block
+
 ### Charge Decision Type
 
 The business classification of a Morning Charge or Afternoon Charge decision: `charge` for an effective energy gap
-above the common 0.001 kWh epsilon, `secure_energy` for a no-grid-charge decision that raises the program SOC above the
+above the common 0.001 kWh epsilon, `running_from_grid` for such a gap whose purchase the Demand Window Price blocks
+(see Running From Grid), `secure_energy` for a no-grid-charge decision that raises the program SOC above the
 current SOC on an independent reserve signal (see Secure Energy), or `no_action` otherwise. Avoid technical write-oriented
 labels such as `charge_scheduled`, `program_soc_updated`, and `program_settings_updated` for these decisions.

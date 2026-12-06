@@ -71,6 +71,7 @@ class BaseChargeStrategy(MarketWindowReader, ABC):
         self.forecasts: ForecastData
         self.pv_compensation_factor: float | None
         self._last_charge_write_error: str | None = None
+        self._program_soc_rollback_failed = False
         self._charge_failure_reported = False
 
     @property
@@ -163,6 +164,7 @@ class BaseChargeStrategy(MarketWindowReader, ABC):
     ) -> list[dict[str, float | str]] | None:
         """Apply shared charge writes and return the entities actually written."""
         self._last_charge_write_error = None
+        self._program_soc_rollback_failed = False
         entities_changed: list[dict[str, float | str]] = []
         if abs(action.target_soc - self.prog_soc_value) > 0.01:
             await set_program_soc(
@@ -204,6 +206,7 @@ class BaseChargeStrategy(MarketWindowReader, ABC):
                             context=self.integration_context,
                         )
                     except HomeAssistantError as rollback_err:
+                        self._program_soc_rollback_failed = True
                         _LOGGER.error(
                             "%s failed to roll back program SOC after charge-current "
                             "write failure: %s",

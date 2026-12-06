@@ -381,6 +381,44 @@ def resolve_arbitrage_margin_gate(
     return True, details
 
 
+def resolve_demand_price_gate(
+    buy_price: float | None,
+    demand_price: float | None,
+    efficiency: float,
+) -> tuple[bool, dict[str, float | str | None]]:
+    """Return whether the Demand Window Price blocks a charge for consumption.
+
+    A kWh bought into the battery delivers `η²` kWh (`efficiency` is one-way,
+    in percent), so the purchase is blocked when `buy_price / η²` is not below
+    the Demand Window Price. Without both prices the gate is not applied.
+    """
+    details: dict[str, float | str | None] = {
+        "buy_window_price": buy_price,
+        "demand_window_price": (
+            round(demand_price, 3) if demand_price is not None else None
+        ),
+    }
+    if buy_price is None or demand_price is None or efficiency <= 0:
+        details["demand_price_gate"] = "unavailable"
+        return False, details
+
+    delivered_price = buy_price / (efficiency / 100.0) ** 2
+    blocked = delivered_price >= demand_price
+    details["delivered_price"] = round(delivered_price, 3)
+    details["demand_price_gate"] = "blocked" if blocked else "passed"
+    record_step(
+        "demand_price_gate",
+        kind="gate",
+        inputs={
+            "buy_window_price": buy_price,
+            "delivered_price": round(delivered_price, 3),
+            "demand_window_price": round(demand_price, 3),
+        },
+        result=not blocked,
+    )
+    return blocked, details
+
+
 def calculate_charge_action(
     bc: BatteryConfig,
     *,
@@ -545,6 +583,27 @@ def mark_secure_energy(
         outcome.details["program_number"] = program_number
     if program_numbers is not None:
         outcome.details["program_numbers"] = list(program_numbers)
+
+
+def mark_running_from_grid(
+    outcome: DecisionOutcome,
+    *,
+    current_soc: float,
+    target_soc: float,
+    program_numbers: Sequence[int],
+) -> None:
+    """Label an outcome as Running From Grid: the purchase was blocked by price."""
+    outcome.action_type = "running_from_grid"
+    outcome.summary = f"Running from grid, battery held at {target_soc:.0f}%"
+    outcome.details.update(
+        {
+            "result": outcome.summary,
+            "current_soc": round(current_soc, 1),
+            "target_soc": round(target_soc, 1),
+            "grid_charge_kwh": 0.0,
+            "program_numbers": list(program_numbers),
+        }
+    )
 
 
 async def handle_no_action_soc_update(

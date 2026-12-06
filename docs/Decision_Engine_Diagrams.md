@@ -16,6 +16,7 @@ flowchart LR
   MorningCharge --> MorningCharge_outcomes(( ))
   MorningCharge_outcomes --> MorningCharge_no_action[No action]
   MorningCharge_outcomes --> MorningCharge_charge[Charge scheduled]
+  MorningCharge_outcomes --> MorningCharge_rfg[Running from grid]
 
   subgraph AfternoonChargeGroup[ ]
     direction TB
@@ -27,6 +28,7 @@ flowchart LR
   AfternoonCharge --> AfternoonCharge_outcomes(( ))
   AfternoonCharge_outcomes --> AfternoonCharge_no_action[No action]
   AfternoonCharge_outcomes --> AfternoonCharge_charge[Charge scheduled]
+  AfternoonCharge_outcomes --> AfternoonCharge_rfg[Running from grid]
 
   subgraph EveningBehaviorGroup[ ]
     direction TB

@@ -80,7 +80,7 @@ Each history record uses these compact keys:
 | --- | --- |
 | `t` | Decision timestamp in local ISO 8601 format |
 | `s` | Scenario: `mc` morning charge, `ac` afternoon charge, `ms` morning sell, `es` evening sell, `ot` other |
-| `a` | Action: `c` charge, `e` secure energy, `s` sell, `n` no action, `r` sell restore, `o` other |
+| `a` | Action: `c` charge, `g` running from grid, `e` secure energy, `s` sell, `n` no action, `r` sell restore, `o` other |
 | `r` | Compact decision reason. Sell horizon: `arb` arbitrage, `pv` PV sufficiency, `db` day-buy boundary, `nb` night-buy boundary, `sf` static fallback, `sun` sunset, `n` normal. Otherwise: `completed`, `balancing`, `no_surplus`, `no_sufficiency`, `other` |
 | `v` | Applied values: `s` target SOC, `c` charge current, `e` export power |
 | `m` | Metrics: `g` charge gap, `n` needed reserve, `x` sell surplus, `q` required energy, `p` sell price, `b` arbitrage buy price, `m` arbitrage margin |

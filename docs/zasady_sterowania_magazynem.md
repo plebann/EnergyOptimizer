@@ -52,7 +52,7 @@
 | Obszar | Okno | Kluczowe wejścia | Główna decyzja |
 | --- | --- | --- | --- |
 | Poranne ładowanie | 06:00 → `tariff_end_hour` | SOC, prognozy PV i zużycia, straty, balancing ongoing | Ładuj z sieci do wyliczonego SOC lub brak akcji |
-| Popołudniowe ładowanie | `tariff_start_hour` → 22:00 | SOC, prognozy PV i zużycia, straty, ceny sprzedaży, program 4 | Ładuj z sieci (z arbitrażem) lub reset programu 4 |
+| Popołudniowe ładowanie | start `day_buy_window` → start następnego okna nocnego | SOC, godzinowe prognozy PV i zużycia, straty, ceny zakupu i sprzedaży, programy 4 i 5 | Ładuj z sieci (ochrona i arbitraż), praca z sieci lub brak akcji |
 | Zachowanie wieczorne | 22:00 → 04:00 | balancing interval, próg PV, reserve, grid assist | Balancing, preservation lub powrót do min SOC |
 
 ### **00:00 - ANALIZA DZIENNYCH CEN RCE**
@@ -199,9 +199,15 @@ deficyt_full = required_kwh - reserve_kwh - pv_kwh
 deficyt_suff = required_sufficiency_kwh - reserve_kwh - pv_sufficiency_kwh
 deficyt = max(deficyt_full, deficyt_suff)
 
-# 7. Jeśli deficyt > 0, wyznacz target SOC i prąd ładowania
-IF deficyt > 0:
+# 7. Bramka ceny okna zapotrzebowania (ADR 0005)
+#    średnia_cena_okna = zwykła średnia godzinowych cen zakupu w oknie
+zakup_opłacalny = brak_ceny OR cena_okna_nocnego / sprawność² < średnia_cena_okna
+
+# 8. Jeśli deficyt > 0, wyznacz target SOC i prąd ładowania
+IF deficyt > 0 AND zakup_opłacalny:
     ładuj_z_sieci(deficyt)
+ELIF deficyt > 0:
+    pracuj_z_sieci()
 ELSE:
     nie_ładuj()
 ```
@@ -213,6 +219,7 @@ ELSE:
 **Akcje:**
 - `ładuj_z_sieci(ilość_kWh)` - włącz tryb force charge z sieci do osiągnięcia docelowego SoC
 - `nie_ładuj()` - pozostaw magazyn w trybie normalnym
+- `pracuj_z_sieci()` - ustaw bieżący SoC w programach SOC do końca okna zapotrzebowania (magazyn trzyma energię, dom pobiera z sieci); na końcu okna przywróć poprzednie wartości programów
 
 ---
 
@@ -377,67 +384,83 @@ ELSE:
 
 ---
 
-### **Popołudniowe ładowanie z sieci (koniec taryfy dziennej)**
+### **Popołudniowe ładowanie z sieci (start dziennego okna zakupu)**
+
+Szczegółowy opis: `docs/Afternoon_Charge_Action.md`.
 
 **Cel:**
-1. Pokryć zapotrzebowanie do 22:00 po zakończeniu taryfy dziennej.
-2. Opcjonalnie doładować pod arbitraż, jeśli cena sprzedaży spełnia próg.
+1. Ładowanie ochronne: doładować magazyn w dziennym oknie zakupu tak, aby do startu następnego okna nocnego dom nie pobierał energii z sieci.
+2. Opcjonalnie doładować pod arbitraż, jeśli marża względem ceny dziennego okna zakupu przekracza próg.
 
 **Dane wejściowe:**
-- Aktualny SoC magazynu
-- Docelowy SOC programu 4 (ładowanie z sieci)
-- `tariff_start_hour` (start okna) oraz stały koniec okna: 22:00
-- Prognoza zużycia (dom + PC) w oknie `tariff_start_hour` → 22:00
-- Prognoza PV w oknie `tariff_start_hour` → 22:00 (z kompensacją, bez `pv_efficiency`)
-- Straty falownika w oknie
-- `sell_window_price` i `min_arbitrage_price`
-- `pv_forecast_today`, `pv_forecast_remaining`, `pv_production_sensor` (do urealnienia prognozy dla arbitrażu)
-- `sell_window_start_hour` (okno sprzedaży)
+- Aktualny SoC magazynu, parametry magazynu (pojemność, `min_soc`, `max_soc`, sprawność, maksymalny prąd ładowania)
+- Dzienne okno zakupu (`day_buy_window`): godziny ładowania i cena
+- Horyzont: start `day_buy_window` → start następnego okna nocnego (22:00, gdy brak planu nocnego)
+- Prognozy godzinowe w horyzoncie: zużycie (dom + PC), straty falownika, PV (z kompensacją, bez `pv_efficiency`)
+- Wieczorne okno sprzedaży: godzina startu i cena; `min_arbitrage_price`
+- Godzinowe ceny zakupu do 22:00 (bramka ceny okna zapotrzebowania)
+- SOC programów 4 i 5, czas startu programu 4
 - Flaga `afternoon_grid_assist`
 
 **Algorytm:**
 
 ```
-# 1. Okno obliczeń: tariff_start_hour → 22:00
-okno = tariff_start_hour do 22:00
+# 1. Bez dziennego okna zakupu na dziś akcja jest pomijana
+IF brak day_buy_window:
+    nie_ładuj()
 
-# 2. Oblicz zapotrzebowanie w oknie (dom + PC + straty, z marginesem)
-required_kwh = suma(zapotrzebowania_w_oknie)
+# 2. Horyzont symulacji
+horyzont = start day_buy_window do startu następnego okna nocnego
 
-# 3. Oblicz rezerwę energii w magazynie (powyżej min_soc)
-reserve_kwh = energia_użyteczna_z_magazynu
+# 3. Symulacja godzinowa magazynu (dla zadanych stawek ładowania z sieci)
+#    w każdej godzinie kolejno:
+#      sprzedaż wirtualna arbitrażu (w godzinie startu okna sprzedaży)
+#      ładowanie ochronne z sieci (godziny day_buy_window)
+#      zużycie domu: najpierw PV, potem magazyn do min_soc, reszta z sieci
+#      nadwyżka PV do magazynu do max_soc, reszta na eksport
+#      ładowanie arbitrażowe z sieci (godziny day_buy_window)
 
-# 4. Oblicz prognozę PV w oknie (z kompensacją, bez pv_efficiency)
-pv_kwh = prognoza_PV(okno)
+# 4. Ładowanie ochronne
+IF symulacja(bez ładowania) nie pobiera z sieci AND SoC >= min_soc:
+    stawka_ochrony = 0
+ELSE:
+    stawka_ochrony = najmniejsza stawka, przy której pobór domu z sieci = 0
+    # gdy niewykonalne: największa przyjmowana stawka, brak arbitrażu
 
-# 5. Deficyt bazowy
-deficyt = required_kwh - reserve_kwh - pv_kwh
+# 5. Bramka ceny okna zapotrzebowania (ADR 0005), średnia cen do 22:00
+IF stawka_ochrony > 0 AND cena_day_buy_window / sprawność² >= średnia_cena_okna:
+    stawka_ochrony = 0
+    zamroź_programy_4_i_5_do_22()   # praca z sieci, magazyn nie zasila domu
 
 # 6. Arbitraż (opcjonalny)
-IF sell_price > min_arbitrage_price AND forecast_adjusted dostępny:
-    surplus_kwh = nadwyżki_PV(teraz → sell_window_start)
-    free_after = pojemność - (energia_bieżąca + required_kwh)
-    arb_limit = max(free_after - surplus_kwh, 0)
-    arbitrage_kwh = min(arb_limit, forecast_adjusted)
+IF cena_sprzedaży - cena_day_buy_window > min_arbitrage_price
+   AND okno sprzedaży leży w horyzoncie po ostatniej godzinie ładowania:
+    stawka_arbitrażu = największa stawka, przy której:
+        - magazyn przyjmuje całą zaplanowaną energię z sieci
+        - w żadnej godzinie nie przyjmuje mniej PV niż bez arbitrażu
+        - pobór domu z sieci nie rośnie
+        - energia arbitrażowa (stawka × godziny × sprawność²) jest sprzedana
 ELSE:
-    arbitrage_kwh = 0
+    stawka_arbitrażu = 0
 
-# 7. Deficyt całkowity i decyzja
-base_deficit = max(deficyt, 0)
-total_deficit = base_deficit + arbitrage_kwh
-grid_assist = base_deficit > 0
+# 7. Sterowanie i decyzja
+target_soc = szczyt SoC w godzinach ładowania, w górę do pełnego % + 1 pp (max max_soc)
+prąd = (stawka_ochrony + stawka_arbitrażu) × sprawność × 1000 / napięcie
+grid_assist = stawka_ochrony > 0
 
-IF total_deficit <= 0:
-    # reset programu 4 do min_soc
-    nie_ładuj()
+IF stawka_ochrony + stawka_arbitrażu > 0:
+    ładuj_z_sieci()
+ELIF zakup zablokowany:
+    pracuj_z_sieci()
 ELSE:
-    ładuj_z_sieci(total_deficit)
+    nie_ładuj()   # program 4 nadal dostaje target_soc, prąd = 0
 ```
 
 **Akcje:**
-- Ustaw SOC programu 4 i prąd ładowania z sieci
-- Ustaw `afternoon_grid_assist` na podstawie deficytu bazowego
-- Przy braku deficytu: przywróć SOC programu 4 do minimum
+- Ustaw start programu 4 na początek `day_buy_window`, następnie SOC programu 4 i prąd ładowania z sieci
+- Ustaw `afternoon_grid_assist` na podstawie ładowania ochronnego
+- Na końcu `day_buy_window`: wyzeruj prąd ładowania i ustaw SOC programu 4 na `min(SoC, min_soc_pv)`
+- Przy zablokowanym zakupie: Programy 4 i 5 trzymają magazyn do 22:00, po czym wracają do poprzednich wartości; arbitraż jest nadal kupowany
 
 ---
 

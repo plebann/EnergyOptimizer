@@ -874,3 +874,108 @@ async def test_startup_recovery_restores_immediately_when_overdue(
 
     assert restore_mock.await_count == 1
     assert restore_mock.await_args.args[2] == "morning"
+
+
+@pytest.mark.asyncio
+async def test_execute_sell_leaves_a_held_program_to_the_charge_completion(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A program held by Running From Grid is not restored by the sell (ADR 0005)."""
+    hass = MagicMock()
+    hass.states.get.return_value = MagicMock(state="Zero Export to Load")
+    hass.data = {
+        DOMAIN: {
+            "entry-1": {
+                "charge_completion_plans": {
+                    "afternoon": {
+                        "programs": [{"entity_id": "number.prog5_soc", "soc": 12}]
+                    }
+                }
+            }
+        }
+    }
+    entry = MagicMock()
+    entry.entry_id = "entry-1"
+    module = "custom_components.energy_optimizer.decision_engine.sell_base"
+    monkeypatch.setattr(f"{module}.Store", _FakeStore)
+    for name in (
+        "set_work_mode",
+        "set_program_soc",
+        "set_export_power",
+        "log_decision_unified",
+    ):
+        monkeypatch.setattr(f"{module}.{name}", AsyncMock())
+    monkeypatch.setattr(_FakeStore, "saved_data", None)
+    monkeypatch.setattr(_FakeStore, "load_data", None)
+    monkeypatch.setattr(_FakeStore, "removed", False)
+    monkeypatch.setattr(_FakeStore, "save_calls", 0)
+
+    outcome = SimpleNamespace(details={}, entities_changed=[])
+    strategy = _TestSellStrategy(hass, entry_id="entry-1", margin=1.0)
+    strategy.entry = entry
+    strategy.config = {
+        "work_mode_entity": "select.work_mode",
+        "export_power_entity": "number.export_power",
+    }
+    strategy.battery_config = SimpleNamespace(
+        min_soc=15.0, capacity_ah=37.0, voltage=640.0, efficiency=90.0
+    )
+    strategy.current_soc = 90.0
+    strategy.prog_soc_entity = "number.prog5_soc"
+    strategy.original_prog_soc = 50.0
+    strategy.restore_hour = 22
+    strategy.integration_context = SimpleNamespace()
+
+    await strategy._execute_sell(
+        SellRequest(
+            surplus_kwh=3.0,
+            required_kwh=0.0,
+            build_outcome_fn=lambda _target, _surplus, _export: outcome,
+            build_no_action_fn=lambda _surplus: outcome,
+        )
+    )
+
+    assert hass.data[DOMAIN]["entry-1"]["sell_restore"]["skip_prog_soc"] is True
+
+
+@pytest.mark.asyncio
+async def test_restore_callback_skips_a_held_program_soc(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    hass = MagicMock()
+    hass.data = {
+        DOMAIN: {
+            "entry-1": {
+                "sell_restore": {
+                    "work_mode": "Zero Export to Load",
+                    "prog_soc_entity": "number.prog5_soc",
+                    "prog_soc_value": 50.0,
+                    "skip_prog_soc": True,
+                    "restore_hour": 22,
+                    "sell_type": "evening",
+                    "timestamp": "2026-02-27T21:00:00+00:00",
+                }
+            }
+        }
+    }
+    entry = MagicMock()
+    entry.entry_id = "entry-1"
+    entry.data = {"work_mode_entity": "select.work_mode"}
+    module = "custom_components.energy_optimizer.service_handlers.sell_restore"
+    set_work_mode_mock = AsyncMock()
+    set_program_soc_mock = AsyncMock()
+    monkeypatch.setattr(f"{module}.Store", _FakeStore)
+    monkeypatch.setattr(f"{module}.set_work_mode", set_work_mode_mock)
+    monkeypatch.setattr(f"{module}.set_program_soc", set_program_soc_mock)
+    monkeypatch.setattr(f"{module}.set_export_power", AsyncMock())
+    monkeypatch.setattr(_FakeStore, "saved_data", None)
+    monkeypatch.setattr(_FakeStore, "load_data", None)
+    monkeypatch.setattr(_FakeStore, "removed", False)
+    monkeypatch.setattr(_FakeStore, "save_calls", 0)
+
+    await ActionScheduler(hass, entry)._handle_evening_restore(
+        datetime(2026, 2, 27, 22, 0, 0)
+    )
+
+    assert set_work_mode_mock.await_count == 1
+    set_program_soc_mock.assert_not_awaited()

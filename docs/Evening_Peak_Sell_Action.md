@@ -189,6 +189,10 @@ graph TD
 - Ustawienie docelowego SOC programu 5
 - Ustawienie limitu mocy eksportu dla wyliczonej ilości energii w danym oknie
 - Zapis danych do przywrócenia ustawień po sprzedaży
+- Jeśli program sprzedaży jest objęty oczekującym planem zakończenia ładowania
+  (Running From Grid, ADR 0005), dane przywrócenia dostają `skip_prog_soc` i
+  `sell_restore` nie zapisuje SOC tego programu — zostaje on na celu sprzedaży
+  do zakończenia ładowania, które ustawia Normal SOC Target
 - Wywołanie `sell_restore`, gdy drugie okno kończy aktywną sprzedaż
 - Przy błędzie zapisu do falownika wycofanie zmian i wynik `sell_failed`
 - W trybie testowym (`test_mode`) zapisy do falownika są pomijane

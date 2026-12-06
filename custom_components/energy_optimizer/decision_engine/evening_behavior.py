@@ -34,6 +34,7 @@ from ..const import (
     DEFAULT_BALANCING_PV_THRESHOLD,
 )
 from ..controllers.inverter import set_max_charge_current, set_program_soc
+from ..service_handlers.charge_completion import morning_charge_lock
 from ..decision_engine.common import (
     get_battery_config,
     get_entry_data,
@@ -926,5 +927,8 @@ async def async_run_evening_behavior(
     if entry is None:
         return
     windows = market_window_resolver(hass, entry.entry_id).windows()
-    async with active_decision_audit(hass, entry, trigger=trigger):
+    # A charge completion due just before must finish its program writes first.
+    async with morning_charge_lock(hass, entry), active_decision_audit(
+        hass, entry, trigger=trigger
+    ):
         await _async_run_evening_behavior(hass, entry_id=entry_id, windows=windows)
