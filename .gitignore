@@ -218,3 +218,7 @@ Thumbs.db
 *.swp
 .idea/
 .vscode/
+
+# Coverage output (CI uploads coverage.xml to SonarCloud)
+coverage.xml
+.coverage

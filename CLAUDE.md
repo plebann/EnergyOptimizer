@@ -84,3 +84,11 @@ Pointers into this repo's own docs, reached when a task touches them.
 
 - **Architecture** — `docs/EnergyOptimizer_Architecture.md` maps the HACS integration (data / decision-engine / control layers, scheduler). Read it before exploring structure or decision-engine actions, starting from its model instead of re-deriving the architecture.
 - **Research inventory** — `.copilot-tracking/research/` holds dated inventories of questions already investigated; `.copilot-tracking/README.md` indexes the folder and its retention rules. Check it before researching a question that may already be answered there.
+
+## SonarCloud
+
+CI scans every push and pull request with SonarCloud (project `plebann_EnergyOptimizer`, config in `sonar-project.properties`) and uploads the pytest branch-coverage report (`coverage.xml`).
+
+- Open issues of a pull request: `https://sonarcloud.io/api/issues/search?componentKeys=plebann_EnergyOptimizer&pullRequest=<PR number>&resolved=false`. Read it directly instead of guessing from line numbers; the target is 0 issues.
+- Suppress a false positive on one line with `# NOSONAR` plus a reason, or `# NOSONAR(S1234)` to name the rule (alphanumeric ID only, no `python:` prefix). Prefer fixing the code.
+- Pin new GitHub Actions to a full commit SHA with the version in a trailing comment; unpinned actions raise rule S7637.
