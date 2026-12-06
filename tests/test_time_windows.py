@@ -1,7 +1,7 @@
 """Tests for hour window handling across midnight."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -43,7 +43,7 @@ def test_pv_forecast_wraps_midnight(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         dt_util,
         "now",
-        lambda: datetime(2026, 2, 6, 12, 0, tzinfo=timezone.utc),
+        lambda: datetime(2026, 2, 6, 12, 0, tzinfo=UTC),
     )
     hass = MagicMock()
     pv_today_state = MagicMock()

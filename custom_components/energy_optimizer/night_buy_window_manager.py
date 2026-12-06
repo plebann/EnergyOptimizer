@@ -1,32 +1,30 @@
 """Lifecycle manager for persisted night buy-window plans."""
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, time, timedelta
 import asyncio
 import logging
+from datetime import UTC, date, datetime, time, timedelta
 from math import isfinite
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
+from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from .calculations.price_windows import build_best_buy_window_result
 from .const import (
     CONF_BUY_PRICE_SENSOR,
     NIGHT_BUY_WINDOW_PLAN_AFTER_HOUR,
     NIGHT_BUY_WINDOW_ROTATION_HOUR,
     NIGHT_BUY_WINDOW_ROTATION_MINUTE,
-    DAY_BUY_WINDOW_EXPANSION_MULTIPLIER,
     STORAGE_KEY_BUY_WINDOW,
     STORAGE_VERSION_BUY_WINDOW,
-    NIGHT_BUY_WINDOW_START_HOUR,
 )
+from .helpers import resolve_tariff_end_hour, resolve_tariff_start_hour
 from .night_buy_window import (
     NightBuyWindowPlan,
     build_night_buy_window_plan,
     night_buy_window_store,
 )
-from .calculations.price_windows import build_best_buy_window_result
-from .helpers import resolve_tariff_end_hour, resolve_tariff_start_hour
-from homeassistant.helpers.storage import Store
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry

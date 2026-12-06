@@ -22,7 +22,6 @@ from ..calculations.utils import build_hourly_usage_array
 from ..const import (
     CONF_BALANCING_INTERVAL_DAYS,
     CONF_BALANCING_PV_THRESHOLD,
-    CONF_MAX_CHARGE_CURRENT,
     CONF_CHARGE_CURRENT_ENTITY,
     CONF_PROG1_SOC_ENTITY,
     CONF_PROG2_SOC_ENTITY,
@@ -34,7 +33,6 @@ from ..const import (
     DEFAULT_BALANCING_PV_THRESHOLD,
 )
 from ..controllers.inverter import set_max_charge_current, set_program_soc
-from ..service_handlers.charge_completion import morning_charge_lock
 from ..decision_engine.common import (
     get_battery_config,
     get_entry_data,
@@ -43,9 +41,14 @@ from ..decision_engine.common import (
 )
 from ..helpers import get_float_state_info
 from ..market_windows import MarketWindows, market_window_resolver
-from ..utils.forecast import get_heat_pump_forecast_window, get_pv_forecast_window
-from ..utils.logging import DecisionOutcome, format_sufficiency_hour, log_decision_unified
+from ..service_handlers.charge_completion import morning_charge_lock
 from ..utils.decision_dump import active_decision_audit, record_step
+from ..utils.forecast import get_heat_pump_forecast_window, get_pv_forecast_window
+from ..utils.logging import (
+    DecisionOutcome,
+    format_sufficiency_hour,
+    log_decision_unified,
+)
 from ..utils.time_window import build_hour_window
 
 if TYPE_CHECKING:

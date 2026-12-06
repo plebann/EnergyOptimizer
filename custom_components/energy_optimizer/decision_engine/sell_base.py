@@ -1,10 +1,10 @@
 """Shared base strategy for sell decision engine flows."""
 from __future__ import annotations
 
+import logging
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass
-import logging
 from math import ceil, floor
 from typing import TYPE_CHECKING, Any
 
@@ -18,8 +18,8 @@ from ..const import (
     CONF_MAX_EXPORT_POWER,
     CONF_MIN_ARBITRAGE_PRICE,
     CONF_PV_PRODUCTION_SENSOR,
-    DEFAULT_MAX_EXPORT_POWER,
     CONF_WORK_MODE_ENTITY,
+    DEFAULT_MAX_EXPORT_POWER,
     DOMAIN,
     STORAGE_KEY_SELL_RESTORE,
     STORAGE_VERSION_SELL_RESTORE,
@@ -584,7 +584,7 @@ class BaseSellStrategy(MarketWindowReader, ABC):
                     context=self.integration_context,
                 )
         except HomeAssistantError as err:
-            _LOGGER.error("%s sell write failed: %s", self.sell_type, err)
+            _LOGGER.exception("%s sell write failed: %s", self.sell_type, err)
             await self._rollback_sell_write(
                 original_work_mode=original_work_mode,
                 original_prog_soc=self.original_prog_soc,
@@ -640,7 +640,7 @@ class BaseSellStrategy(MarketWindowReader, ABC):
                     context=self.integration_context,
                 )
             except HomeAssistantError as err:
-                _LOGGER.error("Failed to roll back work mode after sell error: %s", err)
+                _LOGGER.exception("Failed to roll back work mode after sell error: %s", err)
         try:
             await set_program_soc(
                 self.hass,
@@ -651,7 +651,7 @@ class BaseSellStrategy(MarketWindowReader, ABC):
                 context=self.integration_context,
             )
         except HomeAssistantError as err:
-            _LOGGER.error("Failed to roll back program SOC after sell error: %s", err)
+            _LOGGER.exception("Failed to roll back program SOC after sell error: %s", err)
         if regulator.previous_value is None:
             return
         try:
@@ -674,4 +674,4 @@ class BaseSellStrategy(MarketWindowReader, ABC):
                     context=self.integration_context,
                 )
         except HomeAssistantError as err:
-            _LOGGER.error("Failed to roll back sell regulator after sell error: %s", err)
+            _LOGGER.exception("Failed to roll back sell regulator after sell error: %s", err)

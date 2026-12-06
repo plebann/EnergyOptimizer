@@ -6,11 +6,13 @@ from unittest.mock import MagicMock
 
 from homeassistant.util import dt as dt_util
 
+from custom_components.energy_optimizer.decision_engine.sell_base import (
+    BaseSellStrategy,
+)
 from custom_components.energy_optimizer.entities.sensors.tracking import (
     _HISTORY_MAX_BYTES,
     OptimizationHistorySensor,
 )
-from custom_components.energy_optimizer.decision_engine.sell_base import BaseSellStrategy
 from custom_components.energy_optimizer.utils.logging import DecisionOutcome
 
 

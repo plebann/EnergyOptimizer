@@ -10,9 +10,11 @@ from custom_components.energy_optimizer.controllers.inverter import set_program_
 from custom_components.energy_optimizer.helpers import is_test_mode
 from custom_components.energy_optimizer.switch import (
     PvForecastCompensationSwitch,
+    async_setup_entry,
+)
+from custom_components.energy_optimizer.switch import (
     TestModeSwitch as EnergyOptimizerTestModeSwitch,
 )
-from custom_components.energy_optimizer.switch import async_setup_entry
 
 
 def _mock_entry(*, data: dict | None = None, options: dict | None = None) -> MagicMock:

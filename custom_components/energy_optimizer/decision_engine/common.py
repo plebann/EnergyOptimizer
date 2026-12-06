@@ -1,11 +1,11 @@
 """Shared helpers for decision engine modules."""
 from __future__ import annotations
 
-from collections.abc import Sequence
 import dataclasses
-from datetime import datetime
 import logging
-from typing import TYPE_CHECKING, Any, Callable
+from collections.abc import Callable, Sequence
+from datetime import datetime
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.util import dt as dt_util
 
@@ -23,7 +23,6 @@ from ..calculations.energy import (
     hourly_demand,
 )
 from ..calculations.utils import build_hourly_usage_array
-from ..controllers.inverter import set_program_soc
 from ..const import (
     CONF_BATTERY_CAPACITY_AH,
     CONF_BATTERY_EFFICIENCY,
@@ -33,8 +32,8 @@ from ..const import (
     CONF_MAX_SOC,
     CONF_MIN_SOC,
     CONF_MIN_SOC_PV,
-    CONF_PROG3_SOC_ENTITY,
     CONF_PROG2_SOC_ENTITY,
+    CONF_PROG3_SOC_ENTITY,
     CONF_PROG4_SOC_ENTITY,
     CONF_PROG5_SOC_ENTITY,
     CONF_PV_FORECAST_TODAY,
@@ -47,6 +46,7 @@ from ..const import (
     DEFAULT_MIN_SOC_PV,
     DOMAIN,
 )
+from ..controllers.inverter import set_program_soc
 from ..helpers import get_required_float_state
 from ..market_windows import (
     MarketWindowResolver,
@@ -54,10 +54,10 @@ from ..market_windows import (
     ResolvedMarketWindow,
     market_window_resolver,
 )
-from ..utils.forecast import get_heat_pump_forecast_window, get_pv_forecast_window
-from ..utils.pv_forecast import MorningPVForecast, get_morning_pv_forecast
-from ..utils.logging import DecisionOutcome, log_decision_unified
 from ..utils.decision_dump import record_step
+from ..utils.forecast import get_heat_pump_forecast_window, get_pv_forecast_window
+from ..utils.logging import DecisionOutcome, log_decision_unified
+from ..utils.pv_forecast import MorningPVForecast, get_morning_pv_forecast
 from ..utils.time_window import build_hour_window
 
 if TYPE_CHECKING:

@@ -1,15 +1,17 @@
 """Tests for evening sell decision engine logic."""
 from __future__ import annotations
 
-import logging
 from dataclasses import replace
-from datetime import datetime, time, timedelta, timezone
+from datetime import UTC, datetime, time, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 from zoneinfo import ZoneInfo
 
 import pytest
 
+from custom_components.energy_optimizer.calculations.price_windows import (
+    ArbitrageBuyHourResult,
+)
 from custom_components.energy_optimizer.const import (
     CONF_BATTERY_CAPACITY_AH,
     CONF_BATTERY_EFFICIENCY,
@@ -17,6 +19,7 @@ from custom_components.energy_optimizer.const import (
     CONF_BATTERY_VOLTAGE,
     CONF_BUY_PRICE_SENSOR,
     CONF_EXPORT_POWER_ENTITY,
+    CONF_MAX_DISCHARGE_POWER,
     CONF_MAX_EXPORT_POWER,
     CONF_MIN_ARBITRAGE_PRICE,
     CONF_MIN_SOC,
@@ -25,14 +28,12 @@ from custom_components.energy_optimizer.const import (
     CONF_TEST_MODE,
     CONF_WORK_MODE_ENTITY,
     DOMAIN,
-    CONF_MAX_DISCHARGE_POWER,
 )
 from custom_components.energy_optimizer.decision_engine.evening_sell import (
     EveningSellStrategy,
     async_run_evening_sell,
 )
 from custom_components.energy_optimizer.decision_engine.sell_base import SellRequest
-from custom_components.energy_optimizer.calculations.price_windows import ArbitrageBuyHourResult
 from custom_components.energy_optimizer.market_windows import (
     LowTariff,
     MarketWindows,
@@ -332,7 +333,7 @@ async def test_evening_sell_uses_next_day_qualifying_buy_hour(
     outcomes: list = []
     _patch_common(monkeypatch, outcomes)
 
-    local_now = datetime(2026, 2, 24, 17, tzinfo=timezone.utc)
+    local_now = datetime(2026, 2, 24, 17, tzinfo=UTC)
     monkeypatch.setattr(f"{EVENING}.dt_util.as_local", lambda _dt: local_now)
     monkeypatch.setattr(f"{EVENING}.get_buy_price_payload", lambda *args, **kwargs: [{}])
     bounds: dict[str, object] = {}
@@ -342,7 +343,7 @@ async def test_evening_sell_uses_next_day_qualifying_buy_hour(
         bounds["end"] = kwargs["end_local"]
         bounds["kwargs"] = set(kwargs)
         return ArbitrageBuyHourResult(
-            datetime(2026, 2, 25, 1, tzinfo=timezone.utc),
+            datetime(2026, 2, 25, 1, tzinfo=UTC),
             200.0,
             500.0,
             "enabled",

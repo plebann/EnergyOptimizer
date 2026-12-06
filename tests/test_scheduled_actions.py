@@ -18,9 +18,10 @@ from custom_components.energy_optimizer.const import (
     CONF_SELL_PRICE_SENSOR,
     DOMAIN,
 )
-from custom_components.energy_optimizer.entities.sensors.tracking import ScheduledActionsSensor
+from custom_components.energy_optimizer.entities.sensors.tracking import (
+    ScheduledActionsSensor,
+)
 from custom_components.energy_optimizer.market_windows import (
-    MarketWindows,
     MarketWindowSource,
     RankedMarketWindow,
     ResolvedHour,
@@ -28,7 +29,9 @@ from custom_components.energy_optimizer.market_windows import (
     StaticMarketWindowResolver,
     default_market_windows,
 )
-from custom_components.energy_optimizer.scheduler.action_scheduler import ActionScheduler
+from custom_components.energy_optimizer.scheduler.action_scheduler import (
+    ActionScheduler,
+)
 from custom_components.energy_optimizer.sensor import async_setup_entry
 from tests.conftest import market_windows
 

@@ -87,10 +87,11 @@ def test_is_valid_percentage():
 # ===== Time-Windowed Calculation Tests =====
 
 
+import pytest
+
 from custom_components.energy_optimizer.calculations.utils import (
     build_hourly_usage_array,
 )
-import pytest
 
 
 @pytest.mark.unit

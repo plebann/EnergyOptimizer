@@ -8,16 +8,22 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from custom_components.energy_optimizer.calculations.battery import (
+    calculate_charge_current,
+    calculate_soc_delta,
+    calculate_target_soc,
+)
 from custom_components.energy_optimizer.const import (
     CONF_BATTERY_CAPACITY_AH,
     CONF_BATTERY_EFFICIENCY,
     CONF_BATTERY_SOC_SENSOR,
     CONF_BATTERY_VOLTAGE,
-    CONF_GRID_CHARGE_CURRENT_ENTITY,
     CONF_DAILY_LOAD_SENSOR,
     CONF_ENABLE_HEAT_PUMP,
+    CONF_GRID_CHARGE_CURRENT_ENTITY,
     CONF_HEAT_PUMP_FORECAST_DOMAIN,
     CONF_HEAT_PUMP_FORECAST_SERVICE,
+    CONF_HIGH_TARIFF_END_HOUR_SENSOR,
     CONF_MAX_SOC,
     CONF_MIN_SOC,
     CONF_PROG1_SOC_ENTITY,
@@ -27,33 +33,27 @@ from custom_components.energy_optimizer.const import (
     CONF_PROG6_SOC_ENTITY,
     CONF_PROG6_TIME_START_ENTITY,
     CONF_PV_EFFICIENCY,
-    CONF_HIGH_TARIFF_END_HOUR_SENSOR,
+    CONF_PV_FORECAST_TODAY,
     DEFAULT_HEAT_PUMP_FORECAST_DOMAIN,
     DEFAULT_HEAT_PUMP_FORECAST_SERVICE,
     DEFAULT_PV_EFFICIENCY,
     DOMAIN,
-    CONF_PV_FORECAST_TODAY,
-)
-from custom_components.energy_optimizer.calculations.battery import (
-    calculate_charge_current,
-    calculate_soc_delta,
-    calculate_target_soc,
-)
-from custom_components.energy_optimizer.decision_engine.morning_charge import (
-    MorningChargeStrategy,
-    async_run_morning_charge,
 )
 from custom_components.energy_optimizer.decision_engine import common as decision_common
 from custom_components.energy_optimizer.decision_engine.common import (
     build_forecast_hour_window,
 )
-from custom_components.energy_optimizer.utils.pv_forecast import MorningPVForecast
+from custom_components.energy_optimizer.decision_engine.morning_charge import (
+    MorningChargeStrategy,
+    async_run_morning_charge,
+)
 from custom_components.energy_optimizer.market_windows import (
     MarketWindows,
     MarketWindowSource,
     ResolvedMarketWindow,
     StaticMarketWindowResolver,
 )
+from custom_components.energy_optimizer.utils.pv_forecast import MorningPVForecast
 from tests.conftest import MARKET_WINDOWS_NOW, market_windows, window
 
 pytestmark = pytest.mark.enable_socket
@@ -606,7 +606,10 @@ async def test_morning_charge_uses_sufficiency_deficit_when_pv_ramps_late() -> N
 
 @pytest.mark.asyncio
 async def test_morning_charge_logs_last_optimization_attributes() -> None:
-    from custom_components.energy_optimizer.const import CONF_DAILY_LOSSES_SENSOR, CONF_TEST_MODE
+    from custom_components.energy_optimizer.const import (
+        CONF_DAILY_LOSSES_SENSOR,
+        CONF_TEST_MODE,
+    )
 
     config = {
         CONF_PROG2_SOC_ENTITY: "number.prog2_soc",

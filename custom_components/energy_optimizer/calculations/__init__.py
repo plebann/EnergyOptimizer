@@ -1,15 +1,6 @@
 """Calculation library for Energy Optimizer."""
 from __future__ import annotations
 
-from .price_windows import (
-    ConsumeWindowResult,
-    QuarterHourPricePoint,
-    build_consume_window_result,
-    expand_hourly_sell_prices,
-    find_cheapest_consume_window,
-    format_consume_window,
-    select_consume_window,
-)
 from .battery import (
     calculate_battery_reserve,
     calculate_battery_space,
@@ -22,6 +13,15 @@ from .battery import (
 from .energy import (
     calculate_required_energy,
     calculate_surplus_energy,
+)
+from .price_windows import (
+    ConsumeWindowResult,
+    QuarterHourPricePoint,
+    build_consume_window_result,
+    expand_hourly_sell_prices,
+    find_cheapest_consume_window,
+    format_consume_window,
+    select_consume_window,
 )
 from .utils import clamp, interpolate, is_valid_percentage, safe_float
 

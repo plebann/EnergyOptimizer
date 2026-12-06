@@ -1,9 +1,9 @@
 """Tracking and diagnostic sensors for Energy Optimizer."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta
 import json
 import logging
+from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.components.sensor import (

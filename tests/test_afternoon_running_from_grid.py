@@ -6,7 +6,6 @@ from datetime import datetime, time
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-
 from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.energy_optimizer.const import (
@@ -33,7 +32,7 @@ from tests.test_afternoon_charge import (
     _forecast,
     _hass,
 )
-from tests.test_charge_completion import _Store, _audit, _entry
+from tests.test_charge_completion import _audit, _entry, _Store
 from tests.test_charge_completion import _hass as _completion_hass
 
 pytestmark = pytest.mark.enable_socket

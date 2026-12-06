@@ -7,11 +7,11 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from custom_components.energy_optimizer.const import (
+    CONF_BALANCING_INTERVAL_DAYS,
+    CONF_BALANCING_PV_THRESHOLD,
     CONF_BATTERY_CAPACITY_AH,
     CONF_BATTERY_SOC_SENSOR,
     CONF_BATTERY_VOLTAGE,
-    CONF_BALANCING_INTERVAL_DAYS,
-    CONF_BALANCING_PV_THRESHOLD,
     CONF_CHARGE_CURRENT_ENTITY,
     CONF_MAX_SOC,
     CONF_MIN_SOC,
@@ -27,7 +27,6 @@ from custom_components.energy_optimizer.decision_engine.evening_behavior import 
     _handle_preservation,
     async_run_evening_behavior,
 )
-
 from custom_components.energy_optimizer.market_windows import StaticMarketWindowResolver
 from tests.conftest import market_windows
 

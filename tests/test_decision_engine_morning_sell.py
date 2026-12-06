@@ -2,18 +2,21 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from custom_components.energy_optimizer.calculations.price_windows import (
+    ArbitrageBuyHourResult,
+)
 from custom_components.energy_optimizer.const import (
     CONF_BATTERY_CAPACITY_AH,
     CONF_BATTERY_EFFICIENCY,
     CONF_BATTERY_SOC_SENSOR,
-    CONF_BATTERY_VOLTAGE_SENSOR,
     CONF_BATTERY_VOLTAGE,
+    CONF_BATTERY_VOLTAGE_SENSOR,
     CONF_BUY_PRICE_SENSOR,
     CONF_DISCHARGE_CURRENT_ENTITY,
     CONF_EXPORT_POWER_ENTITY,
@@ -32,7 +35,6 @@ from custom_components.energy_optimizer.decision_engine.morning_sell import (
     MorningSellStrategy,
     async_run_morning_sell,
 )
-from custom_components.energy_optimizer.calculations.price_windows import ArbitrageBuyHourResult
 from custom_components.energy_optimizer.market_windows import (
     MarketWindowSource,
     RankedMarketWindow,
@@ -40,8 +42,8 @@ from custom_components.energy_optimizer.market_windows import (
     StaticMarketWindowResolver,
     default_market_windows,
 )
-from tests.conftest import MARKET_WINDOWS_NOW, market_windows, window
 from custom_components.energy_optimizer.utils.pv_forecast import MorningPVForecast
+from tests.conftest import MARKET_WINDOWS_NOW, market_windows, window
 
 pytestmark = pytest.mark.enable_socket
 
@@ -321,7 +323,7 @@ async def test_morning_sell_uses_first_qualifying_buy_hour_as_demand_end(
     outcomes: list = []
     _patch_common(monkeypatch, outcomes)
 
-    local_now = datetime(2026, 2, 24, 7, tzinfo=timezone.utc)
+    local_now = datetime(2026, 2, 24, 7, tzinfo=UTC)
     monkeypatch.setattr(f"{MORNING}.dt_util.as_local", lambda _dt: local_now)
     monkeypatch.setattr(f"{MORNING}.get_buy_price_payload", lambda *args, **kwargs: [{}])
     bounds: dict[str, object] = {}
@@ -331,7 +333,7 @@ async def test_morning_sell_uses_first_qualifying_buy_hour_as_demand_end(
         bounds["end"] = kwargs["end_local"]
         bounds["max_buy_price"] = kwargs["max_buy_price"]
         return ArbitrageBuyHourResult(
-            datetime(2026, 2, 24, 10, tzinfo=timezone.utc),
+            datetime(2026, 2, 24, 10, tzinfo=UTC),
             50.0,
             450.0,
             "enabled",

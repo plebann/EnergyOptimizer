@@ -3,8 +3,8 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import datetime, time, timedelta
-from zoneinfo import ZoneInfo
 from unittest.mock import AsyncMock, MagicMock
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -21,7 +21,9 @@ from custom_components.energy_optimizer.market_windows import (
     StaticMarketWindowResolver,
     default_market_windows,
 )
-from custom_components.energy_optimizer.scheduler.action_scheduler import ActionScheduler
+from custom_components.energy_optimizer.scheduler.action_scheduler import (
+    ActionScheduler,
+)
 
 pytestmark = pytest.mark.enable_socket
 

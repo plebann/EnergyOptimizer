@@ -1,0 +1,12 @@
+[tool.ruff]
+target-version = "py312"
+# HA python_scripts run with injected globals (hass, time, logger), so F821 is expected there.
+extend-exclude = ["old"]
+
+[tool.ruff.lint]
+select = ["F", "I", "UP", "B"]
+ignore = [
+    # PEP 695 syntax needs Python 3.12; hacs.json still allows HA 2024.1.0 (Python 3.11).
+    "UP046",
+    "UP047",
+]

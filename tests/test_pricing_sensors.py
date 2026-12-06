@@ -15,12 +15,12 @@ from custom_components.energy_optimizer.const import (
 from custom_components.energy_optimizer.coordinator import EnergyOptimizerCoordinator
 from custom_components.energy_optimizer.entities.sensors.pricing import (
     BuyPriceSensor,
+    ConsumeWindowSensor,
+    ConsumeWindowTomorrowSensor,
     DayBuyWindowSensor,
     DayBuyWindowTomorrowSensor,
     EveningSellWindowSensor,
     EveningSellWindowTomorrowSensor,
-    ConsumeWindowSensor,
-    ConsumeWindowTomorrowSensor,
     MinArbitrageMarginSensor,
     MorningSellBuyReferenceSensor,
     MorningSellWindowSensor,
@@ -529,7 +529,7 @@ def test_window_sensors_of_one_platform_share_one_snapshot() -> None:
     ]
 
     for sensor in sensors:
-        sensor.native_value
-        sensor.extra_state_attributes
+        _ = sensor.native_value
+        _ = sensor.extra_state_attributes
 
     assert resolver.windows.call_count == 1

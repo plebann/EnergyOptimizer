@@ -1,14 +1,16 @@
 """Sensor platform for Energy Optimizer integration."""
 from __future__ import annotations
 
-from datetime import timedelta
 import logging
+from datetime import timedelta
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.event import async_track_state_change_event
-from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.event import (
+    async_track_state_change_event,
+    async_track_time_interval,
+)
 
 from .const import (
     CONF_BATTERY_SOC_SENSOR,
@@ -24,6 +26,8 @@ from .entities.sensors import (
     BatterySpaceSensor,
     BatteryVoltageSensor,
     BuyPriceSensor,
+    ConsumeWindowSensor,
+    ConsumeWindowTomorrowSensor,
     DayBuyWindowSensor,
     DayBuyWindowTomorrowSensor,
     EveningSellWindowSensor,
@@ -31,11 +35,9 @@ from .entities.sensors import (
     LastBalancingTimestampSensor,
     LastOptimizationSensor,
     MaxSocSensor,
-    ConsumeWindowSensor,
-    ConsumeWindowTomorrowSensor,
     MinArbitrageMarginSensor,
-    MorningSellBuyReferenceSensor,
     MinSocSensor,
+    MorningSellBuyReferenceSensor,
     MorningSellWindowSensor,
     MorningSellWindowTomorrowSensor,
     NightBuyWindowSensor,

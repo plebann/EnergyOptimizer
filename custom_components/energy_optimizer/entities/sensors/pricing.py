@@ -7,7 +7,6 @@ from math import copysign
 from homeassistant.components.sensor import SensorStateClass
 from homeassistant.util import dt as dt_util
 
-from ..base import EnergyOptimizerSensor
 from ...const import (
     CONF_BUY_PRICE_SENSOR,
     CONF_MIN_ARBITRAGE_PRICE,
@@ -15,6 +14,7 @@ from ...const import (
     DEFAULT_MIN_ARBITRAGE_PRICE,
     PRICE_UNIT_PLN_PER_KWH,
 )
+from ..base import EnergyOptimizerSensor
 
 
 class _PriceValueSensor(EnergyOptimizerSensor):

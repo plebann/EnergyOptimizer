@@ -3,7 +3,6 @@ from datetime import datetime, time
 from unittest.mock import MagicMock
 from zoneinfo import ZoneInfo
 
-import pytest
 from homeassistant.util import dt as dt_util
 
 from custom_components.energy_optimizer.const import (

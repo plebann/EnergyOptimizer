@@ -1,8 +1,8 @@
 """Shared base strategy for charge decision engine flows."""
 from __future__ import annotations
 
-from abc import ABC, abstractmethod
 import logging
+from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import Context
@@ -26,9 +26,9 @@ from .common import (
     ChargeAction,
     EnergyBalance,
     ForecastData,
+    MarketWindowReader,
     calculate_charge_action,
     gather_forecasts,
-    MarketWindowReader,
     get_battery_config,
     get_required_current_soc_state,
     resolve_entry,
@@ -207,13 +207,13 @@ class BaseChargeStrategy(MarketWindowReader, ABC):
                         )
                     except HomeAssistantError as rollback_err:
                         self._program_soc_rollback_failed = True
-                        _LOGGER.error(
+                        _LOGGER.exception(
                             "%s failed to roll back program SOC after charge-current "
                             "write failure: %s",
                             self.scenario_name,
                             rollback_err,
                         )
-                _LOGGER.error(
+                _LOGGER.exception(
                     "%s charge-current write failed: %s",
                     self.scenario_name,
                     err,

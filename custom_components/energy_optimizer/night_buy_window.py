@@ -62,7 +62,7 @@ class NightBuyWindowPlan:
         }
 
     @classmethod
-    def from_dict(cls, raw: object) -> "NightBuyWindowPlan | None":
+    def from_dict(cls, raw: object) -> NightBuyWindowPlan | None:
         """Deserialize only plans explicitly saved from complete input data."""
         if not isinstance(raw, dict) or raw.get("validated_complete") is not True:
             return None

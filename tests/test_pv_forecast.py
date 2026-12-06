@@ -1,7 +1,7 @@
 """Tests for PV forecast utility behavior."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from unittest.mock import MagicMock
 
 import pytest
@@ -13,8 +13,8 @@ from custom_components.energy_optimizer.const import (
 )
 from custom_components.energy_optimizer.utils.pv_forecast import (
     _collect_pv_forecast_hourly_kwh,
-    get_pv_compensation_factor,
     get_morning_pv_forecast,
+    get_pv_compensation_factor,
     get_pv_forecast,
 )
 
@@ -27,7 +27,7 @@ def test_collect_pv_forecast_empty_window_returns_empty(
     monkeypatch.setattr(
         dt_util,
         "now",
-        lambda: datetime(2026, 2, 27, 12, 0, tzinfo=timezone.utc),
+        lambda: datetime(2026, 2, 27, 12, 0, tzinfo=UTC),
     )
     hass = MagicMock()
     pv_state = MagicMock()
@@ -58,7 +58,7 @@ def test_morning_pv_forecast_uses_daylight_fallback_when_hourly_data_missing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Use the aggregate forecast across full daylight hours without sufficiency."""
-    now = datetime(2026, 8, 14, 5, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 8, 14, 5, 0, tzinfo=UTC)
     monkeypatch.setattr(dt_util, "now", lambda: now)
     hass = MagicMock()
 
@@ -99,7 +99,7 @@ def test_morning_pv_forecast_accepts_zero_hourly_values_when_aggregate_is_zero(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Treat matching zero forecasts as valid hourly data, not missing PV."""
-    now = datetime(2026, 8, 14, 5, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 8, 14, 5, 0, tzinfo=UTC)
     monkeypatch.setattr(dt_util, "now", lambda: now)
     hass = MagicMock()
     aggregate = MagicMock()
@@ -132,7 +132,7 @@ def test_morning_pv_forecast_uses_half_aggregate_when_hourly_data_disagrees(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Use the second fallback when aggregate and hourly forecasts diverge."""
-    now = datetime(2026, 8, 14, 5, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 8, 14, 5, 0, tzinfo=UTC)
     monkeypatch.setattr(dt_util, "now", lambda: now)
     hass = MagicMock()
     aggregate = MagicMock()
@@ -167,13 +167,13 @@ def test_morning_pv_forecast_records_valid_detailed_hourly_snapshot(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Record scalar provenance for accepted detailedHourly data only."""
-    now = datetime(2026, 8, 14, 5, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 8, 14, 5, 0, tzinfo=UTC)
     monkeypatch.setattr(dt_util, "now", lambda: now)
     hass = MagicMock()
     aggregate = MagicMock()
     aggregate.state = "2"
     aggregate.last_updated = now
-    aggregate.last_changed = datetime(2026, 8, 14, 4, 0, tzinfo=timezone.utc)
+    aggregate.last_changed = datetime(2026, 8, 14, 4, 0, tzinfo=UTC)
     aggregate.attributes = {
         "detailedHourly": [
             {"period_start": "2026-08-14T07:00:00+00:00", "pv_estimate": 1.0},
@@ -253,7 +253,7 @@ def test_morning_pv_forecast_records_hourly_validation_failure(
     reason: str,
 ) -> None:
     """Classify malformed hourly payloads with replay-stable reason codes."""
-    now = datetime(2026, 8, 14, 5, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 8, 14, 5, 0, tzinfo=UTC)
     monkeypatch.setattr(dt_util, "now", lambda: now)
     hass = MagicMock()
     aggregate = MagicMock()
@@ -280,12 +280,12 @@ def test_morning_pv_forecast_marks_previous_day_update_as_stale(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Do not use matching hourly entries from a stale sensor update."""
-    now = datetime(2026, 8, 14, 5, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 8, 14, 5, 0, tzinfo=UTC)
     monkeypatch.setattr(dt_util, "now", lambda: now)
     hass = MagicMock()
     aggregate = MagicMock()
     aggregate.state = "1"
-    aggregate.last_updated = datetime(2026, 8, 13, 23, 59, tzinfo=timezone.utc)
+    aggregate.last_updated = datetime(2026, 8, 13, 23, 59, tzinfo=UTC)
     aggregate.attributes = {
         "detailedForecast": [
             {"period_start": "2026-08-14T07:00:00+00:00", "pv_estimate": 1.0},
@@ -314,11 +314,11 @@ def test_morning_pv_forecast_uses_todays_sunrise_after_dawn(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Use today's sunrise when sun.sun already reports tomorrow's next rise."""
-    now = datetime(2026, 8, 14, 7, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 8, 14, 7, 0, tzinfo=UTC)
     monkeypatch.setattr(dt_util, "now", lambda: now)
     monkeypatch.setattr(
         "custom_components.energy_optimizer.utils.pv_forecast.get_astral_event_date",
-        lambda hass, event, date: datetime(2026, 8, 14, 6, 40, tzinfo=timezone.utc),
+        lambda hass, event, date: datetime(2026, 8, 14, 6, 40, tzinfo=UTC),
     )
     hass = MagicMock()
     aggregate = MagicMock()
@@ -352,8 +352,8 @@ def test_morning_pv_forecast_uses_target_date_daylight_before_midnight(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Use tomorrow's daylight boundaries for a pre-midnight forecast run."""
-    now = datetime(2026, 8, 14, 23, 0, tzinfo=timezone.utc)
-    target_date = datetime(2026, 8, 15, 5, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 8, 14, 23, 0, tzinfo=UTC)
+    target_date = datetime(2026, 8, 15, 5, 0, tzinfo=UTC)
     monkeypatch.setattr(dt_util, "now", lambda: now)
 
     def _astral_event(_hass, event, event_date):
@@ -363,7 +363,7 @@ def test_morning_pv_forecast_uses_target_date_daylight_before_midnight(
             event_date.month,
             event_date.day,
             hour,
-            tzinfo=timezone.utc,
+            tzinfo=UTC,
         )
 
     monkeypatch.setattr(
@@ -418,7 +418,7 @@ def test_get_pv_forecast_empty_window_returns_zero_and_empty(
     monkeypatch.setattr(
         dt_util,
         "now",
-        lambda: datetime(2026, 2, 27, 12, 0, tzinfo=timezone.utc),
+        lambda: datetime(2026, 2, 27, 12, 0, tzinfo=UTC),
     )
     hass = MagicMock()
     pv_state = MagicMock()
@@ -454,7 +454,7 @@ def test_collect_pv_forecast_ignores_hours_outside_window(
     monkeypatch.setattr(
         dt_util,
         "now",
-        lambda: datetime(2026, 2, 27, 6, 0, tzinfo=timezone.utc),
+        lambda: datetime(2026, 2, 27, 6, 0, tzinfo=UTC),
     )
     hass = MagicMock()
     pv_state = MagicMock()
@@ -493,7 +493,7 @@ def test_collect_pv_forecast_wrap_window_after_start_uses_today_and_tomorrow(
     monkeypatch.setattr(
         dt_util,
         "now",
-        lambda: datetime(2026, 2, 28, 23, 9, tzinfo=timezone.utc),
+        lambda: datetime(2026, 2, 28, 23, 9, tzinfo=UTC),
     )
     hass = MagicMock()
 

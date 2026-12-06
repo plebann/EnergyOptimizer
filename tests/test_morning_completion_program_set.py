@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 from datetime import timedelta
-from unittest.mock import ANY, AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
+import pytest
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
-import pytest
 
 from custom_components.energy_optimizer.const import (
     CONF_GRID_CHARGE_CURRENT_ENTITY,
@@ -14,7 +14,7 @@ from custom_components.energy_optimizer.const import (
     DOMAIN,
 )
 from custom_components.energy_optimizer.service_handlers import charge_completion
-from tests.test_charge_completion import _Store, _audit, _entry, _hass
+from tests.test_charge_completion import _audit, _entry, _hass, _Store
 
 pytestmark = pytest.mark.enable_socket
 
@@ -366,11 +366,11 @@ async def test_completion_waits_for_a_running_morning_charge(
 
 def _strategy_with_written_p6(hass, entry):
     """A Morning Charge strategy that has just written P6 from 70 to 80."""
+    from custom_components.energy_optimizer.decision_engine.common import BatteryConfig
     from custom_components.energy_optimizer.decision_engine.morning_charge import (
         MorningChargeStrategy,
         _ProgramTarget,
     )
-    from custom_components.energy_optimizer.decision_engine.common import BatteryConfig
     from custom_components.energy_optimizer.market_windows import default_market_windows
 
     strategy = MorningChargeStrategy(hass, entry_id=entry.entry_id, margin=None)

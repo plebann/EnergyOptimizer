@@ -13,18 +13,18 @@ from custom_components.energy_optimizer.const import (
     CONF_BATTERY_SOC_SENSOR,
     CONF_BATTERY_VOLTAGE,
     CONF_DAILY_LOAD_SENSOR,
+    CONF_HIGH_TARIFF_END_HOUR_SENSOR,
     CONF_MAX_SOC,
-    CONF_MIN_SOC,
     CONF_MIN_ARBITRAGE_PRICE,
-    CONF_PROG2_SOC_ENTITY,
+    CONF_MIN_SOC,
     CONF_PROG1_SOC_ENTITY,
     CONF_PROG1_TIME_START_ENTITY,
+    CONF_PROG2_SOC_ENTITY,
     CONF_PROG2_TIME_START_ENTITY,
     CONF_PROG6_SOC_ENTITY,
     CONF_PROG6_TIME_START_ENTITY,
     CONF_PV_FORECAST_REMAINING,
     CONF_PV_FORECAST_TOMORROW,
-    CONF_HIGH_TARIFF_END_HOUR_SENSOR,
     CONF_TEST_MODE,
     DOMAIN,
 )
@@ -181,7 +181,7 @@ def test_compute_arbitrage_from_cap_surplus_reduces_arb_limit():
     dt_util.utcnow is patched to 03:00 UTC so now_hour=3 < start_hour=6,
     meaning hours 6-9 (before sell_start_hour=10) are included in the surplus window.
     """
-    frozen_utc = dt.datetime(2024, 1, 15, 3, 0, 0, tzinfo=dt.timezone.utc)
+    frozen_utc = dt.datetime(2024, 1, 15, 3, 0, 0, tzinfo=dt.UTC)
     with patch(
         "homeassistant.util.dt.utcnow",
         return_value=frozen_utc,
