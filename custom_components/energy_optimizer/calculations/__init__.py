@@ -1,4 +1,5 @@
 """Calculation library for Energy Optimizer."""
+
 from __future__ import annotations
 
 from .battery import (

@@ -1,4 +1,5 @@
 """Config flow for Energy Optimizer integration."""
+
 from __future__ import annotations
 
 import logging
@@ -92,14 +93,18 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 
 
-def create_selector(min_val: float, max_val: float, step_size: float, unit: str, mode: str = "BOX") -> selector.NumberSelector:
+def create_selector(
+    min_val: float, max_val: float, step_size: float, unit: str, mode: str = "BOX"
+) -> selector.NumberSelector:
     """Create a standardized numeric selector with configurable range, precision, unit, and input mode."""
     return selector.NumberSelector(
         selector.NumberSelectorConfig(
             min=min_val,
             max=max_val,
             step=step_size,
-            mode=selector.NumberSelectorMode.BOX if mode.upper() == "BOX" else selector.NumberSelectorMode.SLIDER,
+            mode=selector.NumberSelectorMode.BOX
+            if mode.upper() == "BOX"
+            else selector.NumberSelectorMode.SLIDER,
             unit_of_measurement=unit,
         )
     )
@@ -157,7 +162,7 @@ class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 vol.Optional(
                     CONF_MIN_ARBITRAGE_PRICE,
                     default=DEFAULT_MIN_ARBITRAGE_PRICE,
-                ): create_selector(0, 100, 0.001, "PLN/kWh")
+                ): create_selector(0, 100, 0.001, "PLN/kWh"),
             }
         )
 
@@ -251,8 +256,9 @@ class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 vol.Required(
                     CONF_BATTERY_EFFICIENCY, default=DEFAULT_BATTERY_EFFICIENCY
                 ): create_selector(50, 100, 0.1, "%"),
-                vol.Required(CONF_MIN_SOC, default=DEFAULT_MIN_SOC
-                ): create_selector(0, 100, 0.1, "%"),
+                vol.Required(CONF_MIN_SOC, default=DEFAULT_MIN_SOC): create_selector(
+                    0, 100, 0.1, "%"
+                ),
                 vol.Required(CONF_MIN_SOC_PV, default=DEFAULT_MIN_SOC_PV): vol.All(
                     vol.Coerce(float), vol.Range(min=0, max=100)
                 ),
@@ -260,7 +266,8 @@ class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     vol.Coerce(float), vol.Range(min=0, max=100)
                 ),
                 vol.Optional(
-                    CONF_BALANCING_INTERVAL_DAYS, default=DEFAULT_BALANCING_INTERVAL_DAYS
+                    CONF_BALANCING_INTERVAL_DAYS,
+                    default=DEFAULT_BALANCING_INTERVAL_DAYS,
                 ): create_selector(1, 30, 0.1, "days"),
                 vol.Optional(
                     CONF_BALANCING_PV_THRESHOLD, default=DEFAULT_BALANCING_PV_THRESHOLD
@@ -289,7 +296,9 @@ class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 vol.Optional(CONF_WORK_MODE_ENTITY): selector.EntitySelector(
                     selector.EntitySelectorConfig(domain="select")
                 ),
-                vol.Optional(CONF_INVERTER_EXPORT_SURPLUS_SWITCH): selector.EntitySelector(
+                vol.Optional(
+                    CONF_INVERTER_EXPORT_SURPLUS_SWITCH
+                ): selector.EntitySelector(
                     selector.EntitySelectorConfig(domain="switch")
                 ),
                 vol.Optional(CONF_INVERTER_OFFGRID_SWITCH): selector.EntitySelector(
@@ -341,7 +350,9 @@ class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     selector.EntitySelectorConfig(domain="number")
                 ),
                 vol.Optional(CONF_PROG1_TIME_START_ENTITY): selector.EntitySelector(
-                    selector.EntitySelectorConfig(domain=["input_datetime", "sensor", "time"])
+                    selector.EntitySelectorConfig(
+                        domain=["input_datetime", "sensor", "time"]
+                    )
                 ),
                 vol.Optional(CONF_PROG2_SOC_ENTITY): selector.EntitySelector(
                     selector.EntitySelectorConfig(domain="number")
@@ -353,7 +364,9 @@ class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     selector.EntitySelectorConfig(domain="number")
                 ),
                 vol.Optional(CONF_PROG3_TIME_START_ENTITY): selector.EntitySelector(
-                    selector.EntitySelectorConfig(domain=["input_datetime", "sensor", "time"])
+                    selector.EntitySelectorConfig(
+                        domain=["input_datetime", "sensor", "time"]
+                    )
                 ),
                 vol.Optional(CONF_PROG4_SOC_ENTITY): selector.EntitySelector(
                     selector.EntitySelectorConfig(domain="number")
@@ -365,13 +378,17 @@ class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     selector.EntitySelectorConfig(domain="number")
                 ),
                 vol.Optional(CONF_PROG5_TIME_START_ENTITY): selector.EntitySelector(
-                    selector.EntitySelectorConfig(domain=["input_datetime", "sensor", "time"])
+                    selector.EntitySelectorConfig(
+                        domain=["input_datetime", "sensor", "time"]
+                    )
                 ),
                 vol.Optional(CONF_PROG6_SOC_ENTITY): selector.EntitySelector(
                     selector.EntitySelectorConfig(domain="number")
                 ),
                 vol.Optional(CONF_PROG6_TIME_START_ENTITY): selector.EntitySelector(
-                    selector.EntitySelectorConfig(domain=["input_datetime", "sensor", "time"])
+                    selector.EntitySelectorConfig(
+                        domain=["input_datetime", "sensor", "time"]
+                    )
                 ),
             }
         )
@@ -397,10 +414,16 @@ class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     selector.EntitySelectorConfig(domain="sensor")
                 ),
                 vol.Optional(CONF_HIGH_TARIFF_END_HOUR_SENSOR): selector.EntitySelector(
-                    selector.EntitySelectorConfig(domain=["input_datetime", "sensor", "time"])
+                    selector.EntitySelectorConfig(
+                        domain=["input_datetime", "sensor", "time"]
+                    )
                 ),
-                vol.Optional(CONF_HIGH_TARIFF_START_HOUR_SENSOR): selector.EntitySelector(
-                    selector.EntitySelectorConfig(domain=["input_datetime", "sensor", "time"])
+                vol.Optional(
+                    CONF_HIGH_TARIFF_START_HOUR_SENSOR
+                ): selector.EntitySelector(
+                    selector.EntitySelectorConfig(
+                        domain=["input_datetime", "sensor", "time"]
+                    )
                 ),
                 vol.Optional(
                     CONF_PV_EFFICIENCY,
@@ -469,9 +492,9 @@ class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             data_schema=schema,
             description_placeholders={
                 "info": "Configure time-windowed load sensors for more accurate energy calculations. "
-                       "These sensors should track average consumption (kWh/h) for each 4-hour period. "
-                       "This configuration is optional but highly recommended for better accuracy."
-            }
+                "These sensors should track average consumption (kWh/h) for each 4-hour period. "
+                "This configuration is optional but highly recommended for better accuracy."
+            },
         )
 
     async def async_step_heat_pump(
@@ -484,7 +507,9 @@ class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         schema = vol.Schema(
             {
-                vol.Optional(CONF_ENABLE_HEAT_PUMP, default=False): selector.BooleanSelector(),
+                vol.Optional(
+                    CONF_ENABLE_HEAT_PUMP, default=False
+                ): selector.BooleanSelector(),
                 vol.Optional(
                     CONF_HEAT_PUMP_FORECAST_DOMAIN,
                     default=DEFAULT_HEAT_PUMP_FORECAST_DOMAIN,
@@ -512,7 +537,9 @@ class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         # Display configured entities for review
         review_data = {
             "Buy Price Sensor": self._data.get(CONF_BUY_PRICE_SENSOR, "Not configured"),
-            "Sell Price Sensor": self._data.get(CONF_SELL_PRICE_SENSOR, "Not configured"),
+            "Sell Price Sensor": self._data.get(
+                CONF_SELL_PRICE_SENSOR, "Not configured"
+            ),
             "Battery SOC": self._data.get(CONF_BATTERY_SOC_SENSOR, "Not configured"),
             "Battery Capacity": f"{self._data.get(CONF_BATTERY_CAPACITY_AH, 0)} Ah",
             "Battery Voltage": f"{self._data.get(CONF_BATTERY_VOLTAGE, 0)} V",
@@ -520,9 +547,14 @@ class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         # Count configured programs
         program_count = sum(
-            1 for key in [
-                CONF_PROG1_SOC_ENTITY, CONF_PROG2_SOC_ENTITY, CONF_PROG3_SOC_ENTITY,
-                CONF_PROG4_SOC_ENTITY, CONF_PROG5_SOC_ENTITY, CONF_PROG6_SOC_ENTITY
+            1
+            for key in [
+                CONF_PROG1_SOC_ENTITY,
+                CONF_PROG2_SOC_ENTITY,
+                CONF_PROG3_SOC_ENTITY,
+                CONF_PROG4_SOC_ENTITY,
+                CONF_PROG5_SOC_ENTITY,
+                CONF_PROG6_SOC_ENTITY,
             ]
             if self._data.get(key)
         )
@@ -547,7 +579,8 @@ class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
 
         has_contextual_sensor = bool(
-            user_input.get(CONF_BUY_PRICE_SENSOR) or user_input.get(CONF_SELL_PRICE_SENSOR)
+            user_input.get(CONF_BUY_PRICE_SENSOR)
+            or user_input.get(CONF_SELL_PRICE_SENSOR)
         )
         if not has_contextual_sensor:
             errors["base"] = "buy_or_sell_price_required"
@@ -742,7 +775,7 @@ class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     else:
                         _LOGGER.warning(
                             "%s configured without start time - will be used for manual control only",
-                            soc_key
+                            soc_key,
                         )
 
             if start_time and start_key in (
@@ -754,7 +787,9 @@ class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     field=start_key,
                     errors=errors,
                 )
-                if (state is not None and state.domain not in ("input_datetime", "time")) or (
+                if (
+                    state is not None and state.domain not in ("input_datetime", "time")
+                ) or (
                     state is not None
                     and state.domain == "input_datetime"
                     and not state.attributes.get("has_time", False)
@@ -826,7 +861,7 @@ class EnergyOptimizerOptionsFlow(config_entries.OptionsFlow):
                     default=self._config_entry.data.get(
                         CONF_MIN_ARBITRAGE_PRICE, DEFAULT_MIN_ARBITRAGE_PRICE
                     ),
-                ): create_selector(0, 100, 0.001, "PLN/kWh")
+                ): create_selector(0, 100, 0.001, "PLN/kWh"),
             }
         )
 
@@ -846,7 +881,9 @@ class EnergyOptimizerOptionsFlow(config_entries.OptionsFlow):
                     CONF_BATTERY_SOC_SENSOR,
                     default=self._config_entry.data.get(CONF_BATTERY_SOC_SENSOR),
                 ): selector.EntitySelector(
-                    selector.EntitySelectorConfig(domain="sensor", device_class="battery")
+                    selector.EntitySelectorConfig(
+                        domain="sensor", device_class="battery"
+                    )
                 ),
                 vol.Optional(
                     CONF_BATTERY_POWER_SENSOR,
@@ -858,13 +895,17 @@ class EnergyOptimizerOptionsFlow(config_entries.OptionsFlow):
                     CONF_BATTERY_VOLTAGE_SENSOR,
                     default=self._config_entry.data.get(CONF_BATTERY_VOLTAGE_SENSOR),
                 ): selector.EntitySelector(
-                    selector.EntitySelectorConfig(domain="sensor", device_class="voltage")
+                    selector.EntitySelectorConfig(
+                        domain="sensor", device_class="voltage"
+                    )
                 ),
                 vol.Optional(
                     CONF_BATTERY_CURRENT_SENSOR,
                     default=self._config_entry.data.get(CONF_BATTERY_CURRENT_SENSOR),
                 ): selector.EntitySelector(
-                    selector.EntitySelectorConfig(domain="sensor", device_class="current")
+                    selector.EntitySelectorConfig(
+                        domain="sensor", device_class="current"
+                    )
                 ),
             }
         )
@@ -988,7 +1029,9 @@ class EnergyOptimizerOptionsFlow(config_entries.OptionsFlow):
                 ),
                 vol.Optional(
                     CONF_INVERTER_EXPORT_SURPLUS_SWITCH,
-                    default=self._config_entry.data.get(CONF_INVERTER_EXPORT_SURPLUS_SWITCH),
+                    default=self._config_entry.data.get(
+                        CONF_INVERTER_EXPORT_SURPLUS_SWITCH
+                    ),
                 ): selector.EntitySelector(
                     selector.EntitySelectorConfig(domain="switch")
                 ),
@@ -1000,7 +1043,9 @@ class EnergyOptimizerOptionsFlow(config_entries.OptionsFlow):
                 ),
                 vol.Optional(
                     CONF_BEV_CHARGING_BINARY_SENSOR,
-                    default=self._config_entry.data.get(CONF_BEV_CHARGING_BINARY_SENSOR),
+                    default=self._config_entry.data.get(
+                        CONF_BEV_CHARGING_BINARY_SENSOR
+                    ),
                 ): selector.EntitySelector(
                     selector.EntitySelectorConfig(domain="binary_sensor")
                 ),
@@ -1012,7 +1057,9 @@ class EnergyOptimizerOptionsFlow(config_entries.OptionsFlow):
                 ),
                 vol.Required(
                     CONF_GRID_CHARGE_CURRENT_ENTITY,
-                    default=self._config_entry.data.get(CONF_GRID_CHARGE_CURRENT_ENTITY),
+                    default=self._config_entry.data.get(
+                        CONF_GRID_CHARGE_CURRENT_ENTITY
+                    ),
                 ): selector.EntitySelector(
                     selector.EntitySelectorConfig(domain="number")
                 ),
@@ -1088,7 +1135,9 @@ class EnergyOptimizerOptionsFlow(config_entries.OptionsFlow):
                     CONF_PROG1_TIME_START_ENTITY,
                     default=self._config_entry.data.get(CONF_PROG1_TIME_START_ENTITY),
                 ): selector.EntitySelector(
-                    selector.EntitySelectorConfig(domain=["input_datetime", "sensor", "time"])
+                    selector.EntitySelectorConfig(
+                        domain=["input_datetime", "sensor", "time"]
+                    )
                 ),
                 vol.Optional(
                     CONF_PROG2_SOC_ENTITY,
@@ -1112,7 +1161,9 @@ class EnergyOptimizerOptionsFlow(config_entries.OptionsFlow):
                     CONF_PROG3_TIME_START_ENTITY,
                     default=self._config_entry.data.get(CONF_PROG3_TIME_START_ENTITY),
                 ): selector.EntitySelector(
-                    selector.EntitySelectorConfig(domain=["input_datetime", "sensor", "time"])
+                    selector.EntitySelectorConfig(
+                        domain=["input_datetime", "sensor", "time"]
+                    )
                 ),
                 vol.Optional(
                     CONF_PROG4_SOC_ENTITY,
@@ -1136,7 +1187,9 @@ class EnergyOptimizerOptionsFlow(config_entries.OptionsFlow):
                     CONF_PROG5_TIME_START_ENTITY,
                     default=self._config_entry.data.get(CONF_PROG5_TIME_START_ENTITY),
                 ): selector.EntitySelector(
-                    selector.EntitySelectorConfig(domain=["input_datetime", "sensor", "time"])
+                    selector.EntitySelectorConfig(
+                        domain=["input_datetime", "sensor", "time"]
+                    )
                 ),
                 vol.Optional(
                     CONF_PROG6_SOC_ENTITY,
@@ -1148,7 +1201,9 @@ class EnergyOptimizerOptionsFlow(config_entries.OptionsFlow):
                     CONF_PROG6_TIME_START_ENTITY,
                     default=self._config_entry.data.get(CONF_PROG6_TIME_START_ENTITY),
                 ): selector.EntitySelector(
-                    selector.EntitySelectorConfig(domain=["input_datetime", "sensor", "time"])
+                    selector.EntitySelectorConfig(
+                        domain=["input_datetime", "sensor", "time"]
+                    )
                 ),
             }
         )
@@ -1181,15 +1236,23 @@ class EnergyOptimizerOptionsFlow(config_entries.OptionsFlow):
                 ),
                 vol.Optional(
                     CONF_HIGH_TARIFF_END_HOUR_SENSOR,
-                    default=self._config_entry.data.get(CONF_HIGH_TARIFF_END_HOUR_SENSOR),
+                    default=self._config_entry.data.get(
+                        CONF_HIGH_TARIFF_END_HOUR_SENSOR
+                    ),
                 ): selector.EntitySelector(
-                    selector.EntitySelectorConfig(domain=["input_datetime", "sensor", "time"])
+                    selector.EntitySelectorConfig(
+                        domain=["input_datetime", "sensor", "time"]
+                    )
                 ),
                 vol.Optional(
                     CONF_HIGH_TARIFF_START_HOUR_SENSOR,
-                    default=self._config_entry.data.get(CONF_HIGH_TARIFF_START_HOUR_SENSOR),
+                    default=self._config_entry.data.get(
+                        CONF_HIGH_TARIFF_START_HOUR_SENSOR
+                    ),
                 ): selector.EntitySelector(
-                    selector.EntitySelectorConfig(domain=["input_datetime", "sensor", "time"])
+                    selector.EntitySelectorConfig(
+                        domain=["input_datetime", "sensor", "time"]
+                    )
                 ),
                 vol.Optional(
                     CONF_PV_FORECAST_TODAY,
@@ -1313,13 +1376,15 @@ class EnergyOptimizerOptionsFlow(config_entries.OptionsFlow):
                 vol.Optional(
                     CONF_HEAT_PUMP_FORECAST_DOMAIN,
                     default=self._config_entry.data.get(
-                        CONF_HEAT_PUMP_FORECAST_DOMAIN, DEFAULT_HEAT_PUMP_FORECAST_DOMAIN
+                        CONF_HEAT_PUMP_FORECAST_DOMAIN,
+                        DEFAULT_HEAT_PUMP_FORECAST_DOMAIN,
                     ),
                 ): selector.TextSelector(),
                 vol.Optional(
                     CONF_HEAT_PUMP_FORECAST_SERVICE,
                     default=self._config_entry.data.get(
-                        CONF_HEAT_PUMP_FORECAST_SERVICE, DEFAULT_HEAT_PUMP_FORECAST_SERVICE
+                        CONF_HEAT_PUMP_FORECAST_SERVICE,
+                        DEFAULT_HEAT_PUMP_FORECAST_SERVICE,
                     ),
                 ): selector.TextSelector(),
             }

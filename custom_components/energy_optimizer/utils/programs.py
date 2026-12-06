@@ -1,4 +1,5 @@
 """Program time helpers for Energy Optimizer."""
+
 from __future__ import annotations
 
 import logging
@@ -51,9 +52,7 @@ def programs_overlapping_window(
         end_offset = timedelta(days=0 if next_start > start else 1)
         day = reference.astimezone(tzinfo).date() - timedelta(days=1)
         while day <= window_end.date():
-            interval_start = datetime.combine(day, start, tzinfo=tzinfo).astimezone(
-                UTC
-            )
+            interval_start = datetime.combine(day, start, tzinfo=tzinfo).astimezone(UTC)
             interval_end = datetime.combine(
                 day + end_offset, next_start, tzinfo=tzinfo
             ).astimezone(UTC)

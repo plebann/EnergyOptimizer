@@ -18,9 +18,9 @@ def _migration_context(
 ) -> tuple[MagicMock, SimpleNamespace, MagicMock]:
     registry = MagicMock()
     registered_entity_ids = set((registry_entities or {}).values())
-    registry.async_get_entity_id.side_effect = (
-        lambda *key: (registry_entities or {}).get(key)
-    )
+    registry.async_get_entity_id.side_effect = lambda *key: (
+        registry_entities or {}
+    ).get(key)
 
     def generate_entity_id(domain: str, suggested_object_id: str) -> str:
         entity_id = f"{domain}.{suggested_object_id}"
@@ -36,7 +36,9 @@ def _migration_context(
     entry_data: dict = {}
     entry = SimpleNamespace(entry_id="entry-1", version=version, data=entry_data)
 
-    def update_entry(config_entry, *, data: dict | None = None, version: int | None = None):
+    def update_entry(
+        config_entry, *, data: dict | None = None, version: int | None = None
+    ):
         if version is not None:
             config_entry.version = version
         if data is not None:

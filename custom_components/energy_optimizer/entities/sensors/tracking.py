@@ -1,4 +1,5 @@
 """Tracking and diagnostic sensors for Energy Optimizer."""
+
 from __future__ import annotations
 
 import json
@@ -318,16 +319,12 @@ class PvForecastCompensationSensor(EnergyOptimizerSensor, RestoreSensor):
 
             restored_attrs = dict(last_state.attributes or {})
             self._attr_extra_state_attributes = {
-                "forecast_yesterday_kwh": restored_attrs.get(
-                    "forecast_yesterday_kwh"
-                ),
+                "forecast_yesterday_kwh": restored_attrs.get("forecast_yesterday_kwh"),
                 "forecast_today_kwh": restored_attrs.get("forecast_today_kwh"),
                 "production_yesterday_kwh": restored_attrs.get(
                     "production_yesterday_kwh"
                 ),
-                "production_today_kwh": restored_attrs.get(
-                    "production_today_kwh"
-                ),
+                "production_today_kwh": restored_attrs.get("production_today_kwh"),
             }
 
     @property
@@ -368,7 +365,7 @@ class PvForecastCompensationSensor(EnergyOptimizerSensor, RestoreSensor):
             factor = ratio_yesterday
         else:
             factor = None
-        
+
         if factor is not None and factor > 1:
             factor = 1 + factor * 0.1
 
@@ -380,9 +377,7 @@ class PvForecastCompensationSensor(EnergyOptimizerSensor, RestoreSensor):
                 else None
             ),
             "forecast_today_kwh": (
-                round(forecast_today_kwh, 2)
-                if forecast_today_kwh is not None
-                else None
+                round(forecast_today_kwh, 2) if forecast_today_kwh is not None else None
             ),
             "production_yesterday_kwh": (
                 round(production_yesterday_kwh, 2)
@@ -436,7 +431,9 @@ class OptimizationHistorySensor(EnergyOptimizerSensor, RestoreSensor):
                     len(self._history),
                 )
             else:
-                _LOGGER.warning("Unexpected extra data type for OptimizationHistorySensor")
+                _LOGGER.warning(
+                    "Unexpected extra data type for OptimizationHistorySensor"
+                )
 
     @property
     def native_value(self) -> str:

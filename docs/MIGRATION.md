@@ -210,7 +210,7 @@ def calculate_battery_reserve_with_cushion(
     min_soc: float,
     capacity_ah: float,
     voltage: float,
-    cushion_kwh: float
+    cushion_kwh: float,
 ) -> float:
     """Calculate battery reserve with safety cushion."""
     base_reserve = calculate_battery_reserve(current_soc, min_soc, capacity_ah, voltage)
@@ -226,9 +226,9 @@ The integration already implements multi-phase charging logic. If your YAML had 
 # Modify phases in get_expected_current_multi_phase()
 
 phases = [
-    (0, 70, 32),   # Phase 1: Customize currents here
+    (0, 70, 32),  # Phase 1: Customize currents here
     (70, 90, 18),  # Phase 2
-    (90, 100, 11), # Phase 3
+    (90, 100, 11),  # Phase 3
 ]
 ```
 

@@ -1,4 +1,5 @@
 """Tests for evening behavior decision engine logic."""
+
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -52,17 +53,17 @@ def _setup_hass(config: dict[str, object], states: dict[str, str]) -> MagicMock:
         _state(states[entity_id]) if entity_id in states else None
     )
     hass.services.async_call = AsyncMock()
-    
+
     # Mock sensors for unified logging
     mock_opt_sensor = MagicMock()
     mock_opt_sensor.log_optimization = MagicMock()
     mock_hist_sensor = MagicMock()
     mock_hist_sensor.add_entry = MagicMock()
-    
+
     # Mock bus for custom events
     hass.bus = MagicMock()
     hass.bus.async_fire = MagicMock()
-    
+
     hass.data = {
         DOMAIN: {
             entry.entry_id: {
@@ -78,7 +79,7 @@ def _setup_hass(config: dict[str, object], states: dict[str, str]) -> MagicMock:
 @pytest.mark.asyncio
 async def test_evening_behavior_balancing_triggers_program_updates() -> None:
     from custom_components.energy_optimizer.const import CONF_TEST_MODE
-    
+
     config = {
         CONF_PROG1_SOC_ENTITY: "number.prog1_soc",
         CONF_PROG2_SOC_ENTITY: "number.prog2_soc",
@@ -116,8 +117,7 @@ async def test_evening_behavior_balancing_triggers_program_updates() -> None:
     ]
     assert action_events
     changed_entities = {
-        change["entity_id"]
-        for change in action_events[-1]["entities_changed"]
+        change["entity_id"] for change in action_events[-1]["entities_changed"]
     }
     assert "number.prog6_soc" in changed_entities
 

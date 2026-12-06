@@ -1,4 +1,5 @@
 """Persistent planning primitives for the 22:00--06:00 night buy window."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -45,9 +46,7 @@ class NightBuyWindowPlan:
     def duration_hours(self) -> int:
         """Return the whole-hour duration represented by the plan."""
         return int(
-            (
-                self.end.astimezone(UTC) - self.start.astimezone(UTC)
-            ).total_seconds()
+            (self.end.astimezone(UTC) - self.start.astimezone(UTC)).total_seconds()
             // 3600
         )
 
@@ -82,10 +81,7 @@ class NightBuyWindowPlan:
         ):
             return None
         elapsed_hours = int(
-            (
-                end.astimezone(UTC) - start.astimezone(UTC)
-            ).total_seconds()
-            // 3600
+            (end.astimezone(UTC) - start.astimezone(UTC)).total_seconds() // 3600
         )
         if duration_hours != elapsed_hours:
             return None

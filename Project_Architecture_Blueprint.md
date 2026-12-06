@@ -659,7 +659,9 @@ Entity classes should keep Home Assistant presentation concerns at the edge and 
 ### Controller Adapter Pattern
 
 ```python
-async def set_program_soc(hass, entity_id, value, *, entry=None, logger=None, context=None):
+async def set_program_soc(
+    hass, entity_id, value, *, entry=None, logger=None, context=None
+):
     if not entity_id:
         return
     if entry is not None and is_test_mode(hass, entry):
@@ -682,7 +684,9 @@ Use helper reads to preserve consistent behavior for missing, unavailable, and i
 ### Market Window Publication Pattern
 
 ```python
-result = build_ranked_sell_window_result(prices, entity_id, range_start_hour=16, range_end_hour=22)
+result = build_ranked_sell_window_result(
+    prices, entity_id, range_start_hour=16, range_end_hour=22
+)
 if result is None:
     self._attr_available = False
     self._attr_native_value = None

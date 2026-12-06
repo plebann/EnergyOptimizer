@@ -18,6 +18,7 @@ description: Build or modify Home Assistant sensors/entities that must persist n
 from homeassistant.components.sensor import RestoreSensor
 from homeassistant.helpers.restore_state import ExtraStoredData
 
+
 class MyExtraData(ExtraStoredData):
     def __init__(self, native_value: str | None, history: list[dict[str, Any]]):
         self.native_value = native_value
@@ -28,9 +29,12 @@ class MyExtraData(ExtraStoredData):
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> MyExtraData:
-        history = data.get("history", []) if isinstance(data.get("history"), list) else []
+        history = (
+            data.get("history", []) if isinstance(data.get("history"), list) else []
+        )
         history = history[:50]  # bound size, newest-first expected
         return cls(data.get("native_value"), history)
+
 
 class MyPersistableSensor(RestoreSensor):
     _attr_has_entity_name = True

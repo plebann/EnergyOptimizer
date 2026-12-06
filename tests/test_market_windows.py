@@ -1,4 +1,5 @@
 """Tests for the Market Window Resolver vocabulary and the static adapter."""
+
 from __future__ import annotations
 
 from collections.abc import Iterator
@@ -404,14 +405,19 @@ class TestDefaultMarketWindows:
     def test_consume_defaults_to_12_00_today_and_tomorrow(self) -> None:
         defaults = default_market_windows(_dt(8, 12))
 
-        assert (defaults.consume.start, defaults.consume.end) == (_dt(8, 12), _dt(8, 13))
+        assert (defaults.consume.start, defaults.consume.end) == (
+            _dt(8, 12),
+            _dt(8, 13),
+        )
         assert defaults.consume_tomorrow.start == _dt(9, 12)
         assert defaults.consume.is_fallback is True
 
     def test_high_tariff_defaults_to_start_15_and_end_13(self) -> None:
         defaults = default_market_windows(_dt(8, 12))
 
-        assert defaults.high_tariff_start == ResolvedHour(15, MarketWindowSource.DEFAULT)
+        assert defaults.high_tariff_start == ResolvedHour(
+            15, MarketWindowSource.DEFAULT
+        )
         assert defaults.high_tariff_end == ResolvedHour(13, MarketWindowSource.DEFAULT)
 
     def test_low_tariff_defaults_to_high_tariff_active_until_22_today(self) -> None:
@@ -441,7 +447,9 @@ class TestDefaultMarketWindows:
             _dt(10, 6),
         )
 
-    def test_completed_night_defaults_to_the_night_that_ended_this_morning(self) -> None:
+    def test_completed_night_defaults_to_the_night_that_ended_this_morning(
+        self,
+    ) -> None:
         defaults = default_market_windows(_dt(8, 12))
 
         completed = defaults.night_buy_completed
@@ -456,7 +464,9 @@ class TestDefaultMarketWindows:
             _dt(9, 13),
             _dt(9, 15),
         )
-        assert defaults.day_buy_for(defaults.night_buy.plan_date) is defaults.day_buy_next
+        assert (
+            defaults.day_buy_for(defaults.night_buy.plan_date) is defaults.day_buy_next
+        )
 
     def test_after_the_day_buy_rolled_forward_both_day_buy_defaults_coincide(
         self,
@@ -465,7 +475,9 @@ class TestDefaultMarketWindows:
 
         assert defaults.day_buy_next == defaults.day_buy
         assert defaults.day_buy_next.start == _dt(9, 13)
-        assert defaults.day_buy_for(defaults.night_buy.plan_date) == defaults.day_buy_next
+        assert (
+            defaults.day_buy_for(defaults.night_buy.plan_date) == defaults.day_buy_next
+        )
 
     def test_an_unreliable_reason_is_carried_by_every_default_window(self) -> None:
         defaults = default_market_windows(_dt(8, 12), reason="unreliable")
@@ -660,8 +672,12 @@ class TestCoordinatorMarketWindowResolverHighTariff:
         )
 
         snapshot = resolver.windows(NOW)
-        assert snapshot.high_tariff_start == ResolvedHour(0, MarketWindowSource.CONFIG_ENTITY)
-        assert snapshot.high_tariff_end == ResolvedHour(7, MarketWindowSource.CONFIG_ENTITY)
+        assert snapshot.high_tariff_start == ResolvedHour(
+            0, MarketWindowSource.CONFIG_ENTITY
+        )
+        assert snapshot.high_tariff_end == ResolvedHour(
+            7, MarketWindowSource.CONFIG_ENTITY
+        )
 
     def test_a_range_state_is_not_a_tariff_hour(self) -> None:
         resolver = _resolver(
@@ -673,7 +689,9 @@ class TestCoordinatorMarketWindowResolverHighTariff:
             15, MarketWindowSource.DEFAULT
         )
 
-    def test_a_negative_fraction_truncates_to_hour_zero_like_the_old_helper(self) -> None:
+    def test_a_negative_fraction_truncates_to_hour_zero_like_the_old_helper(
+        self,
+    ) -> None:
         resolver = _resolver(
             hass=_hass({"sensor.tariff_start": "-0.5"}),
             entry=_entry(**{CONF_HIGH_TARIFF_START_HOUR_SENSOR: "sensor.tariff_start"}),
@@ -701,9 +719,13 @@ class TestCoordinatorMarketWindowResolverHighTariff:
 
         assert resolver.windows(NOW).high_tariff_end.hour == 24
 
-    def test_an_unparseable_or_unavailable_state_falls_back_to_the_default(self) -> None:
+    def test_an_unparseable_or_unavailable_state_falls_back_to_the_default(
+        self,
+    ) -> None:
         resolver = _resolver(
-            hass=_hass({"sensor.tariff_start": "soon", "sensor.tariff_end": "unavailable"}),
+            hass=_hass(
+                {"sensor.tariff_start": "soon", "sensor.tariff_end": "unavailable"}
+            ),
             entry=_entry(
                 **{
                     CONF_HIGH_TARIFF_START_HOUR_SENSOR: "sensor.tariff_start",
@@ -713,7 +735,9 @@ class TestCoordinatorMarketWindowResolverHighTariff:
         )
 
         snapshot = resolver.windows(NOW)
-        assert snapshot.high_tariff_start == ResolvedHour(15, MarketWindowSource.DEFAULT)
+        assert snapshot.high_tariff_start == ResolvedHour(
+            15, MarketWindowSource.DEFAULT
+        )
         assert snapshot.high_tariff_end == ResolvedHour(13, MarketWindowSource.DEFAULT)
 
     @staticmethod
@@ -824,7 +848,10 @@ class TestCoordinatorMarketWindowResolverHighTariff:
         )
 
         snapshot = resolver.windows(NOW)
-        assert (snapshot.day_buy.start, snapshot.day_buy.end) == (_dt(8, 14), _dt(8, 16))
+        assert (snapshot.day_buy.start, snapshot.day_buy.end) == (
+            _dt(8, 14),
+            _dt(8, 16),
+        )
         assert snapshot.day_buy.is_fallback is True
         assert (snapshot.day_buy_next.start, snapshot.day_buy_next.end) == (
             _dt(9, 14),
@@ -902,9 +929,13 @@ class TestCoordinatorMarketWindowResolverNightBuyAfter:
             MarketWindowSource.PRICES,
         )
 
-    def test_night_buy_after_joins_todays_and_tomorrows_lists_once_per_hour(self) -> None:
+    def test_night_buy_after_joins_todays_and_tomorrows_lists_once_per_hour(
+        self,
+    ) -> None:
         tonight = _hourly(9, {22: 0.50, 23: 0.50})
-        after_midnight = _hourly(10, {0: 0.90, 1: 0.90, 2: 0.90, 3: 0.90, 4: 0.90, 5: 0.90})
+        after_midnight = _hourly(
+            10, {0: 0.90, 1: 0.90, 2: 0.90, 3: 0.90, 4: 0.90, 5: 0.90}
+        )
         resolver = _resolver(
             coordinator=_coordinator(
                 _buy_payload(
@@ -946,7 +977,9 @@ EVENING_PRICES = {16: 1.00, 17: 1.30, 18: 1.25, 19: 1.05, 20: 0.90, 21: 0.80}
 class TestCoordinatorMarketWindowResolverSellWindows:
     def test_morning_sell_ranks_todays_sell_prices_between_4_and_10(self) -> None:
         resolver = _resolver(
-            coordinator=_coordinator(_sell_payload(prices_today=_hourly(8, MORNING_PRICES)))
+            coordinator=_coordinator(
+                _sell_payload(prices_today=_hourly(8, MORNING_PRICES))
+            )
         )
 
         assert resolver.windows(NOW).morning_sell == RankedMarketWindow(
@@ -957,7 +990,9 @@ class TestCoordinatorMarketWindowResolverSellWindows:
 
     def test_evening_sell_ranks_todays_sell_prices_between_16_and_22(self) -> None:
         resolver = _resolver(
-            coordinator=_coordinator(_sell_payload(prices_today=_hourly(8, EVENING_PRICES)))
+            coordinator=_coordinator(
+                _sell_payload(prices_today=_hourly(8, EVENING_PRICES))
+            )
         )
 
         assert resolver.windows(NOW).evening_sell == RankedMarketWindow(
@@ -970,7 +1005,8 @@ class TestCoordinatorMarketWindowResolverSellWindows:
         resolver = _resolver(
             coordinator=_coordinator(
                 _sell_payload(
-                    prices_today=_hourly(8, MORNING_PRICES) + _hourly(8, EVENING_PRICES),
+                    prices_today=_hourly(8, MORNING_PRICES)
+                    + _hourly(8, EVENING_PRICES),
                     prices_tomorrow=_hourly(9, {5: 1.50, 6: 1.40, 7: 0.50})
                     + _hourly(9, {18: 1.10, 19: 1.60, 20: 1.20}),
                 )
@@ -1002,7 +1038,11 @@ class TestCoordinatorMarketWindowResolverSellWindows:
 
 def _consume_prices(day: int, cheap_start: int) -> list[dict[str, object]]:
     return _hourly(
-        day, {hour: 0.5 if cheap_start <= hour < cheap_start + 2 else 1.0 for hour in range(8, 16)}
+        day,
+        {
+            hour: 0.5 if cheap_start <= hour < cheap_start + 2 else 1.0
+            for hour in range(8, 16)
+        },
     )
 
 
@@ -1018,7 +1058,8 @@ class TestCoordinatorMarketWindowResolverConsume:
         resolver = _resolver(
             coordinator=_coordinator(
                 _sell_payload(
-                    prices_today=_consume_prices(8, 10), prices_tomorrow=_consume_prices(9, 13)
+                    prices_today=_consume_prices(8, 10),
+                    prices_tomorrow=_consume_prices(9, 13),
                 )
             )
         )
@@ -1029,7 +1070,15 @@ class TestCoordinatorMarketWindowResolverConsume:
 
 
 BUY_PRICES_TODAY = {
-    6: 0.30, 7: 0.40, 8: 0.60, 9: 0.70, 10: 0.80, 11: 0.70, 12: 0.70, 13: 0.95, 14: 0.99
+    6: 0.30,
+    7: 0.40,
+    8: 0.60,
+    9: 0.70,
+    10: 0.80,
+    11: 0.70,
+    12: 0.70,
+    13: 0.95,
+    14: 0.99,
 }
 
 
@@ -1058,12 +1107,16 @@ class TestCoordinatorMarketWindowResolverDecisionPrecision:
             )
         )
 
-        assert resolver.windows(NOW).evening_sell.gap_pct == pytest.approx(32.2148, abs=1e-3)
+        assert resolver.windows(NOW).evening_sell.gap_pct == pytest.approx(
+            32.2148, abs=1e-3
+        )
 
     def test_the_buy_reference_average_is_rounded_to_three_decimals(self) -> None:
         resolver = _resolver(
             coordinator=_coordinator(
-                _buy_payload(prices_today=_hourly(8, {8: 0.30004, 9: 0.30004, 10: 0.30004}))
+                _buy_payload(
+                    prices_today=_hourly(8, {8: 0.30004, 9: 0.30004, 10: 0.30004})
+                )
             )
         )
 
@@ -1075,7 +1128,9 @@ class TestCoordinatorMarketWindowResolverBuyReference:
         self,
     ) -> None:
         resolver = _resolver(
-            coordinator=_coordinator(_buy_payload(prices_today=_hourly(8, BUY_PRICES_TODAY)))
+            coordinator=_coordinator(
+                _buy_payload(prices_today=_hourly(8, BUY_PRICES_TODAY))
+            )
         )
 
         reference = resolver.windows(NOW).morning_sell_buy_reference
@@ -1093,7 +1148,9 @@ class TestCoordinatorMarketWindowResolverBuyReference:
             coordinator=_coordinator(
                 {
                     **_buy_payload(prices_today=_hourly(8, BUY_PRICES_TODAY)),
-                    **_sell_payload(prices_today=_hourly(8, {7: 1.00, 8: 1.20, 9: 1.10})),
+                    **_sell_payload(
+                        prices_today=_hourly(8, {7: 1.00, 8: 1.20, 9: 1.10})
+                    ),
                 }
             ),
         )
@@ -1191,7 +1248,9 @@ def _every_window(snapshot: MarketWindows) -> list[ResolvedMarketWindow]:
 
 
 class TestCoordinatorMarketWindowResolverInvariants:
-    def test_a_raising_source_yields_an_unreliable_default_instead_of_raising(self) -> None:
+    def test_a_raising_source_yields_an_unreliable_default_instead_of_raising(
+        self,
+    ) -> None:
         hass, entry = _hass(), _entry()
         manager = _manager(hass, entry)
         manager.get_active_plan = MagicMock(side_effect=RuntimeError("store corrupt"))
@@ -1208,7 +1267,9 @@ class TestCoordinatorMarketWindowResolverInvariants:
         coordinator = MagicMock()
         coordinator.data = None
 
-        assert _resolver(coordinator=coordinator).windows(NOW) == default_market_windows(NOW)
+        assert _resolver(coordinator=coordinator).windows(
+            NOW
+        ) == default_market_windows(NOW)
 
     def test_coordinator_data_is_read_once_per_call(self) -> None:
         coordinator = MagicMock()
@@ -1217,7 +1278,8 @@ class TestCoordinatorMarketWindowResolverInvariants:
                 "price_payloads": {
                     **_buy_payload(prices_today=_hourly(8, BUY_PRICES_TODAY)),
                     **_sell_payload(
-                        prices_today=_hourly(8, MORNING_PRICES) + _hourly(8, EVENING_PRICES),
+                        prices_today=_hourly(8, MORNING_PRICES)
+                        + _hourly(8, EVENING_PRICES),
                         prices_tomorrow=_consume_prices(9, 13),
                     ),
                 }
@@ -1247,9 +1309,13 @@ class TestCoordinatorMarketWindowResolverInvariants:
             assert resolved.start.utcoffset() == NOW.utcoffset()
         assert snapshot.now is NOW
 
-    def test_an_aware_now_in_another_zone_is_read_in_home_assistant_local_time(self) -> None:
+    def test_an_aware_now_in_another_zone_is_read_in_home_assistant_local_time(
+        self,
+    ) -> None:
         resolver = _resolver(
-            coordinator=_coordinator(_sell_payload(prices_today=_hourly(8, EVENING_PRICES))),
+            coordinator=_coordinator(
+                _sell_payload(prices_today=_hourly(8, EVENING_PRICES))
+            ),
             night_next=TONIGHT,
         )
 
@@ -1267,7 +1333,9 @@ class TestCoordinatorMarketWindowResolverInvariants:
         assert snapshot.now == NOW
         assert snapshot.night_buy == _plan_window(TONIGHT)
 
-    def test_without_now_the_snapshot_is_anchored_at_home_assistant_local_now(self) -> None:
+    def test_without_now_the_snapshot_is_anchored_at_home_assistant_local_now(
+        self,
+    ) -> None:
         resolver = _resolver(night_next=TONIGHT)
 
         with patch(

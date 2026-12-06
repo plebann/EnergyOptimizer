@@ -1,4 +1,5 @@
 """Tests for quarter-hour sell-price window calculations."""
+
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
@@ -190,7 +191,9 @@ def test_expand_hourly_sell_prices_skips_invalid_entries() -> None:
 
 @pytest.mark.unit
 def test_select_consume_window_picks_cheapest_contiguous_eight_quarters() -> None:
-    points = expand_hourly_sell_prices(_full_day_entries(low_start_hour=10), ENTITY_ID, TODAY, TZ)
+    points = expand_hourly_sell_prices(
+        _full_day_entries(low_start_hour=10), ENTITY_ID, TODAY, TZ
+    )
 
     result = select_consume_window(points)
 
@@ -204,7 +207,9 @@ def test_select_consume_window_picks_cheapest_contiguous_eight_quarters() -> Non
 
 @pytest.mark.unit
 def test_select_consume_window_breaks_ties_by_earliest_start() -> None:
-    points = expand_hourly_sell_prices(_full_day_entries(low_start_hour=8, low_hours=8), ENTITY_ID, TODAY, TZ)
+    points = expand_hourly_sell_prices(
+        _full_day_entries(low_start_hour=8, low_hours=8), ENTITY_ID, TODAY, TZ
+    )
 
     result = select_consume_window(points)
 
@@ -214,7 +219,9 @@ def test_select_consume_window_breaks_ties_by_earliest_start() -> None:
 
 
 @pytest.mark.unit
-def test_select_consume_window_returns_none_when_less_than_eight_contiguous_quarters() -> None:
+def test_select_consume_window_returns_none_when_less_than_eight_contiguous_quarters() -> (
+    None
+):
     points = expand_hourly_sell_prices([_hourly_entry(8, 0.4)], ENTITY_ID, TODAY, TZ)
 
     assert select_consume_window(points) is None
@@ -239,7 +246,13 @@ def test_select_consume_window_returns_none_for_gap_in_required_window() -> None
 @pytest.mark.unit
 def test_build_consume_window_result_ignores_tomorrow_even_when_cheaper() -> None:
     result = build_consume_window_result(
-        [_hourly_entry(8, 1.0), _hourly_entry(9, 1.0), *_full_day_entries(low_start_hour=12), _hourly_entry(8, 0.1, day=TOMORROW), _hourly_entry(9, 0.1, day=TOMORROW)],
+        [
+            _hourly_entry(8, 1.0),
+            _hourly_entry(9, 1.0),
+            *_full_day_entries(low_start_hour=12),
+            _hourly_entry(8, 0.1, day=TOMORROW),
+            _hourly_entry(9, 0.1, day=TOMORROW),
+        ],
         ENTITY_ID,
         now_local=datetime(2026, 5, 8, 12, 0, tzinfo=TZ),
     )
@@ -250,7 +263,9 @@ def test_build_consume_window_result_ignores_tomorrow_even_when_cheaper() -> Non
 
 
 @pytest.mark.unit
-def test_build_consume_window_result_selects_tomorrow_payload_when_evaluating_tomorrow() -> None:
+def test_build_consume_window_result_selects_tomorrow_payload_when_evaluating_tomorrow() -> (
+    None
+):
     result = build_consume_window_result(
         _full_day_entries(low_start_hour=11, day=TOMORROW),
         ENTITY_ID,
@@ -275,7 +290,9 @@ def test_build_consume_window_result_returns_none_when_data_missing() -> None:
 
 
 @pytest.mark.unit
-def test_build_consume_window_result_skips_invalid_hour_and_selects_other_window() -> None:
+def test_build_consume_window_result_skips_invalid_hour_and_selects_other_window() -> (
+    None
+):
     entries = _full_day_entries(low_start_hour=10)
     entries[2] = _hourly_entry(10, "bad")
 
@@ -311,7 +328,9 @@ def test_build_consume_window_result_treats_prices_below_threshold_as_zero() -> 
 
 
 @pytest.mark.unit
-def test_build_consume_window_result_extends_window_when_more_than_two_zero_hours() -> None:
+def test_build_consume_window_result_extends_window_when_more_than_two_zero_hours() -> (
+    None
+):
     result = build_consume_window_result(
         [
             _hourly_entry(8, 1.0),
@@ -347,7 +366,9 @@ def test_format_consume_window_uses_hhmm_hhmm_format() -> None:
 
 
 @pytest.mark.unit
-def test_build_ranked_sell_window_result_selects_best_and_second_best_for_today_morning() -> None:
+def test_build_ranked_sell_window_result_selects_best_and_second_best_for_today_morning() -> (
+    None
+):
     result = build_ranked_sell_window_result(
         [
             _hourly_entry(4, 0.40),
@@ -435,7 +456,9 @@ def test_build_ranked_sell_window_result_ignores_out_of_range_hours() -> None:
 
 
 @pytest.mark.unit
-def test_build_ranked_sell_window_result_excludes_wraparound_late_hour_candidate() -> None:
+def test_build_ranked_sell_window_result_excludes_wraparound_late_hour_candidate() -> (
+    None
+):
     result = build_ranked_sell_window_result(
         [
             _hourly_entry(4, 0.625),
@@ -456,7 +479,9 @@ def test_build_ranked_sell_window_result_excludes_wraparound_late_hour_candidate
 
 
 @pytest.mark.unit
-def test_build_ranked_sell_window_result_returns_none_when_fewer_than_two_valid_candidates() -> None:
+def test_build_ranked_sell_window_result_returns_none_when_fewer_than_two_valid_candidates() -> (
+    None
+):
     result = build_ranked_sell_window_result(
         [_hourly_entry(5, 0.80)],
         ENTITY_ID,
@@ -489,7 +514,9 @@ def test_build_ranked_sell_window_result_omits_gap_when_best_price_is_zero() -> 
 
 
 @pytest.mark.unit
-def test_build_ranked_sell_window_result_keeps_internal_gap_precision_unrounded() -> None:
+def test_build_ranked_sell_window_result_keeps_internal_gap_precision_unrounded() -> (
+    None
+):
     result = build_ranked_sell_window_result(
         [
             _hourly_entry(4, 0.9999),
@@ -507,7 +534,9 @@ def test_build_ranked_sell_window_result_keeps_internal_gap_precision_unrounded(
 
 
 @pytest.mark.unit
-def test_build_ranked_sell_window_result_returns_none_for_duplicate_hour_entries() -> None:
+def test_build_ranked_sell_window_result_returns_none_for_duplicate_hour_entries() -> (
+    None
+):
     result = build_ranked_sell_window_result(
         [
             _hourly_entry(4, 0.50),
@@ -525,7 +554,9 @@ def test_build_ranked_sell_window_result_returns_none_for_duplicate_hour_entries
 
 
 @pytest.mark.unit
-def test_build_ranked_sell_window_result_returns_none_when_invalid_time_removes_required_candidate() -> None:
+def test_build_ranked_sell_window_result_returns_none_when_invalid_time_removes_required_candidate() -> (
+    None
+):
     result = build_ranked_sell_window_result(
         [
             {"time": "not-a-timestamp", "price": 0.95},
@@ -561,7 +592,9 @@ def test_build_ranked_sell_window_result_isolates_requested_day() -> None:
 
 
 @pytest.mark.unit
-def test_build_ranked_sell_window_result_selects_tomorrow_candidates_when_evaluating_tomorrow() -> None:
+def test_build_ranked_sell_window_result_selects_tomorrow_candidates_when_evaluating_tomorrow() -> (
+    None
+):
     result = build_ranked_sell_window_result(
         [
             _hourly_entry(4, 0.50),
@@ -687,7 +720,9 @@ def test_build_best_buy_window_result_breaks_night_ties_by_latest_end() -> None:
 
 
 @pytest.mark.unit
-def test_build_best_buy_window_result_night_seed_only_when_neighbors_fail_threshold() -> None:
+def test_build_best_buy_window_result_night_seed_only_when_neighbors_fail_threshold() -> (
+    None
+):
     result = build_best_buy_window_result(
         _buy_payload_for_hours(
             {
@@ -714,7 +749,9 @@ def test_build_best_buy_window_result_night_seed_only_when_neighbors_fail_thresh
 
 
 @pytest.mark.unit
-def test_build_best_buy_window_result_night_expands_from_cheapest_pair_at_fixed_threshold() -> None:
+def test_build_best_buy_window_result_night_expands_from_cheapest_pair_at_fixed_threshold() -> (
+    None
+):
     """Expand only adjacent hours at or below 102% of the cheapest pair average."""
     result = build_best_buy_window_result(
         _buy_payload_for_hours(
@@ -797,7 +834,9 @@ def test_build_best_buy_window_result_night_expands_left_only() -> None:
 
 
 @pytest.mark.unit
-def test_build_best_buy_window_result_night_expands_both_sides_in_same_iteration() -> None:
+def test_build_best_buy_window_result_night_expands_both_sides_in_same_iteration() -> (
+    None
+):
     result = build_best_buy_window_result(
         _buy_payload_for_hours(
             {
@@ -932,7 +971,9 @@ def test_build_best_buy_window_result_breaks_day_ties_by_earlier_start() -> None
 
 
 @pytest.mark.unit
-def test_build_best_buy_window_result_ignores_other_days_and_selects_requested_day_only() -> None:
+def test_build_best_buy_window_result_ignores_other_days_and_selects_requested_day_only() -> (
+    None
+):
     result = build_best_buy_window_result(
         _buy_payload_for_hours({0: 0.70, 1: 0.40, 2: 0.30, 3: 0.60})
         + _buy_payload_for_hours({0: 0.05, 1: 0.05}, day=TOMORROW),
@@ -949,7 +990,9 @@ def test_build_best_buy_window_result_ignores_other_days_and_selects_requested_d
 
 
 @pytest.mark.unit
-def test_build_best_buy_window_result_selects_tomorrow_when_evaluating_tomorrow() -> None:
+def test_build_best_buy_window_result_selects_tomorrow_when_evaluating_tomorrow() -> (
+    None
+):
     result = build_best_buy_window_result(
         _buy_payload_for_hours({10: 0.70, 11: 0.60}, day=TODAY)
         + _buy_payload_for_hours(
@@ -1059,7 +1102,9 @@ def test_build_best_buy_window_result_keeps_zero_average_available() -> None:
 
 
 @pytest.mark.unit
-def test_build_best_buy_window_result_excludes_day_start_at_fifteen_for_10_to_16_range() -> None:
+def test_build_best_buy_window_result_excludes_day_start_at_fifteen_for_10_to_16_range() -> (
+    None
+):
     result = build_best_buy_window_result(
         _buy_payload_for_hours(
             {
@@ -1084,7 +1129,9 @@ def test_build_best_buy_window_result_excludes_day_start_at_fifteen_for_10_to_16
 
 
 @pytest.mark.unit
-def test_build_best_buy_window_result_selects_expected_day_window_for_real_may_13_prices() -> None:
+def test_build_best_buy_window_result_selects_expected_day_window_for_real_may_13_prices() -> (
+    None
+):
     result = build_best_buy_window_result(
         [
             {"time": "2026-05-13T00:00:00+02:00", "price": 0.833},

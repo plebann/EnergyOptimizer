@@ -1,4 +1,5 @@
 """Tests for hour window handling across midnight."""
+
 from __future__ import annotations
 
 from datetime import UTC, datetime

@@ -1,4 +1,5 @@
 """Time window helpers for hour-based ranges."""
+
 from __future__ import annotations
 
 

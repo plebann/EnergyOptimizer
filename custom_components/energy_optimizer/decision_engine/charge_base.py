@@ -1,4 +1,5 @@
 """Shared base strategy for charge decision engine flows."""
+
 from __future__ import annotations
 
 import logging
@@ -148,15 +149,17 @@ class BaseChargeStrategy(MarketWindowReader, ABC):
     def _history_windows(self) -> list[list[str | int | bool]]:
         """Return the final energy horizon used for the charge decision."""
         start_kind, end_kind = self._history_window_kinds()
-        return [[
-            "cr",
-            self.forecasts.start_hour,
-            start_kind,
-            self.forecasts.end_hour % 24,
-            end_kind,
-            self.forecasts.end_hour >= 24
-            or self.forecasts.end_hour < self.forecasts.start_hour,
-        ]]
+        return [
+            [
+                "cr",
+                self.forecasts.start_hour,
+                start_kind,
+                self.forecasts.end_hour % 24,
+                end_kind,
+                self.forecasts.end_hour >= 24
+                or self.forecasts.end_hour < self.forecasts.start_hour,
+            ]
+        ]
 
     async def _apply_charge_action(
         self,
@@ -330,7 +333,9 @@ class BaseChargeStrategy(MarketWindowReader, ABC):
             outcome = self._build_charge_outcome(action, balance)
             outcome.action_type = "charge_failed"
             outcome.summary = "Charge inverter write failed"
-            outcome.reason = self._last_charge_write_error or "Charge inverter write failed"
+            outcome.reason = (
+                self._last_charge_write_error or "Charge inverter write failed"
+            )
             outcome.entities_changed = prepared_changes
             await log_decision_unified(
                 self.hass,

@@ -1,4 +1,5 @@
 """Tests for machine-readable decision replay logging."""
+
 from __future__ import annotations
 
 import json
@@ -83,9 +84,7 @@ def test_emit_config_snapshot_is_deduplicated(monkeypatch) -> None:
 
     assert logger.info.call_count == 1
     message = logger.info.call_args.args[0] % logger.info.call_args.args[1:]
-    payload = json.loads(
-        message.removeprefix("ENERGY_OPTIMIZER_CONFIG_SNAPSHOT v1 ")
-    )
+    payload = json.loads(message.removeprefix("ENERGY_OPTIMIZER_CONFIG_SNAPSHOT v1 "))
     assert payload["settings"] == {"max_soc": 98}
     assert payload["entity_aliases"] == {
         "battery_soc_sensor": "sensor.battery_soc",

@@ -1,4 +1,5 @@
 """Quarter-hour sell-price window calculations for Energy Optimizer."""
+
 from __future__ import annotations
 
 import logging
@@ -321,7 +322,9 @@ def _extract_ranked_hourly_candidates(
         )
         candidates_by_start[start_local] = candidate
 
-    return sorted(candidates_by_start.values(), key=lambda candidate: candidate.start_local)
+    return sorted(
+        candidates_by_start.values(), key=lambda candidate: candidate.start_local
+    )
 
 
 def _extract_buy_hourly_entries(
@@ -466,7 +469,8 @@ def _build_adjacent_buy_window_candidates(
             BuyWindowResult(
                 start_local=entry.start_local,
                 end_local=second_entry.end_local,
-                average_price=(entry.buy_price_value + second_entry.buy_price_value) / 2,
+                average_price=(entry.buy_price_value + second_entry.buy_price_value)
+                / 2,
             )
         )
     return candidates
@@ -618,7 +622,8 @@ def build_best_buy_window_result_for_period(
             BuyWindowResult(
                 start_local=entry.start_local,
                 end_local=second_entry.end_local,
-                average_price=(entry.buy_price_value + second_entry.buy_price_value) / 2,
+                average_price=(entry.buy_price_value + second_entry.buy_price_value)
+                / 2,
             )
         )
     if not candidates:
@@ -707,7 +712,9 @@ def build_average_buy_price_result(
             return hour >= start_hour or hour < end_hour
         return start_hour <= hour < end_hour
 
-    matching_entries = [entry for entry in entries if _hour_in_range(entry.start_local.hour)]
+    matching_entries = [
+        entry for entry in entries if _hour_in_range(entry.start_local.hour)
+    ]
     if not matching_entries:
         return None
 

@@ -1,4 +1,5 @@
 """PV forecast utilities."""
+
 from __future__ import annotations
 
 import contextlib
@@ -194,7 +195,10 @@ def get_morning_pv_forecast(
         tolerance_kwh = max(0.25, aggregate_kwh * 0.1)
         difference_kwh = abs(raw_hourly_total - aggregate_kwh)
         last_updated = getattr(pv_state, "last_updated", None)
-        if isinstance(last_updated, datetime) and dt_util.as_local(last_updated).date() < now.date():
+        if (
+            isinstance(last_updated, datetime)
+            and dt_util.as_local(last_updated).date() < now.date()
+        ):
             hourly_status = "stale_hourly"
             failure_reason = "stale_sensor_update"
         elif difference_kwh > tolerance_kwh:
@@ -435,12 +439,16 @@ def _hourly_parse_failure(
     now: datetime | None = None,
 ) -> _HourlyForecastParseResult:
     """Build invalid hourly metadata without retaining payload records."""
-    period_details = _period_audit_details(periods or [], now) if now is not None else {
-        "first_period_start": None,
-        "last_period_start": None,
-        "first_period_local_date": None,
-        "last_period_local_date": None,
-    }
+    period_details = (
+        _period_audit_details(periods or [], now)
+        if now is not None
+        else {
+            "first_period_start": None,
+            "last_period_start": None,
+            "first_period_local_date": None,
+            "last_period_local_date": None,
+        }
+    )
     return _HourlyForecastParseResult(
         hourly_kwh={},
         status=status,
@@ -552,7 +560,9 @@ def _get_daylight_hours(
             return []
         if local_setting.hour <= local_rising.hour:
             return []
-        return list(range(local_rising.hour + (local_rising.minute > 0), local_setting.hour))
+        return list(
+            range(local_rising.hour + (local_rising.minute > 0), local_setting.hour)
+        )
 
     sun_state = hass.states.get("sun.sun")
     if sun_state is None:
@@ -573,7 +583,9 @@ def _get_daylight_hours(
         return []
     if local_setting.hour <= local_rising.hour:
         return []
-    return list(range(local_rising.hour + (local_rising.minute > 0), local_setting.hour))
+    return list(
+        range(local_rising.hour + (local_rising.minute > 0), local_setting.hour)
+    )
 
 
 def _round_or_none(value: float | None) -> float | None:

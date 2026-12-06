@@ -16,10 +16,8 @@ ignore = [
     # PEP 695 syntax needs Python 3.12; hacs.json still allows HA 2024.1.0 (Python 3.11).
     "UP046",
     "UP047",
-    # Line length is left to the formatting ticket.
+    # ruff format does not wrap long strings, comments or URLs; 123 such lines remain.
     "E501",
-    # Blank-line whitespace is left to the formatting ticket.
-    "W293",
     "PLR0911", "PLR0912", "PLR0913", "PLR0915", "PLR0917", "PLR2004",
     "PT011", "PT018", "RUF012", "SIM102", "SIM103", "SIM108", "SIM115",
     "TRY003", "TRY400", "B008", "ASYNC109", "ASYNC110",

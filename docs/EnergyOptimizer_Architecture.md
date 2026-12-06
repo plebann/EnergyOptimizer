@@ -478,10 +478,12 @@ Integracja Solarman udostępnia następujące encje sterujące (dla programów 1
 ##### Metody InverterController
 
 ```python
-async def set_battery_charge_from_grid(program: int, target_soc: float, grid_current_a: float | None = None):
+async def set_battery_charge_from_grid(
+    program: int, target_soc: float, grid_current_a: float | None = None
+):
     """
     Ustawia wymuszone ładowanie z sieci
-    
+
     Akcje:
       1. Ustawia number.inverter_program_<program>_soc na target_soc
       2. Ustawia select.inverter_work_mode na 'Zero Export to Load'
@@ -490,117 +492,134 @@ async def set_battery_charge_from_grid(program: int, target_soc: float, grid_cur
       5. Włącza switch.inverter_battery_grid_charging
     """
     await hass.services.async_call(
-      "number",
-      "set_value",
-      {"entity_id": f"number.inverter_program_{program}_soc", "value": target_soc},
-    )
-    await hass.services.async_call(
-      "select",
-      "select_option",
-      {"entity_id": "select.inverter_work_mode", "option": "Zero Export to Load"},
-    )
-    await hass.services.async_call(
-      "select",
-      "select_option",
-      {"entity_id": f"select.inverter_program_{program}_charging", "option": "grid"},
-    )
-    if grid_current_a is not None:
-      await hass.services.async_call(
         "number",
         "set_value",
-        {
-          "entity_id": "number.inverter_battery_grid_charging_current",
-          "value": grid_current_a,
-        },
-      )
+        {"entity_id": f"number.inverter_program_{program}_soc", "value": target_soc},
+    )
     await hass.services.async_call(
-      "switch",
-      "turn_on",
-      {"entity_id": "switch.inverter_battery_grid_charging"},
+        "select",
+        "select_option",
+        {"entity_id": "select.inverter_work_mode", "option": "Zero Export to Load"},
+    )
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": f"select.inverter_program_{program}_charging", "option": "grid"},
+    )
+    if grid_current_a is not None:
+        await hass.services.async_call(
+            "number",
+            "set_value",
+            {
+                "entity_id": "number.inverter_battery_grid_charging_current",
+                "value": grid_current_a,
+            },
+        )
+    await hass.services.async_call(
+        "switch",
+        "turn_on",
+        {"entity_id": "switch.inverter_battery_grid_charging"},
     )
 ```
 
 ```python
-async def set_battery_discharge_to_grid(program: int, target_soc: float, export_power_w: float | None = None, max_discharge_a: float | None = None):
+async def set_battery_discharge_to_grid(
+    program: int,
+    target_soc: float,
+    export_power_w: float | None = None,
+    max_discharge_a: float | None = None,
+):
     """
-    Ustawia wymuszone rozładowanie do sieci
-    
-    Akcje:
-  1. Ustawia select.inverter_work_mode na 'Selling First'
-  2. Ustawia number.inverter_program_<program>_soc na target_soc
-  3. Opcjonalnie ustawia number.inverter_battery_max_discharging_current na max_discharge_a
-  4. Opcjonalnie ustawia number.inverter_grid_max_export_power na export_power_w
-  5. Włącza switch.inverter_export_surplus
+      Ustawia wymuszone rozładowanie do sieci
+
+      Akcje:
+    1. Ustawia select.inverter_work_mode na 'Selling First'
+    2. Ustawia number.inverter_program_<program>_soc na target_soc
+    3. Opcjonalnie ustawia number.inverter_battery_max_discharging_current na max_discharge_a
+    4. Opcjonalnie ustawia number.inverter_grid_max_export_power na export_power_w
+    5. Włącza switch.inverter_export_surplus
     """
     await hass.services.async_call(
-        "select", "select_option",
-        {"entity_id": "select.inverter_work_mode", "option": "Selling First"}
+        "select",
+        "select_option",
+        {"entity_id": "select.inverter_work_mode", "option": "Selling First"},
     )
     await hass.services.async_call(
-        "number", "set_value",
-    {"entity_id": f"number.inverter_program_{program}_soc", "value": target_soc}
+        "number",
+        "set_value",
+        {"entity_id": f"number.inverter_program_{program}_soc", "value": target_soc},
     )
     if max_discharge_a is not None:
-          await hass.services.async_call(
-              "number", "set_value",
-        {"entity_id": "number.inverter_battery_max_discharging_current", "value": max_discharge_a}
-      )
+        await hass.services.async_call(
+            "number",
+            "set_value",
+            {
+                "entity_id": "number.inverter_battery_max_discharging_current",
+                "value": max_discharge_a,
+            },
+        )
     if export_power_w is not None:
-      await hass.services.async_call(
-        "number", "set_value",
-        {"entity_id": "number.inverter_grid_max_export_power", "value": export_power_w}
-          )
-      await hass.services.async_call(
-          "switch", "turn_on",
-          {"entity_id": "switch.inverter_export_surplus"}
-      )
+        await hass.services.async_call(
+            "number",
+            "set_value",
+            {
+                "entity_id": "number.inverter_grid_max_export_power",
+                "value": export_power_w,
+            },
+        )
+        await hass.services.async_call(
+            "switch", "turn_on", {"entity_id": "switch.inverter_export_surplus"}
+        )
 ```
 
 ```python
 async def block_pv_charging():
     """
-    Blokuje ładowanie magazynu z PV (czekanie na dołek)
-    
-    Akcje:
-  1. Ustawia number.inverter_battery_max_charging_current na 0
-    
-    Efekt: PV -> load, nadwyżki PV -> eksport (magazyn nie ładowany)
+      Blokuje ładowanie magazynu z PV (czekanie na dołek)
+
+      Akcje:
+    1. Ustawia number.inverter_battery_max_charging_current na 0
+
+      Efekt: PV -> load, nadwyżki PV -> eksport (magazyn nie ładowany)
     """
     await hass.services.async_call(
-      "number", "set_value",
-      {"entity_id": "number.inverter_battery_max_charging_current", "value": 0}
+        "number",
+        "set_value",
+        {"entity_id": "number.inverter_battery_max_charging_current", "value": 0},
     )
 ```
 
 ```python
 async def restore_normal_priority():
     """
-    Przywraca standardowy priorytet ładowania
-    
-    Akcje:
-  1. Ustawia select.inverter_work_mode na 'Zero Export to Load'
-    
-    Efekt: PV -> load -> battery -> grid
+      Przywraca standardowy priorytet ładowania
+
+      Akcje:
+    1. Ustawia select.inverter_work_mode na 'Zero Export to Load'
+
+      Efekt: PV -> load -> battery -> grid
     """
     await hass.services.async_call(
-        "select", "select_option",
-        {"entity_id": "select.inverter_work_mode", "option": "Zero Export to Load"}
+        "select",
+        "select_option",
+        {"entity_id": "select.inverter_work_mode", "option": "Zero Export to Load"},
     )
 ```
 
 ```python
 async def set_minimum_soc(program: int, min_soc: float):
     """
-    Ustawia minimalny poziom SOC (używane przy blokowaniu rozładowania)
-    
-    Akcje:
-  1. Ustawia number.inverter_program_<program>_soc na min_soc (dla programu sterowanego przez automatykę)
-    
-    Efekt: Magazyn nie rozładuje się poniżej min_soc
+      Ustawia minimalny poziom SOC (używane przy blokowaniu rozładowania)
+
+      Akcje:
+    1. Ustawia number.inverter_program_<program>_soc na min_soc (dla programu sterowanego przez automatykę)
+
+      Efekt: Magazyn nie rozładuje się poniżej min_soc
     """
     await hass.services.async_call(
-      "number", "set_value",
-      {"entity_id": f"number.inverter_program_{program}_soc", "value": min_soc}
+        "number",
+        "set_value",
+        {"entity_id": f"number.inverter_program_{program}_soc", "value": min_soc},
     )
 ```
 

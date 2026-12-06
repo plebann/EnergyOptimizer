@@ -7,6 +7,7 @@ timers, with the clock advanced across the collision. The inverter is a stub
 ``number.set_value`` service that writes the state back, so what the tests assert
 is what the inverter would hold.
 """
+
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
@@ -186,7 +187,9 @@ async def test_afternoon_completion_at_22_leaves_the_current_morning_charge_set(
     await async_run_morning_charge(hass, entry_id=ENTRY_ID, margin=1.0)
     morning_current = stub.value(CURRENT)
     assert morning_current > 0
-    assert get_charge_completion_plan(hass, entry, "afternoon")["charge_current_released"]
+    assert get_charge_completion_plan(hass, entry, "afternoon")[
+        "charge_current_released"
+    ]
 
     await _advance(hass, freezer, NIGHT_START)
 
@@ -250,15 +253,11 @@ async def test_extended_morning_hold_completes_before_evening_behavior_writes(
         "number.prog2_soc",
     }
     assert all(
-        value == 10
-        for entity, value in completion_writes
-        if entity.endswith("_soc")
+        value == 10 for entity, value in completion_writes if entity.endswith("_soc")
     )
 
     # The scheduler's own 21:59:01 listener runs Evening Behavior.
-    scheduler = ActionScheduler(
-        hass, entry, hass.data[DOMAIN][ENTRY_ID]["coordinator"]
-    )
+    scheduler = ActionScheduler(hass, entry, hass.data[DOMAIN][ENTRY_ID]["coordinator"])
     scheduler.start()
     try:
         await _advance(hass, freezer, complete_at + timedelta(seconds=1))
@@ -268,7 +267,9 @@ async def test_extended_morning_hold_completes_before_evening_behavior_writes(
 
     program_socs = ("number.prog6_soc", "number.prog1_soc", "number.prog2_soc")
     soc_writes = [
-        (entity, value) for entity, value in stub.writes[held:] if entity in program_socs
+        (entity, value)
+        for entity, value in stub.writes[held:]
+        if entity in program_socs
     ]
     # Completion returns the three programs first; Evening Behavior writes after.
     assert [entity for entity, _ in soc_writes[:3]] == list(program_socs)

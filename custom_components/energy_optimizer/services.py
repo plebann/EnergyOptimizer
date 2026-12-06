@@ -1,4 +1,5 @@
 """Service handlers for Energy Optimizer integration."""
+
 from __future__ import annotations
 
 import logging
@@ -86,16 +87,16 @@ SERVICE_SCHEMA_SOLAR_CHARGE_BLOCK = vol.Schema(
 
 async def check_and_update_balancing_completion(hass: HomeAssistant, entry) -> None:
     """Check if battery has been above 97% SOC for 2+ hours and update balancing timestamp.
-    
+
     This function should be called periodically (e.g., every 5 minutes) to monitor
     battery SOC and determine if balancing has been successfully completed.
-    
+
     Args:
         hass: Home Assistant instance
         entry: Config entry
     """
     config = entry.data
-    
+
     # Get battery SOC sensor
     soc_sensor = config.get(CONF_BATTERY_SOC_SENSOR)
     if not soc_sensor:
@@ -104,7 +105,7 @@ async def check_and_update_balancing_completion(hass: HomeAssistant, entry) -> N
     current_soc, _raw, error = get_float_state_info(hass, soc_sensor)
     if error is not None or current_soc is None:
         return
-    
+
     # Get last balancing sensor
     last_balancing_sensor = None
     if (
@@ -113,17 +114,19 @@ async def check_and_update_balancing_completion(hass: HomeAssistant, entry) -> N
         and isinstance(hass.data[DOMAIN][entry.entry_id], dict)
         and "last_balancing_sensor" in hass.data[DOMAIN][entry.entry_id]
     ):
-        last_balancing_sensor = hass.data[DOMAIN][entry.entry_id]["last_balancing_sensor"]
-    
+        last_balancing_sensor = hass.data[DOMAIN][entry.entry_id][
+            "last_balancing_sensor"
+        ]
+
     if not last_balancing_sensor:
         return
-    
+
     # Check if SOC is above 97%
     if current_soc >= 97.0:
         # Get or initialize the high SOC tracking attribute
         attrs = last_balancing_sensor.extra_state_attributes or {}
         high_soc_start = attrs.get("high_soc_start_time")
-        
+
         if not high_soc_start:
             # First time above 97%, record the timestamp
             high_soc_start = dt_util.utcnow()
@@ -137,10 +140,10 @@ async def check_and_update_balancing_completion(hass: HomeAssistant, entry) -> N
             # SOC has been above 97% for some time, check duration
             if isinstance(high_soc_start, str):
                 high_soc_start = datetime.fromisoformat(high_soc_start)
-            
+
             duration = dt_util.utcnow() - high_soc_start
             hours_at_high_soc = duration.total_seconds() / 3600
-            
+
             if hours_at_high_soc >= 2.0:
                 # Battery has been above 97% for 2+ hours, update balancing timestamp
                 _LOGGER.info(
@@ -149,16 +152,18 @@ async def check_and_update_balancing_completion(hass: HomeAssistant, entry) -> N
                     hours_at_high_soc,
                 )
                 last_balancing_sensor.update_balancing_timestamp()
-                
+
                 # Clear the tracking attribute
                 last_balancing_sensor._attr_extra_state_attributes = {
                     k: v for k, v in attrs.items() if k != "high_soc_start_time"
                 }
                 last_balancing_sensor.async_write_ha_state()
-                
+
                 # Log to optimization sensors
                 if "last_optimization_sensor" in hass.data[DOMAIN][entry.entry_id]:
-                    opt_sensor = hass.data[DOMAIN][entry.entry_id]["last_optimization_sensor"]
+                    opt_sensor = hass.data[DOMAIN][entry.entry_id][
+                        "last_optimization_sensor"
+                    ]
                     opt_sensor.log_optimization(
                         "Balancing Completed",
                         {
@@ -188,10 +193,11 @@ async def check_and_update_balancing_completion(hass: HomeAssistant, entry) -> N
 
 async def async_register_services(hass: HomeAssistant) -> None:
     """Register all services for the Energy Optimizer integration.
-    
+
     Args:
         hass: Home Assistant instance
     """
+
     async def _handle_morning_grid_charge(call: ServiceCall) -> None:
         await async_run_morning_charge(
             hass,

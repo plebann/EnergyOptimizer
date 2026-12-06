@@ -1,4 +1,5 @@
 """Tests for decision engine common helpers."""
+
 from __future__ import annotations
 
 from unittest.mock import MagicMock
@@ -57,7 +58,10 @@ def test_resolve_entry_single_entry() -> None:
 
 def test_resolve_entry_multiple_entries() -> None:
     hass = MagicMock()
-    hass.config_entries.async_entries.return_value = [_mock_entry("a"), _mock_entry("b")]
+    hass.config_entries.async_entries.return_value = [
+        _mock_entry("a"),
+        _mock_entry("b"),
+    ]
 
     result = resolve_entry(hass, None)
 

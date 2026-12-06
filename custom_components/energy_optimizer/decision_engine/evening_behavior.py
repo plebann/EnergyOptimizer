@@ -1,4 +1,5 @@
 """Evening behavior decision logic (overnight schedule)."""
+
 from __future__ import annotations
 
 import dataclasses
@@ -434,8 +435,7 @@ async def _handle_normal_restoration(
             context=integration_context,
         )
     previous_details = {
-        label: round(current_value, 1)
-        for _, _, label, current_value in current_targets
+        label: round(current_value, 1) for _, _, label, current_value in current_targets
     }
     summary = "Normal operation restored"
     outcome = DecisionOutcome(
@@ -558,7 +558,9 @@ async def _calculate_preservation_context(
         battery_config.voltage,
         efficiency=battery_config.efficiency,
     )
-    hourly_usage = build_hourly_usage_array(config, hass.states.get, daily_load_fallback=None)
+    hourly_usage = build_hourly_usage_array(
+        config, hass.states.get, daily_load_fallback=None
+    )
     start_hour = 22
     tariff_end_hour = windows.high_tariff_end.hour
     hours = max(len(build_hour_window(start_hour, tariff_end_hour)), 1)
@@ -638,7 +640,9 @@ async def _calculate_preservation_context(
 
     morning_target_soc = min(unclamped_morning_target_soc, current_soc)
 
-    grid_assist_on = bool(afternoon_grid_assist_sensor and afternoon_grid_assist_sensor.is_on)
+    grid_assist_on = bool(
+        afternoon_grid_assist_sensor and afternoon_grid_assist_sensor.is_on
+    )
     battery_space = calculate_battery_space(
         current_soc,
         battery_config.max_soc,
@@ -716,10 +720,14 @@ async def _run_non_balancing_flow(
     windows: MarketWindows,
 ) -> None:
     """Handle preservation, restoration and no-action branches."""
-    _LOGGER.debug("Balancing not triggered - checking preservation/normal operation modes")
+    _LOGGER.debug(
+        "Balancing not triggered - checking preservation/normal operation modes"
+    )
     current_soc_state = get_required_current_soc_state(hass, config)
     if current_soc_state is None:
-        _LOGGER.warning("Current battery SOC not available, skipping preservation check")
+        _LOGGER.warning(
+            "Current battery SOC not available, skipping preservation check"
+        )
         return
 
     _, current_soc = current_soc_state
@@ -859,7 +867,9 @@ async def _async_run_evening_behavior(
     charge_current_entity = config.get(CONF_CHARGE_CURRENT_ENTITY)
 
     entry_data = get_entry_data(hass, entry.entry_id)
-    last_balancing_sensor = None if entry_data is None else entry_data.get("last_balancing_sensor")
+    last_balancing_sensor = (
+        None if entry_data is None else entry_data.get("last_balancing_sensor")
+    )
     balancing_ongoing_sensor = (
         None if entry_data is None else entry_data.get("balancing_ongoing_sensor")
     )
@@ -931,7 +941,8 @@ async def async_run_evening_behavior(
         return
     windows = market_window_resolver(hass, entry.entry_id).windows()
     # A charge completion due just before must finish its program writes first.
-    async with morning_charge_lock(hass, entry), active_decision_audit(
-        hass, entry, trigger=trigger
+    async with (
+        morning_charge_lock(hass, entry),
+        active_decision_audit(hass, entry, trigger=trigger),
     ):
         await _async_run_evening_behavior(hass, entry_id=entry_id, windows=windows)

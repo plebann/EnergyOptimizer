@@ -1,4 +1,5 @@
 """Inverter controller abstraction for Energy Optimizer."""
+
 from __future__ import annotations
 
 import logging
@@ -46,7 +47,9 @@ async def set_program_soc(
 ) -> None:
     """Set a program SOC entity if provided."""
     if not entity_id:
-        record_action("set_program_soc", entity_id=None, requested=value, status="not_required")
+        record_action(
+            "set_program_soc", entity_id=None, requested=value, status="not_required"
+        )
         return
 
     value = float(ceil(value))
@@ -347,7 +350,9 @@ async def set_work_mode(
 ) -> None:
     """Set inverter work mode option if provided."""
     if not entity_id:
-        record_action("set_work_mode", entity_id=None, requested=option, status="not_required")
+        record_action(
+            "set_work_mode", entity_id=None, requested=option, status="not_required"
+        )
         return
 
     if entry is not None:
@@ -359,9 +364,13 @@ async def set_work_mode(
                 status="skipped_test_mode",
             )
             if logger:
-                logger.info("Test mode enabled - skipping select_option for %s", entity_id)
+                logger.info(
+                    "Test mode enabled - skipping select_option for %s", entity_id
+                )
             else:
-                _LOGGER.info("Test mode enabled - skipping select_option for %s", entity_id)
+                _LOGGER.info(
+                    "Test mode enabled - skipping select_option for %s", entity_id
+                )
             return
 
     await _call_service(
@@ -371,7 +380,9 @@ async def set_work_mode(
         {"entity_id": entity_id, "option": option},
         context=context,
     )
-    record_action("set_work_mode", entity_id=entity_id, requested=option, status="executed")
+    record_action(
+        "set_work_mode", entity_id=entity_id, requested=option, status="executed"
+    )
 
     if logger:
         logger.debug("Set %s to %s", entity_id, option)
@@ -389,7 +400,9 @@ async def turn_on_switch(
 ) -> None:
     """Turn on switch entity if provided."""
     if not entity_id:
-        record_action("turn_on_switch", entity_id=None, requested="on", status="not_required")
+        record_action(
+            "turn_on_switch", entity_id=None, requested="on", status="not_required"
+        )
         return
 
     if entry is not None and is_test_mode(hass, entry):
@@ -412,7 +425,9 @@ async def turn_on_switch(
         {"entity_id": entity_id},
         context=context,
     )
-    record_action("turn_on_switch", entity_id=entity_id, requested="on", status="executed")
+    record_action(
+        "turn_on_switch", entity_id=entity_id, requested="on", status="executed"
+    )
 
     if logger:
         logger.debug("Turned on %s", entity_id)

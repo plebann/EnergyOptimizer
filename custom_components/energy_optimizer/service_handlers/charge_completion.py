@@ -1,4 +1,5 @@
 """Persistent completion handling for temporary charge targets."""
+
 from __future__ import annotations
 
 import asyncio
@@ -432,7 +433,9 @@ def _read_completion_state(
         current, _, error = get_float_state_info(hass, entity_id)
         if error is not None or current is None:
             failures[entity_id] = normal_soc
-            reasons.append(f"{entity_id}: Program SOC unavailable or invalid at completion")
+            reasons.append(
+                f"{entity_id}: Program SOC unavailable or invalid at completion"
+            )
         elif abs(normal_soc - current) > 0.01:
             pending[entity_id] = normal_soc
     return pending, failures, reasons

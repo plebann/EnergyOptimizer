@@ -1,4 +1,5 @@
 """Tests for the scheduled actions diagnostic sensor and scheduler snapshot."""
+
 from __future__ import annotations
 
 from dataclasses import replace
@@ -72,14 +73,14 @@ def _sun_state(state: str) -> SimpleNamespace:
 _TZ = ZoneInfo("Europe/Warsaw")
 _NOW = datetime(2026, 3, 11, 0, 5, tzinfo=_TZ)
 _RESCHEDULES = (
-        "_schedule_morning_charge",
-        "_schedule_afternoon_charge",
-        "_schedule_program4_solar_reset",
-        "_schedule_morning_sell",
-        "_schedule_evening_sell",
-        "_schedule_sell_restores",
-        "_schedule_daytime_min_price_restore",
-    )
+    "_schedule_morning_charge",
+    "_schedule_afternoon_charge",
+    "_schedule_program4_solar_reset",
+    "_schedule_morning_sell",
+    "_schedule_evening_sell",
+    "_schedule_sell_restores",
+    "_schedule_daytime_min_price_restore",
+)
 
 
 def _hour_window(
@@ -98,9 +99,7 @@ def _hour_window(
     )
 
 
-def _ranked(
-    hour: int, second_hour: int | None = None, **kwargs
-) -> RankedMarketWindow:
+def _ranked(hour: int, second_hour: int | None = None, **kwargs) -> RankedMarketWindow:
     return RankedMarketWindow(
         primary=_hour_window(hour, **kwargs),
         secondary=None if second_hour is None else _hour_window(second_hour, **kwargs),
@@ -205,23 +204,23 @@ def test_scheduler_publishes_structured_daily_snapshot(
 
     monkeypatch.setattr(
         "custom_components.energy_optimizer.scheduler.action_scheduler.async_track_time_change",
-        lambda *args, **kwargs: (lambda: None),
+        lambda *args, **kwargs: lambda: None,
     )
     monkeypatch.setattr(
         "custom_components.energy_optimizer.scheduler.action_scheduler.async_track_point_in_time",
-        lambda *args, **kwargs: (lambda: None),
+        lambda *args, **kwargs: lambda: None,
     )
     monkeypatch.setattr(
         "custom_components.energy_optimizer.scheduler.action_scheduler.async_track_state_change_event",
-        lambda *args, **kwargs: (lambda: None),
+        lambda *args, **kwargs: lambda: None,
     )
     monkeypatch.setattr(
         "custom_components.energy_optimizer.scheduler.action_scheduler.async_track_sunrise",
-        lambda *args, **kwargs: (lambda: None),
+        lambda *args, **kwargs: lambda: None,
     )
     monkeypatch.setattr(
         "custom_components.energy_optimizer.scheduler.action_scheduler.async_track_sunset",
-        lambda *args, **kwargs: (lambda: None),
+        lambda *args, **kwargs: lambda: None,
     )
     monkeypatch.setattr(
         "custom_components.energy_optimizer.scheduler.action_scheduler.dt_util.now",
@@ -327,8 +326,7 @@ def test_scheduler_publishes_structured_daily_snapshot(
             for action in actions
         )
         assert any(
-            action["key"] == "evening_behavior"
-            and action["time_local"] == "21:59"
+            action["key"] == "evening_behavior" and action["time_local"] == "21:59"
             for action in actions
         )
         assert any(
@@ -390,18 +388,25 @@ def test_start_subscribes_only_to_the_high_tariff_entity_for_windows(
     hass = MagicMock()
     hass.data = {DOMAIN: {"entry-1": {}}}
     hass.async_create_task.side_effect = lambda coro: coro.close()
-    entry = _mock_entry(data={CONF_HIGH_TARIFF_START_HOUR_SENSOR: "sensor.tariff_start"})
+    entry = _mock_entry(
+        data={CONF_HIGH_TARIFF_START_HOUR_SENSOR: "sensor.tariff_start"}
+    )
     registered_entities: list[tuple[str, ...]] = []
 
-    for name in ("async_track_time_change", "async_track_sunrise", "async_track_sunset"):
+    for name in (
+        "async_track_time_change",
+        "async_track_sunrise",
+        "async_track_sunset",
+    ):
         monkeypatch.setattr(
             f"custom_components.energy_optimizer.scheduler.action_scheduler.{name}",
-            lambda *args, **kwargs: (lambda: None),
+            lambda *args, **kwargs: lambda: None,
         )
     monkeypatch.setattr(
         "custom_components.energy_optimizer.scheduler.action_scheduler.async_track_state_change_event",
-        lambda _hass, entities, _callback: registered_entities.append(tuple(entities))
-        or (lambda: None),
+        lambda _hass, entities, _callback: (
+            registered_entities.append(tuple(entities)) or (lambda: None)
+        ),
     )
 
     scheduler = _scheduler_with_mocked_reschedules(_resolver())
@@ -430,20 +435,21 @@ def test_start_registers_bev_charging_listener(
 
     monkeypatch.setattr(
         "custom_components.energy_optimizer.scheduler.action_scheduler.async_track_time_change",
-        lambda *args, **kwargs: (lambda: None),
+        lambda *args, **kwargs: lambda: None,
     )
     monkeypatch.setattr(
         "custom_components.energy_optimizer.scheduler.action_scheduler.async_track_sunrise",
-        lambda *args, **kwargs: (lambda: None),
+        lambda *args, **kwargs: lambda: None,
     )
     monkeypatch.setattr(
         "custom_components.energy_optimizer.scheduler.action_scheduler.async_track_sunset",
-        lambda *args, **kwargs: (lambda: None),
+        lambda *args, **kwargs: lambda: None,
     )
     monkeypatch.setattr(
         "custom_components.energy_optimizer.scheduler.action_scheduler.async_track_state_change_event",
-        lambda _hass, entities, _callback: registered_entities.append(tuple(entities))
-        or (lambda: None),
+        lambda _hass, entities, _callback: (
+            registered_entities.append(tuple(entities)) or (lambda: None)
+        ),
     )
 
     scheduler = ActionScheduler(hass, entry)
@@ -507,8 +513,7 @@ def test_schedule_morning_charge_uses_planned_window_timestamp(
     coordinator.get_morning_charge_start.return_value = datetime(2026, 3, 11, 22, 0)
     monkeypatch.setattr(
         "custom_components.energy_optimizer.scheduler.action_scheduler.async_track_point_in_time",
-        lambda _hass, _callback, when: captured_times.append(when)
-        or (lambda: None),
+        lambda _hass, _callback, when: captured_times.append(when) or (lambda: None),
     )
     monkeypatch.setattr(
         "custom_components.energy_optimizer.scheduler.action_scheduler.dt_util.now",
@@ -533,8 +538,9 @@ def test_schedule_afternoon_charge_uses_day_buy_window_hour(
     captured_hours: list[int] = []
     monkeypatch.setattr(
         "custom_components.energy_optimizer.scheduler.action_scheduler.async_track_time_change",
-        lambda _hass, _callback, *, hour, minute, second: captured_hours.append(hour)
-        or (lambda: None),
+        lambda _hass, _callback, *, hour, minute, second: (
+            captured_hours.append(hour) or (lambda: None)
+        ),
     )
 
     scheduler = ActionScheduler(
@@ -557,8 +563,9 @@ def test_schedule_afternoon_charge_is_skipped_without_a_day_buy_window(
     captured_hours: list[int] = []
     monkeypatch.setattr(
         "custom_components.energy_optimizer.scheduler.action_scheduler.async_track_time_change",
-        lambda _hass, _callback, *, hour, minute, second: captured_hours.append(hour)
-        or (lambda: None),
+        lambda _hass, _callback, *, hour, minute, second: (
+            captured_hours.append(hour) or (lambda: None)
+        ),
     )
 
     scheduler = ActionScheduler(hass, entry, resolver=_resolver())
@@ -598,7 +605,9 @@ def test_schedule_snapshot_lists_afternoon_charge_only_with_a_day_buy_window(
     scheduler._publish_schedule_snapshot()
 
     assert sink.snapshot is not None
-    assert all(action["key"] != "afternoon_charge" for action in sink.snapshot["actions"])
+    assert all(
+        action["key"] != "afternoon_charge" for action in sink.snapshot["actions"]
+    )
 
     planned = ActionScheduler(
         hass,
@@ -741,15 +750,15 @@ async def test_start_registers_sunrise_callback_that_runs_without_datetime_argum
     )
     monkeypatch.setattr(
         "custom_components.energy_optimizer.scheduler.action_scheduler.async_track_sunset",
-        lambda *args, **kwargs: (lambda: None),
+        lambda *args, **kwargs: lambda: None,
     )
     monkeypatch.setattr(
         "custom_components.energy_optimizer.scheduler.action_scheduler.async_track_time_change",
-        lambda *args, **kwargs: (lambda: None),
+        lambda *args, **kwargs: lambda: None,
     )
     monkeypatch.setattr(
         "custom_components.energy_optimizer.scheduler.action_scheduler.async_track_state_change_event",
-        lambda *args, **kwargs: (lambda: None),
+        lambda *args, **kwargs: lambda: None,
     )
 
     scheduler = ActionScheduler(hass, entry, resolver=_resolver())
@@ -770,9 +779,7 @@ async def test_evening_scheduler_passes_primary_and_first_flags(
     """Evening scheduler should pass A/B metadata without embedding price logic."""
     hass = MagicMock()
     hass.data = {DOMAIN: {"entry-1": {}}}
-    entry = _mock_entry(
-        data={}
-    )
+    entry = _mock_entry(data={})
     scheduler = ActionScheduler(
         hass, entry, resolver=_resolver(evening_sell=_ranked(19, 18))
     )
@@ -851,7 +858,9 @@ def test_coordinator_update_reschedules_only_changed_windows(
     assert _called(scheduler) == expected
 
 
-def test_coordinator_update_with_identical_windows_reschedules_only_morning_charge() -> None:
+def test_coordinator_update_with_identical_windows_reschedules_only_morning_charge() -> (
+    None
+):
     """An unchanged snapshot leaves every window-driven action alone."""
     scheduler = _scheduler_with_mocked_reschedules(_resolver())
 
@@ -865,7 +874,9 @@ def test_coordinator_update_stores_the_new_snapshot_before_rescheduling() -> Non
     resolver = _resolver()
     scheduler = _scheduler_with_mocked_reschedules(resolver)
     seen: list[RankedMarketWindow] = []
-    scheduler._schedule_evening_sell = lambda: seen.append(scheduler._windows.evening_sell)
+    scheduler._schedule_evening_sell = lambda: seen.append(
+        scheduler._windows.evening_sell
+    )
 
     resolver.swap(evening_sell=_ranked(19))
     scheduler._handle_coordinator_update()
@@ -921,9 +932,7 @@ async def test_window_changes_during_completion_restore_apply_once_it_finishes(
 def test_pending_completion_keeps_its_own_source_label() -> None:
     """A completion's window is persisted, so the current window's source is not its source."""
     sink = _FakeScheduledActionsSink()
-    scheduler = ActionScheduler(
-        MagicMock(), _mock_entry(), MagicMock(), _resolver()
-    )
+    scheduler = ActionScheduler(MagicMock(), _mock_entry(), MagicMock(), _resolver())
     scheduler.hass.data = {
         DOMAIN: {
             "entry-1": {
@@ -947,9 +956,7 @@ def test_pending_completion_keeps_its_own_source_label() -> None:
 def test_pending_completion_reports_the_source_it_was_planned_from() -> None:
     """A planned completion keeps its source after the night window falls back to a default."""
     sink = _FakeScheduledActionsSink()
-    scheduler = ActionScheduler(
-        MagicMock(), _mock_entry(), MagicMock(), _resolver()
-    )
+    scheduler = ActionScheduler(MagicMock(), _mock_entry(), MagicMock(), _resolver())
     assert scheduler._windows.night_buy.source.value == "default"
     scheduler.hass.data = {
         DOMAIN: {
@@ -985,7 +992,9 @@ async def test_tariff_change_during_completion_restore_does_not_plan_morning_cha
     )
     resolver = _resolver()
     scheduler = _scheduler_with_mocked_reschedules(resolver)
-    scheduler._charge_completion_restore_task = MagicMock(done=MagicMock(return_value=False))
+    scheduler._charge_completion_restore_task = MagicMock(
+        done=MagicMock(return_value=False)
+    )
 
     resolver.swap(night_buy=_hour_window(23, length=6))
     await scheduler._handle_tariff_start_change(MagicMock())

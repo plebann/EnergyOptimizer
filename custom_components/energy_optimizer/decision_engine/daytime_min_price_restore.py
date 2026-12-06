@@ -1,4 +1,5 @@
 """Restore max charge current at daytime minimum-price time."""
+
 from __future__ import annotations
 
 import logging

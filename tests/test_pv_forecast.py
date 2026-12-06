@@ -1,4 +1,5 @@
 """Tests for PV forecast utility behavior."""
+
 from __future__ import annotations
 
 from datetime import UTC, datetime
@@ -577,7 +578,9 @@ def test_get_pv_compensation_factor_defaults_enabled_when_missing_flag() -> None
 
     sensor = MagicMock()
     sensor.native_value = 0.91
-    hass.data = {"energy_optimizer": {"entry-1": {"pv_forecast_compensation_sensor": sensor}}}
+    hass.data = {
+        "energy_optimizer": {"entry-1": {"pv_forecast_compensation_sensor": sensor}}
+    }
 
     assert get_pv_compensation_factor(hass, "entry-1") == pytest.approx(0.91)
 

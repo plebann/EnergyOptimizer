@@ -50,7 +50,9 @@ def test_validate_entity_missing_entity_id_sets_error() -> None:
     flow.hass = _mock_hass_with_state(None)
 
     errors: dict[str, str] = {}
-    result = flow._validate_entity(entity_id=None, field="x", errors=errors, value_type=float)
+    result = flow._validate_entity(
+        entity_id=None, field="x", errors=errors, value_type=float
+    )
 
     assert result is None
     assert errors == {"x": "entity_not_found"}
@@ -187,9 +189,7 @@ def test_program2_requires_start_time_control() -> None:
     )
 
     result = asyncio.run(
-        flow._validate_program_entities(
-            {CONF_PROG2_SOC_ENTITY: "number.program2_soc"}
-        )
+        flow._validate_program_entities({CONF_PROG2_SOC_ENTITY: "number.program2_soc"})
     )
 
     assert result == {CONF_PROG2_TIME_START_ENTITY: "entity_not_found"}
@@ -249,14 +249,18 @@ def _validate_battery_params(min_soc: float, max_soc: float) -> dict[str, str]:
     )
 
 
-def test_validate_battery_params_rejects_soc_band_without_writable_whole_percent() -> None:
+def test_validate_battery_params_rejects_soc_band_without_writable_whole_percent() -> (
+    None
+):
     """min_soc=95.4 / max_soc=95.5 has no writable whole-percent value."""
     assert _validate_battery_params(95.4, 95.5) == {
         CONF_MIN_SOC: "no_writable_soc_between_min_and_max"
     }
 
 
-def test_validate_battery_params_accepts_band_containing_a_writable_whole_percent() -> None:
+def test_validate_battery_params_accepts_band_containing_a_writable_whole_percent() -> (
+    None
+):
     """95 is writable in [95.0, 95.5], so the band is valid."""
     assert _validate_battery_params(95.0, 95.5) == {}
 
@@ -281,9 +285,7 @@ def test_setup_battery_params_step_rejects_non_writable_soc_band() -> None:
     )
 
     assert result["step_id"] == "battery_params"
-    assert result["errors"] == {
-        CONF_MIN_SOC: "no_writable_soc_between_min_and_max"
-    }
+    assert result["errors"] == {CONF_MIN_SOC: "no_writable_soc_between_min_and_max"}
 
 
 def test_options_battery_params_step_rejects_non_writable_soc_band() -> None:
@@ -303,6 +305,4 @@ def test_options_battery_params_step_rejects_non_writable_soc_band() -> None:
     )
 
     assert result["step_id"] == "battery_params"
-    assert result["errors"] == {
-        "base": "no_writable_soc_between_min_and_max"
-    }
+    assert result["errors"] == {"base": "no_writable_soc_between_min_and_max"}

@@ -1,4 +1,5 @@
 """Evening peak sell decision logic."""
+
 from __future__ import annotations
 
 import logging
@@ -103,7 +104,10 @@ class EveningSellStrategy(BaseSellStrategy):
     def _resolve_sell_hour(self) -> int:
         self._resolve_window_context()
         if self._has_secondary_window and self._is_first:
-            return max(self._primary_sell_hour, self._secondary_sell_hour or self._primary_sell_hour)
+            return max(
+                self._primary_sell_hour,
+                self._secondary_sell_hour or self._primary_sell_hour,
+            )
         return self._current_window_hour
 
     def _resolve_window_context(self) -> None:
@@ -389,7 +393,8 @@ class EveningSellStrategy(BaseSellStrategy):
         if isinstance(evaluation, DecisionOutcome):
             if self._is_second_window() and self._is_sell_active():
                 return await self._stop_active_sell(
-                    reason=evaluation.reason or "No sellable surplus remaining in second evening window",
+                    reason=evaluation.reason
+                    or "No sellable surplus remaining in second evening window",
                 )
             return evaluation
 
@@ -410,9 +415,7 @@ class EveningSellStrategy(BaseSellStrategy):
             build_outcome_fn=evaluation.build_outcome_fn,
             build_no_action_fn=evaluation.build_no_action_fn,
             skip_restore=False,
-            sell_window_consumption_kwh=(
-                await self._get_sell_window_consumption_kwh()
-            ),
+            sell_window_consumption_kwh=(await self._get_sell_window_consumption_kwh()),
         )
 
     async def _high_price_sell(
@@ -485,7 +488,9 @@ class EveningSellStrategy(BaseSellStrategy):
                 losses_kwh / hours if hours > 0 else 0.0,
                 self.margin,
             )
-            _LOGGER.debug("Evening high-price usage hourly breakdown: %s", hourly_breakdown)
+            _LOGGER.debug(
+                "Evening high-price usage hourly breakdown: %s", hourly_breakdown
+            )
 
         required_kwh = (usage_kwh + heat_pump_kwh + losses_kwh) * self.margin
         reserve_kwh = calculate_battery_reserve(
@@ -516,19 +521,23 @@ class EveningSellStrategy(BaseSellStrategy):
             surplus_kwh,
         )
         if surplus_kwh <= 0.0:
-            outcome = self._apply_sell_horizon_details(self._apply_arbitrage_gate_details(build_no_action_outcome(
-                scenario=self.scenario_name,
-                summary="No evening peak sell action",
-                reason="No surplus energy available for selling",
-                current_soc=self.current_soc,
-                reserve_kwh=reserve_kwh,
-                required_kwh=required_kwh,
-                pv_forecast_kwh=pv_forecast_kwh,
-                details_extra={
-                    "evening_price": round(self.price, 2),
-                    "threshold_price": round(self.threshold_price, 2),
-                },
-            )))
+            outcome = self._apply_sell_horizon_details(
+                self._apply_arbitrage_gate_details(
+                    build_no_action_outcome(
+                        scenario=self.scenario_name,
+                        summary="No evening peak sell action",
+                        reason="No surplus energy available for selling",
+                        current_soc=self.current_soc,
+                        reserve_kwh=reserve_kwh,
+                        required_kwh=required_kwh,
+                        pv_forecast_kwh=pv_forecast_kwh,
+                        details_extra={
+                            "evening_price": round(self.price, 2),
+                            "threshold_price": round(self.threshold_price, 2),
+                        },
+                    )
+                )
+            )
             return self._apply_history_window(
                 outcome,
                 start_hour=start_hour,
@@ -536,22 +545,28 @@ class EveningSellStrategy(BaseSellStrategy):
                 end_kind=history_end_kind,
             )
 
-        def _make_outcome(target_soc: float, surplus: float, export_w: float) -> DecisionOutcome:
-            outcome = self._apply_sell_horizon_details(self._apply_arbitrage_gate_details(build_evening_sell_outcome(
-                target_soc=target_soc,
-                current_soc=self.current_soc,
-                surplus_kwh=surplus,
-                reserve_kwh=reserve_kwh,
-                required_kwh=required_kwh,
-                pv_forecast_kwh=pv_forecast_kwh,
-                heat_pump_kwh=heat_pump_kwh,
-                losses_kwh=losses_kwh,
-                start_hour=start_hour,
-                end_hour=end_hour,
-                export_power_w=export_w,
-                evening_price=self.price,
-                threshold_price=self.threshold_price,
-            )))
+        def _make_outcome(
+            target_soc: float, surplus: float, export_w: float
+        ) -> DecisionOutcome:
+            outcome = self._apply_sell_horizon_details(
+                self._apply_arbitrage_gate_details(
+                    build_evening_sell_outcome(
+                        target_soc=target_soc,
+                        current_soc=self.current_soc,
+                        surplus_kwh=surplus,
+                        reserve_kwh=reserve_kwh,
+                        required_kwh=required_kwh,
+                        pv_forecast_kwh=pv_forecast_kwh,
+                        heat_pump_kwh=heat_pump_kwh,
+                        losses_kwh=losses_kwh,
+                        start_hour=start_hour,
+                        end_hour=end_hour,
+                        export_power_w=export_w,
+                        evening_price=self.price,
+                        threshold_price=self.threshold_price,
+                    )
+                )
+            )
             return self._apply_history_window(
                 outcome,
                 start_hour=start_hour,
@@ -560,19 +575,23 @@ class EveningSellStrategy(BaseSellStrategy):
             )
 
         def _make_no_action(_surplus: float) -> DecisionOutcome:
-            outcome = self._apply_sell_horizon_details(self._apply_arbitrage_gate_details(build_no_action_outcome(
-                scenario=self.scenario_name,
-                summary="No evening peak sell action",
-                reason="Calculated target SOC does not require discharge",
-                current_soc=self.current_soc,
-                reserve_kwh=reserve_kwh,
-                required_kwh=required_kwh,
-                pv_forecast_kwh=pv_forecast_kwh,
-                details_extra={
-                    "evening_price": round(self.price, 2),
-                    "threshold_price": round(self.threshold_price, 2),
-                },
-            )))
+            outcome = self._apply_sell_horizon_details(
+                self._apply_arbitrage_gate_details(
+                    build_no_action_outcome(
+                        scenario=self.scenario_name,
+                        summary="No evening peak sell action",
+                        reason="Calculated target SOC does not require discharge",
+                        current_soc=self.current_soc,
+                        reserve_kwh=reserve_kwh,
+                        required_kwh=required_kwh,
+                        pv_forecast_kwh=pv_forecast_kwh,
+                        details_extra={
+                            "evening_price": round(self.price, 2),
+                            "threshold_price": round(self.threshold_price, 2),
+                        },
+                    )
+                )
+            )
             return self._apply_history_window(
                 outcome,
                 start_hour=start_hour,
@@ -614,7 +633,9 @@ class EveningSellStrategy(BaseSellStrategy):
         )
         self._sell_horizon_details.update(
             {
-                "day_buy_reference_price": round(price, 2) if price is not None else None,
+                "day_buy_reference_price": round(price, 2)
+                if price is not None
+                else None,
                 "day_buy_reference_source": str(day_buy.source),
                 "day_buy_price_limit": round(limit, 2) if limit is not None else None,
             }
@@ -707,22 +728,24 @@ class EveningSellStrategy(BaseSellStrategy):
             and not tomorrow_sufficiency.sufficiency_reached
             and not self._day_buy_price_limit_exceeded()
         ):
-            outcome = self._apply_sell_horizon_details(self._apply_arbitrage_gate_details(
-                build_no_action_outcome(
-                    scenario=self.scenario_name,
-                    summary="No evening peak sell action",
-                    reason=(
-                        "Next-day PV sufficiency was not reached and the evening "
-                        "price does not exceed the Day Buy Window price limit"
-                    ),
-                    current_soc=self.current_soc,
-                    reserve_kwh=reserve_kwh,
-                    required_kwh=tomorrow_sufficiency.required_kwh,
-                    pv_forecast_kwh=tomorrow_pv_kwh,
-                    sufficiency_hour=tomorrow_sufficiency.sufficiency_hour,
-                    sufficiency_reached=False,
+            outcome = self._apply_sell_horizon_details(
+                self._apply_arbitrage_gate_details(
+                    build_no_action_outcome(
+                        scenario=self.scenario_name,
+                        summary="No evening peak sell action",
+                        reason=(
+                            "Next-day PV sufficiency was not reached and the evening "
+                            "price does not exceed the Day Buy Window price limit"
+                        ),
+                        current_soc=self.current_soc,
+                        reserve_kwh=reserve_kwh,
+                        required_kwh=tomorrow_sufficiency.required_kwh,
+                        pv_forecast_kwh=tomorrow_pv_kwh,
+                        sufficiency_hour=tomorrow_sufficiency.sufficiency_hour,
+                        sufficiency_reached=False,
+                    )
                 )
-            ))
+            )
             return self._apply_history_window(
                 outcome,
                 start_hour=today_start,
@@ -758,12 +781,10 @@ class EveningSellStrategy(BaseSellStrategy):
 
         if _LOGGER.isEnabledFor(logging.DEBUG):
             today_usage_hourly = {
-                hour: round(hourly_usage[hour], 3)
-                for hour in today_window
+                hour: round(hourly_usage[hour], 3) for hour in today_window
             }
             tomorrow_usage_hourly = {
-                hour: round(hourly_usage[hour], 3)
-                for hour in tomorrow_hour_window
+                hour: round(hourly_usage[hour], 3) for hour in tomorrow_hour_window
             }
             tomorrow_heat_pump_hourly = {
                 hour: round(tomorrow_hp_hourly.get(hour, 0.0), 3)
@@ -774,12 +795,10 @@ class EveningSellStrategy(BaseSellStrategy):
                 for hour in tomorrow_hour_window
             }
             today_heat_pump_hourly = {
-                hour: round(today_hp_hourly.get(hour, 0.0), 3)
-                for hour in today_window
+                hour: round(today_hp_hourly.get(hour, 0.0), 3) for hour in today_window
             }
             today_pv_hourly_map = {
-                hour: round(today_pv_hourly.get(hour, 0.0), 3)
-                for hour in today_window
+                hour: round(today_pv_hourly.get(hour, 0.0), 3) for hour in today_window
             }
             _LOGGER.debug(
                 "Evening surplus input windows | today=%02d:00-%02d:00 (hours=%d) tomorrow=00:00-%02d:00 (hours=%d) | margin=%.3f",
@@ -807,13 +826,24 @@ class EveningSellStrategy(BaseSellStrategy):
                 tomorrow_losses_hourly,
             )
             _LOGGER.debug("Evening surplus usage hourly today: %s", today_usage_hourly)
-            _LOGGER.debug("Evening surplus usage hourly tomorrow: %s", tomorrow_usage_hourly)
-            _LOGGER.debug("Evening surplus heat pump hourly today: %s", today_heat_pump_hourly)
-            _LOGGER.debug("Evening surplus heat pump hourly tomorrow: %s", tomorrow_heat_pump_hourly)
+            _LOGGER.debug(
+                "Evening surplus usage hourly tomorrow: %s", tomorrow_usage_hourly
+            )
+            _LOGGER.debug(
+                "Evening surplus heat pump hourly today: %s", today_heat_pump_hourly
+            )
+            _LOGGER.debug(
+                "Evening surplus heat pump hourly tomorrow: %s",
+                tomorrow_heat_pump_hourly,
+            )
             _LOGGER.debug("Evening surplus PV hourly today: %s", today_pv_hourly_map)
-            _LOGGER.debug("Evening surplus PV hourly tomorrow: %s", tomorrow_pv_hourly_map)
+            _LOGGER.debug(
+                "Evening surplus PV hourly tomorrow: %s", tomorrow_pv_hourly_map
+            )
 
-        today_required_kwh = (today_usage_kwh + today_hp_kwh + today_losses_kwh) * self.margin
+        today_required_kwh = (
+            today_usage_kwh + today_hp_kwh + today_losses_kwh
+        ) * self.margin
         if tomorrow_sufficiency.sufficiency_reached:
             tomorrow_required_kwh = tomorrow_sufficiency.required_sufficiency_kwh
             tomorrow_pv_kwh = tomorrow_sufficiency.pv_sufficiency_kwh
@@ -861,23 +891,27 @@ class EveningSellStrategy(BaseSellStrategy):
         )
 
         if surplus_kwh <= 0.0:
-            outcome = self._apply_sell_horizon_details(self._apply_arbitrage_gate_details(build_no_action_outcome(
-                scenario=self.scenario_name,
-                summary="No surplus sell action",
-                reason="No surplus energy available for surplus sell",
-                current_soc=self.current_soc,
-                reserve_kwh=reserve_kwh,
-                required_kwh=required_kwh,
-                pv_forecast_kwh=pv_forecast_kwh,
-                sufficiency_hour=tomorrow_sufficiency.sufficiency_hour,
-                sufficiency_reached=tomorrow_sufficiency.sufficiency_reached,
-                details_extra={
-                    "evening_price": round(self.price, 2),
-                    "threshold_price": round(self.threshold_price, 2),
-                    "surplus_kwh": round(surplus_kwh, 2),
-                    "total_needed_kwh": round(total_needed_kwh, 2),
-                },
-            )))
+            outcome = self._apply_sell_horizon_details(
+                self._apply_arbitrage_gate_details(
+                    build_no_action_outcome(
+                        scenario=self.scenario_name,
+                        summary="No surplus sell action",
+                        reason="No surplus energy available for surplus sell",
+                        current_soc=self.current_soc,
+                        reserve_kwh=reserve_kwh,
+                        required_kwh=required_kwh,
+                        pv_forecast_kwh=pv_forecast_kwh,
+                        sufficiency_hour=tomorrow_sufficiency.sufficiency_hour,
+                        sufficiency_reached=tomorrow_sufficiency.sufficiency_reached,
+                        details_extra={
+                            "evening_price": round(self.price, 2),
+                            "threshold_price": round(self.threshold_price, 2),
+                            "surplus_kwh": round(surplus_kwh, 2),
+                            "total_needed_kwh": round(total_needed_kwh, 2),
+                        },
+                    )
+                )
+            )
             return self._apply_history_window(
                 outcome,
                 start_hour=today_start,
@@ -885,7 +919,9 @@ class EveningSellStrategy(BaseSellStrategy):
                 end_kind=history_end_kind,
             )
 
-        def _make_outcome(target_soc: float, surplus: float, export_w: float) -> DecisionOutcome:
+        def _make_outcome(
+            target_soc: float, surplus: float, export_w: float
+        ) -> DecisionOutcome:
             outcome = build_surplus_sell_outcome(
                 target_soc=target_soc,
                 current_soc=self.current_soc,
@@ -905,30 +941,36 @@ class EveningSellStrategy(BaseSellStrategy):
                 threshold_price=self.threshold_price,
             )
             return self._apply_history_window(
-                self._apply_sell_horizon_details(self._apply_arbitrage_gate_details(outcome)),
+                self._apply_sell_horizon_details(
+                    self._apply_arbitrage_gate_details(outcome)
+                ),
                 start_hour=today_start,
                 end_hour=history_end_hour,
                 end_kind=history_end_kind,
             )
 
         def _make_no_action(current_surplus_kwh: float) -> DecisionOutcome:
-            outcome = self._apply_sell_horizon_details(self._apply_arbitrage_gate_details(build_no_action_outcome(
-                scenario=self.scenario_name,
-                summary="No surplus sell action",
-                reason="Calculated target SOC does not require discharge",
-                current_soc=self.current_soc,
-                reserve_kwh=reserve_kwh,
-                required_kwh=required_kwh,
-                pv_forecast_kwh=pv_forecast_kwh,
-                sufficiency_hour=tomorrow_sufficiency.sufficiency_hour,
-                sufficiency_reached=tomorrow_sufficiency.sufficiency_reached,
-                details_extra={
-                    "evening_price": round(self.price, 2),
-                    "threshold_price": round(self.threshold_price, 2),
-                    "surplus_kwh": round(current_surplus_kwh, 2),
-                    "total_needed_kwh": round(total_needed_kwh, 2),
-                },
-            )))
+            outcome = self._apply_sell_horizon_details(
+                self._apply_arbitrage_gate_details(
+                    build_no_action_outcome(
+                        scenario=self.scenario_name,
+                        summary="No surplus sell action",
+                        reason="Calculated target SOC does not require discharge",
+                        current_soc=self.current_soc,
+                        reserve_kwh=reserve_kwh,
+                        required_kwh=required_kwh,
+                        pv_forecast_kwh=pv_forecast_kwh,
+                        sufficiency_hour=tomorrow_sufficiency.sufficiency_hour,
+                        sufficiency_reached=tomorrow_sufficiency.sufficiency_reached,
+                        details_extra={
+                            "evening_price": round(self.price, 2),
+                            "threshold_price": round(self.threshold_price, 2),
+                            "surplus_kwh": round(current_surplus_kwh, 2),
+                            "total_needed_kwh": round(total_needed_kwh, 2),
+                        },
+                    )
+                )
+            )
             return self._apply_history_window(
                 outcome,
                 start_hour=today_start,
@@ -942,6 +984,7 @@ class EveningSellStrategy(BaseSellStrategy):
             build_outcome_fn=_make_outcome,
             build_no_action_fn=_make_no_action,
         )
+
 
 async def async_run_evening_sell(
     hass: HomeAssistant,

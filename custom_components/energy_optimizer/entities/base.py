@@ -1,4 +1,5 @@
 """Base entity classes for Energy Optimizer."""
+
 from __future__ import annotations
 
 from typing import Any

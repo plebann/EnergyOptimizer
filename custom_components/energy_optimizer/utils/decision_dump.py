@@ -1,4 +1,5 @@
 """Decision-audit support for machine-readable diagnostic logs."""
+
 from __future__ import annotations
 
 import inspect
@@ -36,9 +37,11 @@ _ALGORITHM_REVISIONS: dict[str, str] = {}
 def _load_manifest_version() -> str:
     """Load the integration version from the packaged manifest."""
     try:
-        content = files("custom_components.energy_optimizer").joinpath(
-            "manifest.json"
-        ).read_text(encoding="utf-8")
+        content = (
+            files("custom_components.energy_optimizer")
+            .joinpath("manifest.json")
+            .read_text(encoding="utf-8")
+        )
         return str(json.loads(content)["version"])
     except (FileNotFoundError, json.JSONDecodeError, KeyError) as err:
         _LOGGER.warning("Unable to load Energy Optimizer manifest version: %s", err)
@@ -117,7 +120,9 @@ def _compute_algorithm_revision(module_name: str) -> str:
         relative_module = module_name.removeprefix(
             "custom_components.energy_optimizer."
         )
-        dependency_paths.append(package_root / f"{relative_module.replace('.', '/')}.py")
+        dependency_paths.append(
+            package_root / f"{relative_module.replace('.', '/')}.py"
+        )
 
     digest = sha256()
     for path in sorted(set(dependency_paths)):
@@ -128,15 +133,11 @@ def _compute_algorithm_revision(module_name: str) -> str:
     return digest.hexdigest()[:16]
 
 
-async def _get_algorithm_revision(
-    hass: HomeAssistant, module_name: str
-) -> str:
+async def _get_algorithm_revision(hass: HomeAssistant, module_name: str) -> str:
     """Return the cached revision without blocking the event loop."""
     if revision := _ALGORITHM_REVISIONS.get(module_name):
         return revision
-    executor_job = hass.async_add_executor_job(
-        _compute_algorithm_revision, module_name
-    )
+    executor_job = hass.async_add_executor_job(_compute_algorithm_revision, module_name)
     if inspect.isawaitable(executor_job):
         revision = await executor_job
     else:
@@ -161,7 +162,9 @@ class DecisionAudit:
     def _alias_for(self, source: str | None, key: str) -> str:
         """Return the stable config alias for a dynamic entity input."""
         if source:
-            for alias, entity_id in _entry_snapshot(self.entry)["entity_aliases"].items():
+            for alias, entity_id in _entry_snapshot(self.entry)[
+                "entity_aliases"
+            ].items():
                 if entity_id == source:
                     return alias
         return key.removeprefix("float_state:").replace(":", "_")

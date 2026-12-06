@@ -1,4 +1,5 @@
 """Tests for forecast-aware export blocking."""
+
 from __future__ import annotations
 
 from datetime import datetime

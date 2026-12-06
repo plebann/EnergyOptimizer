@@ -1,4 +1,5 @@
 """Shared base strategy for sell decision engine flows."""
+
 from __future__ import annotations
 
 import logging
@@ -171,7 +172,9 @@ class BaseSellStrategy(MarketWindowReader, ABC):
             return {}
         return dict(self._arbitrage_gate_details)
 
-    def _apply_arbitrage_gate_details(self, outcome: DecisionOutcome) -> DecisionOutcome:
+    def _apply_arbitrage_gate_details(
+        self, outcome: DecisionOutcome
+    ) -> DecisionOutcome:
         """Augment an outcome with shared Arbitrage Margin diagnostics."""
         if details := self._arbitrage_gate_details_for_outcome():
             outcome.details.update(details)
@@ -198,14 +201,16 @@ class BaseSellStrategy(MarketWindowReader, ABC):
                 "window_hours": hour_window,
             }
         )
-        outcome.history_windows = [[
-            purpose,
-            start_hour,
-            "next_h",
-            end_hour % 24,
-            end_kind,
-            bool(end_day_offset),
-        ]]
+        outcome.history_windows = [
+            [
+                purpose,
+                start_hour,
+                "next_h",
+                end_hour % 24,
+                end_kind,
+                bool(end_day_offset),
+            ]
+        ]
         return outcome
 
     def _get_battery_config(self) -> BatteryConfig:
@@ -310,7 +315,9 @@ class BaseSellStrategy(MarketWindowReader, ABC):
             value={
                 "soc": self.current_soc,
                 "last_updated": (
-                    soc_state.last_updated.isoformat() if soc_state is not None else None
+                    soc_state.last_updated.isoformat()
+                    if soc_state is not None
+                    else None
                 ),
             },
         )
@@ -330,7 +337,9 @@ class BaseSellStrategy(MarketWindowReader, ABC):
         else:
             self.price = price
 
-        self.threshold_price = float(self.config.get(CONF_MIN_ARBITRAGE_PRICE, 0.0) or 0.0)
+        self.threshold_price = float(
+            self.config.get(CONF_MIN_ARBITRAGE_PRICE, 0.0) or 0.0
+        )
         self.margin = self._raw_margin if self._raw_margin is not None else 1.1
         self.battery_config = self._get_battery_config()
         self._now_hour = dt_util.as_local(dt_util.utcnow()).hour
@@ -353,7 +362,9 @@ class BaseSellStrategy(MarketWindowReader, ABC):
 
         await self._log_outcome(evaluation)
 
-    async def _execute_sell(self, request: SellRequest, *, skip_restore: bool = False) -> None:
+    async def _execute_sell(  # NOSONAR(S3776) shared sell tail, splitting it is out of scope for the format change
+        self, request: SellRequest, *, skip_restore: bool = False
+    ) -> None:
         """Execute shared sell tail: clamp, target, writes and final outcome."""
         surplus_kwh = request.surplus_kwh
 
@@ -400,9 +411,7 @@ class BaseSellStrategy(MarketWindowReader, ABC):
             max_discharge_kw = float(max_discharge_kw or 0.0)
             if max_discharge_kw > 0:
                 window_demand_kwh = max(0.0, request.sell_window_consumption_kwh)
-                dc_energy_kwh = max(
-                    0.0, max_discharge_kw * efficiency * duration_hours
-                )
+                dc_energy_kwh = max(0.0, max_discharge_kw * efficiency * duration_hours)
                 max_sell_kwh = max(0.0, dc_energy_kwh - window_demand_kwh)
                 if max_sell_kwh <= 0.0:
                     _LOGGER.info(
@@ -447,9 +456,7 @@ class BaseSellStrategy(MarketWindowReader, ABC):
             await self._log_outcome(outcome)
             return
 
-        target_soc_floor = self._get_target_soc_floor(
-            surplus_kwh=executable_export_kwh
-        )
+        target_soc_floor = self._get_target_soc_floor(surplus_kwh=executable_export_kwh)
         raw_target_soc = self.current_soc - (
             required_battery_energy_kwh / battery_capacity_kwh * 100.0
         )
@@ -524,7 +531,10 @@ class BaseSellStrategy(MarketWindowReader, ABC):
             )
             if not skip_restore:
                 existing_restore = await self._get_existing_restore_payload()
-                if existing_restore is None or existing_restore.get("sell_type") != self.sell_type:
+                if (
+                    existing_restore is None
+                    or existing_restore.get("sell_type") != self.sell_type
+                ):
                     restore_data: dict[str, Any] = {
                         "work_mode": original_work_mode,
                         "prog_soc_entity": self.prog_soc_entity,
@@ -545,7 +555,9 @@ class BaseSellStrategy(MarketWindowReader, ABC):
                             "entity_id": regulator.entity_id,
                             "value": regulator.previous_value,
                         }
-                    self.hass.data[DOMAIN][self.entry.entry_id]["sell_restore"] = restore_data
+                    self.hass.data[DOMAIN][self.entry.entry_id]["sell_restore"] = (
+                        restore_data
+                    )
                     store: Store[dict[str, Any]] = Store(
                         self.hass,
                         STORAGE_VERSION_SELL_RESTORE,
@@ -592,7 +604,9 @@ class BaseSellStrategy(MarketWindowReader, ABC):
             )
             outcome = request.build_no_action_fn(executable_export_kwh)
             outcome.action_type = "sell_failed"
-            outcome.summary = f"{self.scenario_name} skipped after inverter write failure"
+            outcome.summary = (
+                f"{self.scenario_name} skipped after inverter write failure"
+            )
             outcome.reason = str(err)
             await self._log_outcome(outcome)
             return

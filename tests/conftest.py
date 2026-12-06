@@ -1,4 +1,5 @@
 """Pytest configuration for tests."""
+
 import asyncio
 import socket as _socket_module
 from dataclasses import replace
@@ -42,7 +43,9 @@ def pytest_configure(config):
     pytest_socket_plugin = plugin_manager.get_plugin("pytest_socket")
     if pytest_socket_plugin is not None:
         plugin_manager.unregister(pytest_socket_plugin)
-    config.addinivalue_line("markers", "unit: Simple unit tests without async/network requirements")
+    config.addinivalue_line(
+        "markers", "unit: Simple unit tests without async/network requirements"
+    )
 
 
 @pytest.hookimpl(tryfirst=True)
@@ -71,7 +74,6 @@ def _restore_socket_session():
 def event_loop_policy():
     """Return the event loop policy for pytest-asyncio."""
     return asyncio.DefaultEventLoopPolicy()
-
 
 
 # --- Market Window builders -------------------------------------------------
