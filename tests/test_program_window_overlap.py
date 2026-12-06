@@ -1,13 +1,13 @@
 """Selection of the Morning Charge Program Set from program start times."""
 from __future__ import annotations
 
-from datetime import datetime, time, timedelta, timezone
+from datetime import UTC, datetime, time, timedelta
 
 from custom_components.energy_optimizer.utils.programs import (
     programs_overlapping_window,
 )
 
-UTC = timezone.utc
+UTC = UTC
 
 # Program layout used in the examples: P6 22:00, P1 01:30, P2 04:00, P3 06:00.
 LAYOUT = [

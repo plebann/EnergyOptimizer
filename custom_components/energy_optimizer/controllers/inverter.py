@@ -10,8 +10,8 @@ from custom_components.energy_optimizer.helpers import is_test_mode
 from custom_components.energy_optimizer.utils.decision_dump import record_action
 
 if TYPE_CHECKING:
-    from homeassistant.core import HomeAssistant, Context
     from homeassistant.config_entries import ConfigEntry
+    from homeassistant.core import Context, HomeAssistant
 
 _LOGGER = logging.getLogger(__name__)
 

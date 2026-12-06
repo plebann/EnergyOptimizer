@@ -1,9 +1,8 @@
 """Pytest configuration for tests."""
 import asyncio
+import socket as _socket_module
 from dataclasses import replace
 from datetime import datetime, time, timedelta
-import socket as _socket_module
-import sys
 from zoneinfo import ZoneInfo
 
 import pytest

@@ -107,6 +107,7 @@ def build_hourly_usage_array(
         2.8  # From CONF_LOAD_USAGE_16_20 sensor
     """
     import logging
+
     from ..const import (
         CONF_DAILY_LOAD_SENSOR,
         CONF_LOAD_USAGE_00_04,

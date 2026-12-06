@@ -1,19 +1,18 @@
 """Helper utilities for Energy Optimizer integration."""
 from __future__ import annotations
 
-from datetime import datetime, time
 import logging
 import re
+from datetime import datetime, time
 from typing import TYPE_CHECKING, Any, Literal
 
 from homeassistant.util import dt as dt_util
 
 from .utils.decision_dump import record_input
 
-
 if TYPE_CHECKING:
-    from homeassistant.core import HomeAssistant
     from homeassistant.config_entries import ConfigEntry
+    from homeassistant.core import HomeAssistant
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -90,13 +89,20 @@ def get_active_program_entity(
         Entity ID of the active program, or None if no programs configured or no match
     """
     from datetime import time as dt_time
+
     from .const import (
-        CONF_PROG1_SOC_ENTITY, CONF_PROG1_TIME_START_ENTITY,
-        CONF_PROG2_SOC_ENTITY, CONF_PROG2_TIME_START_ENTITY,
-        CONF_PROG3_SOC_ENTITY, CONF_PROG3_TIME_START_ENTITY,
-        CONF_PROG4_SOC_ENTITY, CONF_PROG4_TIME_START_ENTITY,
-        CONF_PROG5_SOC_ENTITY, CONF_PROG5_TIME_START_ENTITY,
-        CONF_PROG6_SOC_ENTITY, CONF_PROG6_TIME_START_ENTITY,
+        CONF_PROG1_SOC_ENTITY,
+        CONF_PROG1_TIME_START_ENTITY,
+        CONF_PROG2_SOC_ENTITY,
+        CONF_PROG2_TIME_START_ENTITY,
+        CONF_PROG3_SOC_ENTITY,
+        CONF_PROG3_TIME_START_ENTITY,
+        CONF_PROG4_SOC_ENTITY,
+        CONF_PROG4_TIME_START_ENTITY,
+        CONF_PROG5_SOC_ENTITY,
+        CONF_PROG5_TIME_START_ENTITY,
+        CONF_PROG6_SOC_ENTITY,
+        CONF_PROG6_TIME_START_ENTITY,
     )
     
     programs = [

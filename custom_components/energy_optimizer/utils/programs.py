@@ -1,9 +1,9 @@
 """Program time helpers for Energy Optimizer."""
 from __future__ import annotations
 
-from collections.abc import Sequence
-from datetime import datetime, time, timedelta, timezone
 import logging
+from collections.abc import Sequence
+from datetime import UTC, datetime, time, timedelta
 from typing import Any, TypeVar
 
 from ..helpers import get_active_program_entity as _get_active_program_entity
@@ -39,8 +39,8 @@ def programs_overlapping_window(
     does not overlap it. A single program is active all day. Boundaries are
     compared as UTC instants, so a repeated DST hour is handled correctly.
     """
-    reference = max(now, window_start).astimezone(timezone.utc)
-    window_end_utc = window_end.astimezone(timezone.utc)
+    reference = max(now, window_start).astimezone(UTC)
+    window_end_utc = window_end.astimezone(UTC)
     tzinfo = max(now, window_start).tzinfo
     ordered = sorted(programs, key=lambda program: program[1])
     overlaps: list[tuple[datetime, _K]] = []
@@ -52,11 +52,11 @@ def programs_overlapping_window(
         day = reference.astimezone(tzinfo).date() - timedelta(days=1)
         while day <= window_end.date():
             interval_start = datetime.combine(day, start, tzinfo=tzinfo).astimezone(
-                timezone.utc
+                UTC
             )
             interval_end = datetime.combine(
                 day + end_offset, next_start, tzinfo=tzinfo
-            ).astimezone(timezone.utc)
+            ).astimezone(UTC)
             if interval_start < window_end_utc and interval_end > reference:
                 overlaps.append((max(interval_start, reference), key))
             day += timedelta(days=1)

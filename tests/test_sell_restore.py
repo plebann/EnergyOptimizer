@@ -1,7 +1,7 @@
 """Tests for sell restore persistence and callbacks."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -14,7 +14,9 @@ from custom_components.energy_optimizer.decision_engine.sell_base import (
     SellRequest,
 )
 from custom_components.energy_optimizer.market_windows import ResolvedMarketWindow
-from custom_components.energy_optimizer.scheduler.action_scheduler import ActionScheduler
+from custom_components.energy_optimizer.scheduler.action_scheduler import (
+    ActionScheduler,
+)
 from custom_components.energy_optimizer.service_handlers.sell_restore import (
     async_check_pending_sell_restore,
     async_handle_sell_restore,
@@ -851,7 +853,7 @@ async def test_startup_recovery_restores_immediately_when_overdue(
     )
     monkeypatch.setattr(
         "custom_components.energy_optimizer.service_handlers.sell_restore.dt_util.utcnow",
-        lambda: datetime(2026, 2, 27, 12, 0, tzinfo=timezone.utc),
+        lambda: datetime(2026, 2, 27, 12, 0, tzinfo=UTC),
     )
     monkeypatch.setattr(
         "custom_components.energy_optimizer.service_handlers.sell_restore.dt_util.as_local",

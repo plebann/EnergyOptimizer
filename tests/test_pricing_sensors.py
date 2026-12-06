@@ -15,12 +15,12 @@ from custom_components.energy_optimizer.const import (
 from custom_components.energy_optimizer.coordinator import EnergyOptimizerCoordinator
 from custom_components.energy_optimizer.entities.sensors.pricing import (
     BuyPriceSensor,
+    ConsumeWindowSensor,
+    ConsumeWindowTomorrowSensor,
     DayBuyWindowSensor,
     DayBuyWindowTomorrowSensor,
     EveningSellWindowSensor,
     EveningSellWindowTomorrowSensor,
-    ConsumeWindowSensor,
-    ConsumeWindowTomorrowSensor,
     MinArbitrageMarginSensor,
     MorningSellBuyReferenceSensor,
     MorningSellWindowSensor,

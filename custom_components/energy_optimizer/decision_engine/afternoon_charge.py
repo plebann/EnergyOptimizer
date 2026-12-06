@@ -1,11 +1,12 @@
 """Afternoon grid charge decision logic."""
 from __future__ import annotations
 
+import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, time
 from math import ceil
-import logging
-from typing import TYPE_CHECKING, Any, Callable
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
@@ -18,8 +19,8 @@ from ..calculations.battery import (
 from ..calculations.energy import hourly_demand
 from ..calculations.price_windows import average_buy_price_between
 from ..const import (
-    CONF_MIN_ARBITRAGE_PRICE,
     CONF_GRID_CHARGE_CURRENT_ENTITY,
+    CONF_MIN_ARBITRAGE_PRICE,
     CONF_PROG4_TIME_START_ENTITY,
     CONF_PROG5_SOC_ENTITY,
     NIGHT_BUY_WINDOW_START_HOUR,
@@ -30,15 +31,15 @@ from ..controllers.inverter import (
     set_program_start_time,
 )
 from ..decision_engine.common import (
+    GAP_EPSILON_KWH,
     BatteryConfig,
     ChargeAction,
     EnergyBalance,
-    GAP_EPSILON_KWH,
     ForecastData,
-    mark_running_from_grid,
-    mark_secure_energy,
     get_entry_data,
     get_required_prog4_soc_state,
+    mark_running_from_grid,
+    mark_secure_energy,
     resolve_arbitrage_margin_gate,
     resolve_demand_price_gate,
     resolve_entry,

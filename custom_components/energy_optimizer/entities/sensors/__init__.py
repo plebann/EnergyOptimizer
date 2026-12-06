@@ -12,20 +12,20 @@ from .battery import (
 )
 from .pricing import (
     BuyPriceSensor,
+    ConsumeWindowSensor,
+    ConsumeWindowTomorrowSensor,
+    DayBuyWindowNextSensor,
     DayBuyWindowSensor,
     DayBuyWindowTomorrowSensor,
     EveningSellWindowSensor,
     EveningSellWindowTomorrowSensor,
-    ConsumeWindowSensor,
-    ConsumeWindowTomorrowSensor,
     MinArbitrageMarginSensor,
     MorningSellBuyReferenceSensor,
     MorningSellWindowSensor,
     MorningSellWindowTomorrowSensor,
+    NightBuyWindowNextSensor,
     NightBuyWindowSensor,
     NightBuyWindowTomorrowSensor,
-    NightBuyWindowNextSensor,
-    DayBuyWindowNextSensor,
     SellPriceSensor,
 )
 from .tracking import (

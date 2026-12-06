@@ -1,11 +1,11 @@
 """Market Window Resolver vocabulary: resolved windows, snapshot and adapters."""
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, fields
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from enum import StrEnum
-import logging
 from math import isfinite
 from typing import TYPE_CHECKING, Final, Literal, Protocol, TypeVar
 

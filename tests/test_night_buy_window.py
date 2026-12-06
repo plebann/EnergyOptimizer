@@ -11,24 +11,23 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from custom_components.energy_optimizer.night_buy_window import (
-    NightBuyWindowPlan,
-    build_night_buy_window_plan,
-    night_window_bounds,
-)
 from custom_components.energy_optimizer.const import CONF_BUY_PRICE_SENSOR
 from custom_components.energy_optimizer.coordinator import EnergyOptimizerCoordinator
+from custom_components.energy_optimizer.entities.sensors.pricing import (
+    NightBuyWindowSensor,
+    NightBuyWindowTomorrowSensor,
+)
 from custom_components.energy_optimizer.market_windows import (
     MarketWindowSource,
     ResolvedMarketWindow,
     StaticMarketWindowResolver,
     default_market_windows,
 )
-from custom_components.energy_optimizer.entities.sensors.pricing import (
-    NightBuyWindowSensor,
-    NightBuyWindowTomorrowSensor,
+from custom_components.energy_optimizer.night_buy_window import (
+    NightBuyWindowPlan,
+    build_night_buy_window_plan,
+    night_window_bounds,
 )
-
 
 TZ = ZoneInfo("Europe/Warsaw")
 FIXTURE = (

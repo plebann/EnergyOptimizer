@@ -8,7 +8,9 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from custom_components.energy_optimizer import night_buy_window_manager as manager_module
+from custom_components.energy_optimizer import (
+    night_buy_window_manager as manager_module,
+)
 from custom_components.energy_optimizer.const import (
     CONF_BUY_PRICE_SENSOR,
     CONF_HIGH_TARIFF_END_HOUR_SENSOR,

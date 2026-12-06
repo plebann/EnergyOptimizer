@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime, timedelta
 import logging
-from typing import TYPE_CHECKING, Any, Callable
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.helpers.event import (
     async_track_point_in_time,
@@ -32,38 +33,39 @@ from ..const import (
     EVENING_BEHAVIOR_PREPARE_MINUTE,
     NIGHT_BUY_WINDOW_ROTATION_HOUR,
     NIGHT_BUY_WINDOW_ROTATION_MINUTE,
-    NIGHT_BUY_WINDOW_START_HOUR,
     SUN_ABOVE_HORIZON,
     SUN_ENTITY,
 )
-from ..decision_engine.evening_sell import async_run_evening_sell
-from ..decision_engine.morning_sell import async_run_morning_sell
-from ..decision_engine.evening_behavior import async_run_evening_behavior
 from ..decision_engine.afternoon_charge import async_run_afternoon_charge
-from ..decision_engine.morning_charge import async_run_morning_charge
-from ..decision_engine.program4_solar_reset import async_run_program4_solar_reset
-from ..decision_engine.daytime_min_price_restore import async_run_daytime_min_price_restore
-from ..decision_engine.solar_charge_block import async_run_solar_charge_block
+from ..decision_engine.daytime_min_price_restore import (
+    async_run_daytime_min_price_restore,
+)
+from ..decision_engine.evening_behavior import async_run_evening_behavior
+from ..decision_engine.evening_sell import async_run_evening_sell
 from ..decision_engine.export_block_control import (
     async_restore_export_block_control,
     async_run_export_block_control,
+)
+from ..decision_engine.morning_charge import async_run_morning_charge
+from ..decision_engine.morning_sell import async_run_morning_sell
+from ..decision_engine.program4_solar_reset import async_run_program4_solar_reset
+from ..decision_engine.solar_charge_block import async_run_solar_charge_block
+from ..helpers import (
+    resolve_prog4_start_time,
+)
+from ..market_windows import MarketWindowResolver, MarketWindows
+from ..service_handlers.charge_completion import (
+    async_restore_charge_completions,
+    cancel_charge_completion_listeners,
 )
 from ..service_handlers.sell_restore import (
     async_check_pending_sell_restore,
     async_handle_sell_restore,
 )
-from ..service_handlers.charge_completion import (
-    async_restore_charge_completions,
-    cancel_charge_completion_listeners,
-)
-from ..market_windows import MarketWindowResolver, MarketWindows
-from ..helpers import (
-    resolve_prog4_start_time,
-)
 
 if TYPE_CHECKING:
-    from homeassistant.core import HomeAssistant
     from homeassistant.config_entries import ConfigEntry
+    from homeassistant.core import HomeAssistant
 
 _LOGGER = logging.getLogger(__name__)
 

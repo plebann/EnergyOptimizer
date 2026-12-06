@@ -19,7 +19,12 @@ from custom_components.energy_optimizer.const import (
     CONF_PROG4_SOC_ENTITY,
     DOMAIN,
 )
+from custom_components.energy_optimizer.decision_engine import charge_base
+from custom_components.energy_optimizer.decision_engine.afternoon_charge import (
+    AfternoonChargeStrategy,
+)
 from custom_components.energy_optimizer.decision_engine.common import (
+    BatteryConfig,
     build_no_action_outcome,
     handle_no_action_soc_update,
 )
@@ -27,13 +32,8 @@ from custom_components.energy_optimizer.decision_engine.morning_charge import (
     MorningChargeStrategy,
     _ProgramTarget,
 )
-from custom_components.energy_optimizer.decision_engine.afternoon_charge import (
-    AfternoonChargeStrategy,
-)
-from custom_components.energy_optimizer.decision_engine.common import BatteryConfig
 from custom_components.energy_optimizer.market_windows import default_market_windows
 from custom_components.energy_optimizer.service_handlers import charge_completion
-from custom_components.energy_optimizer.decision_engine import charge_base
 
 pytestmark = pytest.mark.enable_socket
 

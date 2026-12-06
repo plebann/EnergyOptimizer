@@ -1,8 +1,8 @@
 """Evening peak sell decision logic."""
 from __future__ import annotations
 
-from dataclasses import replace
 import logging
+from dataclasses import replace
 from datetime import datetime, time
 from typing import TYPE_CHECKING
 
@@ -14,8 +14,8 @@ from ..calculations.energy import (
     calculate_sufficiency_window,
     calculate_surplus_energy,
 )
-from ..calculations.utils import build_hourly_usage_array
 from ..calculations.price_windows import find_first_arbitrage_buy_hour
+from ..calculations.utils import build_hourly_usage_array
 from ..const import (
     ARBITRAGE_BUY_WINDOW_PRICE_MULTIPLIER,
     CONF_BUY_PRICE_SENSOR,
@@ -23,7 +23,6 @@ from ..const import (
     DEFAULT_MAX_EXPORT_POWER,
     DOMAIN,
 )
-from ..const import CONF_MIN_ARBITRAGE_PRICE
 from ..decision_engine.common import (
     ForecastData,
     build_evening_sell_outcome,
@@ -36,9 +35,9 @@ from ..decision_engine.common import (
 from ..helpers import get_buy_price_payload
 from ..market_windows import MarketWindowResolver, ResolvedMarketWindow
 from ..service_handlers.sell_restore import async_handle_sell_restore
+from ..utils.decision_dump import active_decision_audit
 from ..utils.forecast import get_heat_pump_forecast_window, get_pv_forecast_window
 from ..utils.logging import DecisionOutcome
-from ..utils.decision_dump import active_decision_audit
 from ..utils.time_window import build_hour_window
 from .sell_base import BaseSellStrategy, SellRequest
 

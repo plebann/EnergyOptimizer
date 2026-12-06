@@ -1,9 +1,9 @@
 """PV forecast utilities."""
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from datetime import date, datetime
-import logging
 from typing import TYPE_CHECKING
 
 from homeassistant.helpers.sun import get_astral_event_date
@@ -13,7 +13,6 @@ from ..const import (
     CONF_PV_EFFICIENCY,
     CONF_PV_FORECAST_REMAINING,
     CONF_PV_FORECAST_TODAY,
-    CONF_PV_FORECAST_TOMORROW,
     CONF_PV_FORECAST_TOMORROW,
     CONF_PV_PRODUCTION_SENSOR,
     DEFAULT_PV_EFFICIENCY,

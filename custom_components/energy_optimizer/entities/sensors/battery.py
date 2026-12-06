@@ -4,7 +4,6 @@ from __future__ import annotations
 from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
 from homeassistant.const import UnitOfEnergy
 
-from ..base import EnergyOptimizerSensor
 from ...calculations.battery import (
     calculate_battery_reserve,
     calculate_battery_space,
@@ -24,6 +23,7 @@ from ...const import (
     DEFAULT_MAX_SOC,
     DEFAULT_MIN_SOC,
 )
+from ..base import EnergyOptimizerSensor
 
 
 class BatteryReserveSensor(EnergyOptimizerSensor):

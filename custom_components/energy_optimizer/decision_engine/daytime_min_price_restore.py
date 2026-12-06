@@ -12,7 +12,6 @@ from ..const import (
     WORK_MODE_ZERO_EXPORT_TO_LOAD,
 )
 from ..controllers.inverter import set_max_charge_current, set_work_mode
-from ..helpers import get_float_state_info
 from ..utils.decision_dump import active_decision_audit, emit_decision_dump
 from .common import get_battery_config, resolve_entry
 

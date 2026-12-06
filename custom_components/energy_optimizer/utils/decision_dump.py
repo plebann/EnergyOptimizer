@@ -1,6 +1,10 @@
 """Decision-audit support for machine-readable diagnostic logs."""
 from __future__ import annotations
 
+import inspect
+import json
+import logging
+import re
 from collections.abc import Mapping
 from contextlib import asynccontextmanager
 from contextvars import ContextVar, Token
@@ -8,11 +12,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from hashlib import sha256
 from importlib.resources import files
-import inspect
-import json
-import logging
 from pathlib import Path
-import re
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry

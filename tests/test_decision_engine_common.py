@@ -5,13 +5,13 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from custom_components.energy_optimizer.const import DOMAIN
 from custom_components.energy_optimizer.decision_engine.common import (
     build_no_action_outcome,
     mark_secure_energy,
     resolve_arbitrage_margin_gate,
     resolve_entry,
 )
-from custom_components.energy_optimizer.const import DOMAIN
 from tests.conftest import market_windows, window
 
 pytestmark = pytest.mark.enable_socket

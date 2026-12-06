@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from contextlib import ExitStack
-from datetime import datetime, time, timedelta, timezone
+from datetime import UTC, datetime, time, timedelta
 from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
 import pytest
@@ -20,7 +20,6 @@ from custom_components.energy_optimizer.const import (
 from custom_components.energy_optimizer.decision_engine.solar_charge_block import (
     async_run_solar_charge_block,
 )
-
 from custom_components.energy_optimizer.market_windows import (
     MarketWindowSource,
     RankedMarketWindow,
@@ -120,7 +119,7 @@ def _setup_hass(
         now_hour,
         now_minute,
         0,
-        tzinfo=timezone.utc,
+        tzinfo=UTC,
     )
     return hass
 
