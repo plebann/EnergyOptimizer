@@ -1,4 +1,5 @@
 """Tests for compact optimization history storage."""
+
 from __future__ import annotations
 
 from datetime import timedelta
@@ -80,7 +81,9 @@ def test_history_action_codes_for_charge_decision_types() -> None:
     sensor = _history_sensor()
 
     for action_type in ("charge", "secure_energy", "no_action", "running_from_grid"):
-        sensor.add_entry("Morning Grid Charge", {"result": "x"}, action_type=action_type)
+        sensor.add_entry(
+            "Morning Grid Charge", {"result": "x"}, action_type=action_type
+        )
 
     codes = [entry["a"] for entry in sensor.extra_state_attributes["history"]]
     assert sorted(codes) == ["c", "e", "g", "n"]
@@ -136,7 +139,9 @@ def test_history_discards_entries_older_than_fourteen_days() -> None:
 
     trimmed = OptimizationHistorySensor._trim_history(history)
 
-    assert trimmed == [{"t": (now - timedelta(days=13, hours=23)).isoformat(), "s": "ac"}]
+    assert trimmed == [
+        {"t": (now - timedelta(days=13, hours=23)).isoformat(), "s": "ac"}
+    ]
 
 
 def test_history_removes_oldest_entries_to_fit_byte_budget() -> None:

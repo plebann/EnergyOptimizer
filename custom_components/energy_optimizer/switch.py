@@ -1,4 +1,5 @@
 """Switch platform for Energy Optimizer integration."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -104,13 +105,37 @@ class _AutomationSwitchDescription:
 
 
 _AUTOMATION_SWITCHES = (
-    _AutomationSwitchDescription(AUTOMATION_MORNING_CHARGE, "morning_charge_automation", "mdi:battery-clock"),
-    _AutomationSwitchDescription(AUTOMATION_AFTERNOON_CHARGE, "afternoon_charge_automation", "mdi:battery-clock-outline"),
-    _AutomationSwitchDescription(AUTOMATION_MORNING_SELL, "morning_sell_automation", "mdi:transmission-tower-export"),
-    _AutomationSwitchDescription(AUTOMATION_EVENING_SELL, "evening_sell_automation", "mdi:transmission-tower-export"),
-    _AutomationSwitchDescription(AUTOMATION_SOLAR_CHARGE_BLOCK, "solar_charge_block_automation", "mdi:weather-sunny-alert"),
-    _AutomationSwitchDescription(AUTOMATION_EXPORT_BLOCK_CONTROL, "export_block_control_automation", "mdi:transmission-tower-off"),
-    _AutomationSwitchDescription(AUTOMATION_EVENING_BEHAVIOR, "night_management_automation", "mdi:weather-night"),
+    _AutomationSwitchDescription(
+        AUTOMATION_MORNING_CHARGE, "morning_charge_automation", "mdi:battery-clock"
+    ),
+    _AutomationSwitchDescription(
+        AUTOMATION_AFTERNOON_CHARGE,
+        "afternoon_charge_automation",
+        "mdi:battery-clock-outline",
+    ),
+    _AutomationSwitchDescription(
+        AUTOMATION_MORNING_SELL,
+        "morning_sell_automation",
+        "mdi:transmission-tower-export",
+    ),
+    _AutomationSwitchDescription(
+        AUTOMATION_EVENING_SELL,
+        "evening_sell_automation",
+        "mdi:transmission-tower-export",
+    ),
+    _AutomationSwitchDescription(
+        AUTOMATION_SOLAR_CHARGE_BLOCK,
+        "solar_charge_block_automation",
+        "mdi:weather-sunny-alert",
+    ),
+    _AutomationSwitchDescription(
+        AUTOMATION_EXPORT_BLOCK_CONTROL,
+        "export_block_control_automation",
+        "mdi:transmission-tower-off",
+    ),
+    _AutomationSwitchDescription(
+        AUTOMATION_EVENING_BEHAVIOR, "night_management_automation", "mdi:weather-night"
+    ),
 )
 
 
@@ -131,7 +156,9 @@ class AutomationSwitch(SwitchEntity, RestoreEntity):
         self._attr_is_on = True
         self._attr_translation_key = description.translation_key
         self._attr_icon = description.icon
-        self._attr_unique_id = f"{config_entry.entry_id}_{description.key}_automation_switch"
+        self._attr_unique_id = (
+            f"{config_entry.entry_id}_{description.key}_automation_switch"
+        )
         self._attr_device_info = {
             "identifiers": {(DOMAIN, config_entry.entry_id)},
             "name": "Energy Optimizer",

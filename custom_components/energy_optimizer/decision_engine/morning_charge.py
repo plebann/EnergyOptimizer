@@ -1,4 +1,5 @@
 """Morning grid charge decision logic."""
+
 from __future__ import annotations
 
 import logging
@@ -197,9 +198,7 @@ class MorningChargeStrategy(BaseChargeStrategy):
             elif (
                 self.forecasts.start_at is not None
                 and self.forecasts.end_at is not None
-                and (
-                    self.forecasts.end_at - self.forecasts.start_at
-                ).total_seconds()
+                and (self.forecasts.end_at - self.forecasts.start_at).total_seconds()
                 >= 24 * 3600
             ):
                 # The current PV parser is day-scoped. Do not reuse the first
@@ -243,7 +242,9 @@ class MorningChargeStrategy(BaseChargeStrategy):
             return 2.0
         if night.contains(self.windows.now):
             return max(
-                (dt_util.as_utc(night.end) - dt_util.as_utc(self.windows.now)).total_seconds()
+                (
+                    dt_util.as_utc(night.end) - dt_util.as_utc(self.windows.now)
+                ).total_seconds()
                 / 3600,
                 0.0,
             )
@@ -342,7 +343,9 @@ class MorningChargeStrategy(BaseChargeStrategy):
         if parsed is not None:
             return parsed.replace(microsecond=0)
         parsed_dt = dt_util.parse_datetime(str(state.state))
-        return parsed_dt.time().replace(microsecond=0) if parsed_dt is not None else None
+        return (
+            parsed_dt.time().replace(microsecond=0) if parsed_dt is not None else None
+        )
 
     def _program_numbers(self) -> list[int]:
         """Return the numbers of the programs in the Morning Charge Program Set."""
@@ -429,9 +432,7 @@ class MorningChargeStrategy(BaseChargeStrategy):
         self._program_set = program_set
 
         to_write = [
-            program
-            for program in program_set
-            if abs(target_soc - program.value) > 0.01
+            program for program in program_set if abs(target_soc - program.value) > 0.01
         ]
         if to_write:
             await self._persist_baselines(to_write)
@@ -636,7 +637,10 @@ class MorningChargeStrategy(BaseChargeStrategy):
             await async_take_charge_current(self.hass, self.entry, "morning")
             self._charge_current_on = action.charge_current > 0
             entities_changed.append(
-                {"entity_id": str(grid_charge_current_entity), "value": action.charge_current}
+                {
+                    "entity_id": str(grid_charge_current_entity),
+                    "value": action.charge_current,
+                }
             )
         return entities_changed
 
@@ -696,7 +700,9 @@ class MorningChargeStrategy(BaseChargeStrategy):
     ) -> ChargeAction:
         """Use the maximum safe night target when the extended plan is uncertain."""
         if not self._extended_horizon_fallback:
-            return super()._calculate_charge_action(total_gap=total_gap, balance=balance)
+            return super()._calculate_charge_action(
+                total_gap=total_gap, balance=balance
+            )
 
         del total_gap, balance
         gap_kwh = max(
@@ -779,9 +785,7 @@ class MorningChargeStrategy(BaseChargeStrategy):
         if self._running_from_grid:
             # Hold the energy the battery has now; never below the floor.
             target_soc = min(
-                float(
-                    math.ceil(max(self.current_soc, self._resolve_target_floor()))
-                ),
+                float(math.ceil(max(self.current_soc, self._resolve_target_floor()))),
                 self.bc.max_soc,
             )
         else:
@@ -900,6 +904,7 @@ class MorningChargeStrategy(BaseChargeStrategy):
             logger=_LOGGER,
         )
 
+
 async def async_run_morning_charge(
     hass: HomeAssistant,
     *,
@@ -912,8 +917,9 @@ async def async_run_morning_charge(
     if entry is None:
         return
     strategy = MorningChargeStrategy(hass, entry_id=entry_id, margin=margin)
-    async with morning_charge_lock(hass, entry), active_decision_audit(
-        hass, entry, trigger=trigger
+    async with (
+        morning_charge_lock(hass, entry),
+        active_decision_audit(hass, entry, trigger=trigger),
     ):
         await strategy.run()
 
@@ -1032,6 +1038,7 @@ def _calculate_morning_balance(
         needed_reserve_all_kwh,
         gap_kwh,
     )
+
 
 def _build_balancing_ongoing_outcome() -> DecisionOutcome:
     """Build outcome for balancing ongoing skip."""

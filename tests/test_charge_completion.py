@@ -1,4 +1,5 @@
 """Focused tests for temporary charge-target completion."""
+
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
@@ -193,9 +194,7 @@ async def test_morning_completion_scheduled_when_target_is_already_present(
 
     schedule.assert_awaited_once()
     assert schedule.await_args.kwargs["complete_at"] == start + timedelta(hours=2)
-    assert schedule.await_args.kwargs["restore_targets"] == {
-        "number.program2_soc": 15
-    }
+    assert schedule.await_args.kwargs["restore_targets"] == {"number.program2_soc": 15}
 
 
 @pytest.mark.asyncio
@@ -498,11 +497,13 @@ async def test_schedule_completion_persists_and_tracks_window_end(
     monkeypatch.setattr(
         charge_completion,
         "async_track_point_in_time",
-        lambda _hass, callback, when: tracked.update(
-            callback=callback,
-            when=when,
-        )
-        or (lambda: None),
+        lambda _hass, callback, when: (
+            tracked.update(
+                callback=callback,
+                when=when,
+            )
+            or (lambda: None)
+        ),
     )
     start = datetime(2026, 8, 24, 2, 30, tzinfo=dt_util.UTC)
     end = start + timedelta(hours=3, minutes=30)
@@ -585,9 +586,7 @@ async def test_afternoon_completion_uses_lower_battery_or_min_soc_pv(
     monkeypatch.setattr(charge_completion, "log_decision_unified", log_outcome)
     monkeypatch.setattr(charge_completion, "active_decision_audit", _audit)
 
-    await charge_completion.async_handle_charge_completion(
-        hass, entry, "afternoon"
-    )
+    await charge_completion.async_handle_charge_completion(hass, entry, "afternoon")
 
     set_soc.assert_awaited_once()
     assert set_soc.await_args.args[2] == 10
@@ -628,9 +627,7 @@ async def test_afternoon_completion_invalid_battery_is_failure_and_clears_plan(
     monkeypatch.setattr(charge_completion, "log_decision_unified", log_outcome)
     monkeypatch.setattr(charge_completion, "active_decision_audit", _audit)
 
-    await charge_completion.async_handle_charge_completion(
-        hass, entry, "afternoon"
-    )
+    await charge_completion.async_handle_charge_completion(hass, entry, "afternoon")
 
     set_soc.assert_not_awaited()
     assert store.removed is True

@@ -1,4 +1,5 @@
 """Heat pump forecast helpers for Energy Optimizer."""
+
 from __future__ import annotations
 
 import logging
@@ -27,6 +28,7 @@ def _get_service_config(config: dict[str, Any]) -> tuple[str, str]:
         CONF_HEAT_PUMP_FORECAST_SERVICE, DEFAULT_HEAT_PUMP_FORECAST_SERVICE
     )
     return domain, service
+
 
 async def get_heat_pump_forecast(
     hass: Any, config: dict[str, Any], *, starting_hour: int, hours_ahead: int

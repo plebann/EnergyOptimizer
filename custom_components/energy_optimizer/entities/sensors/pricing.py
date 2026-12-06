@@ -1,4 +1,5 @@
 """Price-related sensors for Energy Optimizer."""
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -169,7 +170,9 @@ class _BuyWindowBaseSensor(_SnapshotSensor):
             "is_negative": copysign(1.0, result.price) < 0,
         }
         if self._include_plan_date:
-            self._attr_extra_state_attributes["plan_date"] = result.plan_date.isoformat()
+            self._attr_extra_state_attributes["plan_date"] = (
+                result.plan_date.isoformat()
+            )
         if self._include_timestamps:
             self._attr_extra_state_attributes["start_time"] = result.start.isoformat()
             self._attr_extra_state_attributes["end_time"] = result.end.isoformat()

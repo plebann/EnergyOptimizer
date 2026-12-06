@@ -1,4 +1,5 @@
 """Lifecycle manager for persisted night buy-window plans."""
+
 from __future__ import annotations
 
 import asyncio
@@ -99,6 +100,7 @@ class NightBuyWindowPlanManager:
         day_upcoming: NightBuyWindowPlan | None = None,
     ) -> None:
         """Persist a candidate lifecycle state."""
+
         def encode(plan: NightBuyWindowPlan | None) -> dict[str, object] | None:
             return plan.as_dict() if plan is not None else None
 
@@ -112,12 +114,16 @@ class NightBuyWindowPlanManager:
 
     def _snapshot_dict(self) -> dict[str, Any]:
         """Return the version-2 persistent shape."""
+
         def encode(plan: NightBuyWindowPlan | None) -> dict[str, object] | None:
             return plan.as_dict() if plan is not None else None
 
         return {
             "night": {"window": encode(self._current), "next": encode(self._upcoming)},
-            "day": {"window": encode(self._day_current), "next": encode(self._day_upcoming)},
+            "day": {
+                "window": encode(self._day_current),
+                "next": encode(self._day_upcoming),
+            },
             "executed_start_time": self._executed_start,
         }
 
@@ -182,7 +188,9 @@ class NightBuyWindowPlanManager:
         )
         if result is None:
             return None
-        return NightBuyWindowPlan(result.start_local, result.end_local, result.average_price)
+        return NightBuyWindowPlan(
+            result.start_local, result.end_local, result.average_price
+        )
 
     def get_plan(self, kind: str, for_date: date) -> NightBuyWindowPlan | None:
         """Return a plan for its semantic date, regardless of its slot."""
@@ -296,10 +304,16 @@ class NightBuyWindowPlanManager:
         # looking like today's current plan.  The slot is cleared before the
         # best-effort rotation-time recomputation below.
         if current_time >= rotation_time:
-            if candidate_current is not None and candidate_current.plan_date != current_time.date():
+            if (
+                candidate_current is not None
+                and candidate_current.plan_date != current_time.date()
+            ):
                 candidate_current = None
                 changed = True
-            if candidate_day_current is not None and candidate_day_current.plan_date != current_time.date():
+            if (
+                candidate_day_current is not None
+                and candidate_day_current.plan_date != current_time.date()
+            ):
                 candidate_day_current = None
                 changed = True
         if rotated or day_rotated:
@@ -307,11 +321,7 @@ class NightBuyWindowPlanManager:
 
         if current_time.time() >= time(NIGHT_BUY_WINDOW_PLAN_AFTER_HOUR):
             entity_id = self.entry.data.get(CONF_BUY_PRICE_SENSOR)
-            payload = (
-                price_payloads.get(str(entity_id))
-                if entity_id
-                else None
-            )
+            payload = price_payloads.get(str(entity_id)) if entity_id else None
             prices = self._combined_prices(payload)
             if isinstance(prices, list) and candidate_upcoming is None:
                 plan = build_night_buy_window_plan(
@@ -324,7 +334,9 @@ class NightBuyWindowPlanManager:
                     candidate_upcoming = plan
                     candidate_executed_start = None
                     changed = True
-            tomorrow_prices = payload.get("prices_tomorrow") if isinstance(payload, dict) else None
+            tomorrow_prices = (
+                payload.get("prices_tomorrow") if isinstance(payload, dict) else None
+            )
             if isinstance(tomorrow_prices, list) and candidate_day_upcoming is None:
                 day_plan = self._day_plan(
                     tomorrow_prices,
@@ -345,7 +357,10 @@ class NightBuyWindowPlanManager:
                     today_prices = payload.get("prices_today")
                     if isinstance(today_prices, list):
                         candidate_day_current = self._day_plan(
-                            today_prices, str(entity_id), plan_date=current_time.date(), local_tz=local_tz
+                            today_prices,
+                            str(entity_id),
+                            plan_date=current_time.date(),
+                            local_tz=local_tz,
                         )
                         changed |= candidate_day_current is not None
                 if candidate_current is None:
@@ -371,7 +386,10 @@ class NightBuyWindowPlanManager:
                 candidate_day_upcoming,
             )
             self._current, self._upcoming = candidate_current, candidate_upcoming
-            self._day_current, self._day_upcoming = candidate_day_current, candidate_day_upcoming
+            self._day_current, self._day_upcoming = (
+                candidate_day_current,
+                candidate_day_upcoming,
+            )
             self._executed_start = candidate_executed_start
         except Exception:
             _LOGGER.exception("Failed to persist night buy-window lifecycle state")

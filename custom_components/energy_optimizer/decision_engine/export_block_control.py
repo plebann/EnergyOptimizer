@@ -1,4 +1,5 @@
 """Daytime export blocking based on price and forecasted surplus."""
+
 from __future__ import annotations
 
 import logging
@@ -109,7 +110,9 @@ def _get_hourly_load_kwh(
         )
         return None
 
-    return build_hourly_usage_array(config, hass.states.get, daily_load_fallback=None)[hour]
+    return build_hourly_usage_array(config, hass.states.get, daily_load_fallback=None)[
+        hour
+    ]
 
 
 def _get_battery_hourly_capacity_kwh(
@@ -219,9 +222,7 @@ def _get_current_hour_pv_kwh(
         ),
     )
     detailed_forecast = (
-        pv_state.attributes.get("detailedHourly")
-        if pv_state is not None
-        else None
+        pv_state.attributes.get("detailedHourly") if pv_state is not None else None
     )
     if not isinstance(detailed_forecast, list):
         detailed_forecast = (
@@ -541,7 +542,11 @@ async def _async_run_export_block_control(
             **details,
         )
 
-    if not bev_charging and surplus_kwh > threshold_kwh and _can_enter_offgrid(hass, entry):
+    if (
+        not bev_charging
+        and surplus_kwh > threshold_kwh
+        and _can_enter_offgrid(hass, entry)
+    ):
         record_step(
             "offgrid_eligibility",
             kind="gate",

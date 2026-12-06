@@ -1,4 +1,5 @@
 """Tests for test mode behavior."""
+
 from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock
@@ -106,8 +107,7 @@ async def test_switch_setup_registers_test_mode_switch() -> None:
         isinstance(entity, EnergyOptimizerTestModeSwitch) for entity in added_entities
     )
     assert any(
-        isinstance(entity, PvForecastCompensationSwitch)
-        for entity in added_entities
+        isinstance(entity, PvForecastCompensationSwitch) for entity in added_entities
     )
     assert "test_mode_switch" in hass.data[DOMAIN][entry.entry_id]
     assert len(hass.data[DOMAIN][entry.entry_id]["automation_switches"]) == 7

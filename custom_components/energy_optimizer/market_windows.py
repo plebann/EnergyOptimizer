@@ -1,4 +1,5 @@
 """Market Window Resolver vocabulary: resolved windows, snapshot and adapters."""
+
 from __future__ import annotations
 
 import logging
@@ -201,9 +202,7 @@ class MarketWindows:
         if previous is None:
             return frozenset(names)
         return frozenset(
-            name
-            for name in names
-            if getattr(self, name) != getattr(previous, name)
+            name for name in names if getattr(self, name) != getattr(previous, name)
         )
 
     def day_buy_for(self, plan_date: date) -> ResolvedMarketWindow | None:
@@ -217,7 +216,10 @@ class MarketWindows:
 
 # Default Market Window hours: the hours the decision engine used before the
 # resolver existed. Day Buy is derived from the High-Tariff start.
-DEFAULT_NIGHT_BUY_HOURS: Final = (NIGHT_BUY_WINDOW_START_HOUR, NIGHT_BUY_WINDOW_END_HOUR)
+DEFAULT_NIGHT_BUY_HOURS: Final = (
+    NIGHT_BUY_WINDOW_START_HOUR,
+    NIGHT_BUY_WINDOW_END_HOUR,
+)
 DEFAULT_DAY_BUY_DURATION_HOURS: Final = 2
 DEFAULT_MORNING_SELL_HOUR: Final = 7
 DEFAULT_EVENING_SELL_HOUR: Final = 17
@@ -342,11 +344,15 @@ def default_market_windows(
             ),
             reason=reason,
         ),
-        morning_sell=_default_ranked(today, DEFAULT_MORNING_SELL_HOUR, tz, reason=reason),
+        morning_sell=_default_ranked(
+            today, DEFAULT_MORNING_SELL_HOUR, tz, reason=reason
+        ),
         morning_sell_tomorrow=_default_ranked(
             tomorrow, DEFAULT_MORNING_SELL_HOUR, tz, reason=reason
         ),
-        evening_sell=_default_ranked(today, DEFAULT_EVENING_SELL_HOUR, tz, reason=reason),
+        evening_sell=_default_ranked(
+            today, DEFAULT_EVENING_SELL_HOUR, tz, reason=reason
+        ),
         evening_sell_tomorrow=_default_ranked(
             tomorrow, DEFAULT_EVENING_SELL_HOUR, tz, reason=reason
         ),
@@ -445,7 +451,9 @@ def _ranked(spans: _RankedSpans, source: MarketWindowSource) -> RankedMarketWind
     )
 
 
-def _gap_pct(primary_price: float | None, secondary_price: float | None) -> float | None:
+def _gap_pct(
+    primary_price: float | None, secondary_price: float | None
+) -> float | None:
     """Percent by which the secondary price is below the primary; None without a base."""
     if not primary_price or secondary_price is None:
         return None
@@ -715,7 +723,9 @@ class CoordinatorMarketWindowResolver:
             build=_window,
             default=lambda reason: _default_window(
                 datetime.combine(after_date, time.min, tzinfo=tz),
-                datetime.combine(after_date, time(NIGHT_BUY_WINDOW_END_HOUR), tzinfo=tz),
+                datetime.combine(
+                    after_date, time(NIGHT_BUY_WINDOW_END_HOUR), tzinfo=tz
+                ),
                 reason=reason,
             ),
             name="Night Buy Window after the active one",
@@ -851,7 +861,9 @@ class CoordinatorMarketWindowResolver:
             [
                 (
                     MarketWindowSource.CONFIG_ENTITY,
-                    lambda: self._config_hour(config_key, lowest=lowest, highest=highest),
+                    lambda: self._config_hour(
+                        config_key, lowest=lowest, highest=highest
+                    ),
                 )
             ],
             build=ResolvedHour,
@@ -890,7 +902,9 @@ class CoordinatorMarketWindowResolver:
                 lambda: _ranked_from_prices(prices, entity_id, hours, now_local),
             )
         ]
-        return _resolve(chain, build=_ranked, default=default, name="Sell Window Ranking")
+        return _resolve(
+            chain, build=_ranked, default=default, name="Sell Window Ranking"
+        )
 
     def _consume(
         self,
@@ -928,7 +942,9 @@ class CoordinatorMarketWindowResolver:
         _end_entity, raw_end = self._entity_state(CONF_HIGH_TARIFF_START_HOUR_SENSOR)
         if raw_start is None or raw_end is None:
             return None
-        return _next_tariff_boundary(raw_start, now), _next_tariff_boundary(raw_end, now)
+        return _next_tariff_boundary(raw_start, now), _next_tariff_boundary(
+            raw_end, now
+        )
 
     def _config_hour(self, config_key: str, *, lowest: int, highest: int) -> int | None:
         """Read an hour inside [lowest, highest] from the configured entity."""

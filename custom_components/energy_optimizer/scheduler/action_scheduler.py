@@ -1,4 +1,5 @@
 """Action scheduler for Energy Optimizer."""
+
 from __future__ import annotations
 
 import asyncio
@@ -241,7 +242,9 @@ class ActionScheduler:
             )
 
         self._publish_schedule_snapshot()
-        _LOGGER.info("Energy Optimizer scheduler started for entry %s", self.entry.entry_id)
+        _LOGGER.info(
+            "Energy Optimizer scheduler started for entry %s", self.entry.entry_id
+        )
 
     async def _restore_completions_then_schedule_morning_charge(self) -> None:
         """Restore completions before scheduling a possible startup charge."""
@@ -302,7 +305,11 @@ class ActionScheduler:
     def _automation_enabled(self, key: str) -> bool:
         """Return whether a scheduler-only automation is enabled."""
         entry_data = self.hass.data.get(DOMAIN, {}).get(self.entry.entry_id, {})
-        switches = entry_data.get("automation_switches", {}) if isinstance(entry_data, dict) else {}
+        switches = (
+            entry_data.get("automation_switches", {})
+            if isinstance(entry_data, dict)
+            else {}
+        )
         switch = switches.get(key) if isinstance(switches, dict) else None
         return switch is None or bool(switch.is_on)
 
@@ -324,8 +331,11 @@ class ActionScheduler:
         )
         if planned_start is None:
             return
-        if self.coordinator is None or not await self.coordinator.async_claim_night_buy_window_execution(
-            planned_start
+        if (
+            self.coordinator is None
+            or not await self.coordinator.async_claim_night_buy_window_execution(
+                planned_start
+            )
         ):
             return
         _LOGGER.info("Scheduler triggering morning grid charge")
@@ -493,7 +503,9 @@ class ActionScheduler:
 
     async def _handle_sunrise(self) -> None:
         """Activate hourly daytime price controls after sunrise."""
-        _LOGGER.debug("Price-driven actions: sunrise detected — enabling hourly trigger")
+        _LOGGER.debug(
+            "Price-driven actions: sunrise detected — enabling hourly trigger"
+        )
         self._start_price_hourly_listener()
         self._publish_schedule_snapshot()
 
@@ -556,7 +568,9 @@ class ActionScheduler:
 
     async def _handle_daytime_min_price_restore(self, now: datetime) -> None:
         """Run daytime min price restore decision engine at scheduled time."""
-        _LOGGER.info("Scheduler triggering daytime min price restore at %02d:00", now.hour)
+        _LOGGER.info(
+            "Scheduler triggering daytime min price restore at %02d:00", now.hour
+        )
         await async_run_daytime_min_price_restore(
             self.hass,
             entry_id=self.entry.entry_id,
@@ -763,9 +777,7 @@ class ActionScheduler:
         )
         self._publish_schedule_snapshot()
 
-        self._create_task(
-            async_check_pending_sell_restore(self.hass, self.entry)
-        )
+        self._create_task(async_check_pending_sell_restore(self.hass, self.entry))
 
     def _get_scheduled_actions_sensor(self) -> Any | None:
         """Return the scheduled actions sensor stored for this entry."""
@@ -1021,8 +1033,7 @@ class ActionScheduler:
                         scheduled_for=dt_util.as_local(scheduled_for),
                         kind="dynamic",
                         source=str(
-                            plan.get("window_source")
-                            or f"{charge_type}_buy_window_end"
+                            plan.get("window_source") or f"{charge_type}_buy_window_end"
                         ),
                         order=105 if charge_type == "morning" else 106,
                     )
@@ -1047,16 +1058,28 @@ class ActionScheduler:
 
         summary = {
             "count": len(actions),
-            "fixed_count": sum(1 for action in actions if action["kind"] in {"fixed", "fixed_recurring"}),
-            "dynamic_count": sum(1 for action in actions if action["kind"] in {"dynamic", "derived_restore"}),
-            "event_driven_count": sum(1 for action in actions if action["kind"] == "event_driven"),
+            "fixed_count": sum(
+                1
+                for action in actions
+                if action["kind"] in {"fixed", "fixed_recurring"}
+            ),
+            "dynamic_count": sum(
+                1
+                for action in actions
+                if action["kind"] in {"dynamic", "derived_restore"}
+            ),
+            "event_driven_count": sum(
+                1 for action in actions if action["kind"] == "event_driven"
+            ),
         }
 
         return {
             "date": now.date().isoformat(),
             "timezone": timezone_name,
             "generated_at": now.isoformat(),
-            "next_action": None if next_action is None else {
+            "next_action": None
+            if next_action is None
+            else {
                 "key": next_action["key"],
                 "label": next_action["label"],
                 "time": next_action["time"],

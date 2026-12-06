@@ -1,4 +1,5 @@
 """Tests for the persisted night buy-window lifecycle manager."""
+
 from __future__ import annotations
 
 from datetime import date, datetime
@@ -74,9 +75,7 @@ async def test_reconcile_accepts_first_valid_plan_at_fourteen() -> None:
         now=datetime(2026, 10, 27, 14, 0, tzinfo=TZ),
     )
 
-    assert manager.get_morning_charge_start() == datetime(
-        2026, 10, 27, 22, tzinfo=TZ
-    )
+    assert manager.get_morning_charge_start() == datetime(2026, 10, 27, 22, tzinfo=TZ)
     manager._async_save_snapshot.assert_awaited_once()
 
 
@@ -110,9 +109,7 @@ async def test_reconcile_rotates_upcoming_to_current_at_six_oh_one() -> None:
     manager._executed_start = "2026-10-27T22:00:00+01:00"
     manager._async_save_snapshot = AsyncMock()
 
-    await manager.async_reconcile(
-        {}, now=datetime(2026, 10, 28, 6, 1, tzinfo=TZ)
-    )
+    await manager.async_reconcile({}, now=datetime(2026, 10, 28, 6, 1, tzinfo=TZ))
 
     assert manager._current is not None
     assert manager._current.end == datetime(2026, 10, 28, 6, tzinfo=TZ)

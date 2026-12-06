@@ -1,4 +1,5 @@
 """Tests for price-related Energy Optimizer sensors."""
+
 from __future__ import annotations
 
 from dataclasses import replace
@@ -53,7 +54,9 @@ def _hourly_entry_for_day(day: int, hour: int, price: float | str) -> dict[str, 
     return {"time": dt.isoformat(), "price": price}
 
 
-def _payload_for_day(day: int, low_start_hour: int = 10, low_hours: int = 2) -> list[dict[str, object]]:
+def _payload_for_day(
+    day: int, low_start_hour: int = 10, low_hours: int = 2
+) -> list[dict[str, object]]:
     entries: list[dict[str, object]] = []
     for hour in range(8, 16):
         is_low = low_start_hour <= hour < low_start_hour + low_hours
@@ -78,7 +81,9 @@ def _sensor(sensor_cls, **fields):
 
 
 def _ranked(
-    primary: tuple[int, float], secondary: tuple[int, float] | None, next_day: bool = False
+    primary: tuple[int, float],
+    secondary: tuple[int, float] | None,
+    next_day: bool = False,
 ) -> RankedMarketWindow:
     return RankedMarketWindow(
         primary=window(primary[0], primary[0] + 1, primary[1], next_day),
@@ -87,7 +92,9 @@ def _ranked(
             if secondary
             else None
         ),
-        gap_pct=(primary[1] - secondary[1]) / primary[1] * 100 if secondary and primary[1] else None,
+        gap_pct=(primary[1] - secondary[1]) / primary[1] * 100
+        if secondary and primary[1]
+        else None,
     )
 
 
@@ -217,7 +224,9 @@ def test_consume_window_sensor_reads_the_resolver_on_every_update() -> None:
 
 @pytest.mark.unit
 def test_morning_sell_window_sensor_publishes_primary_and_secondary_window() -> None:
-    sensor = _sensor(MorningSellWindowSensor, morning_sell=_ranked((7, 0.91), (5, 0.85)))
+    sensor = _sensor(
+        MorningSellWindowSensor, morning_sell=_ranked((7, 0.91), (5, 0.85))
+    )
 
     assert sensor.native_value == "07:00"
     assert sensor.extra_state_attributes == {
@@ -230,7 +239,9 @@ def test_morning_sell_window_sensor_publishes_primary_and_secondary_window() -> 
 
 @pytest.mark.unit
 def test_evening_sell_window_sensor_publishes_primary_and_secondary_window() -> None:
-    sensor = _sensor(EveningSellWindowSensor, evening_sell=_ranked((17, 0.95), (20, 0.91)))
+    sensor = _sensor(
+        EveningSellWindowSensor, evening_sell=_ranked((17, 0.95), (20, 0.91))
+    )
 
     assert sensor.native_value == "17:00"
     assert sensor.extra_state_attributes == {
@@ -242,7 +253,9 @@ def test_evening_sell_window_sensor_publishes_primary_and_secondary_window() -> 
 
 
 @pytest.mark.unit
-def test_sell_window_sensor_publishes_the_gap_when_the_primary_price_rounds_to_zero() -> None:
+def test_sell_window_sensor_publishes_the_gap_when_the_primary_price_rounds_to_zero() -> (
+    None
+):
     ranked = replace(_ranked((17, 0.0), (20, 0.0)), gap_pct=32.2148)
     sensor = _sensor(EveningSellWindowSensor, evening_sell=ranked)
 
@@ -292,7 +305,9 @@ def test_ranked_sell_window_sensor_is_unavailable_for_a_default_window() -> None
 
 
 @pytest.mark.unit
-def test_ranked_sell_window_sensors_have_translation_keys_and_prefixed_unique_ids() -> None:
+def test_ranked_sell_window_sensors_have_translation_keys_and_prefixed_unique_ids() -> (
+    None
+):
     morning = _sensor(MorningSellWindowSensor)
     evening_tomorrow = _sensor(EveningSellWindowTomorrowSensor)
 
@@ -440,7 +455,9 @@ def test_morning_sell_buy_reference_sensor_projects_the_snapshot_reference() -> 
 
 
 @pytest.mark.asyncio
-async def test_coordinator_copies_price_payloads_to_avoid_in_place_source_mutation() -> None:
+async def test_coordinator_copies_price_payloads_to_avoid_in_place_source_mutation() -> (
+    None
+):
     prices_today = _payload(low_start_hour=10)
     prices_tomorrow = _payload_for_day(9, low_start_hour=11)
 
@@ -475,9 +492,13 @@ async def test_coordinator_copies_price_payloads_to_avoid_in_place_source_mutati
 
 
 @pytest.mark.unit
-def test_buy_window_sensor_keeps_the_sign_of_an_average_rounded_to_negative_zero() -> None:
+def test_buy_window_sensor_keeps_the_sign_of_an_average_rounded_to_negative_zero() -> (
+    None
+):
     """The resolver rounds -0.0004 to -0.0; the sensor still reports it as negative."""
-    tiny_negative = _sensor(DayBuyWindowSensor, day_buy=window(11, 13, round(-0.0004, 3)))
+    tiny_negative = _sensor(
+        DayBuyWindowSensor, day_buy=window(11, 13, round(-0.0004, 3))
+    )
     reference = _sensor(
         MorningSellBuyReferenceSensor,
         morning_sell_buy_reference=window(8, 13, round(-0.0004, 3)),

@@ -1,4 +1,5 @@
 """Tests for Energy Optimizer service registration and dispatch."""
+
 from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock
@@ -31,7 +32,9 @@ async def test_async_register_services_registers_morning_peak_sell() -> None:
 
     await async_register_services(hass)
 
-    service_names = [call.args[1] for call in hass.services.async_register.call_args_list]
+    service_names = [
+        call.args[1] for call in hass.services.async_register.call_args_list
+    ]
     assert SERVICE_MORNING_PEAK_SELL in service_names
 
 

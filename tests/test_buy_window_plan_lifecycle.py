@@ -1,4 +1,5 @@
 """Lifecycle and lookup tests for the two-slot buy-window plan manager."""
+
 from __future__ import annotations
 
 import asyncio
@@ -39,23 +40,33 @@ def _entry() -> MagicMock:
 def _hass_with_tariff(end_hour: int | None, start_hour: int | None) -> MagicMock:
     """A hass whose high-tariff sensors report the given hours (None = missing)."""
     states = {
-        "sensor.tariff_end": MagicMock(state=str(end_hour)) if end_hour is not None else None,
-        "sensor.tariff_start": MagicMock(state=str(start_hour)) if start_hour is not None else None,
+        "sensor.tariff_end": MagicMock(state=str(end_hour))
+        if end_hour is not None
+        else None,
+        "sensor.tariff_start": MagicMock(state=str(start_hour))
+        if start_hour is not None
+        else None,
     }
     hass = MagicMock()
     hass.states.get.side_effect = states.get
     return hass
 
 
-def _manager(*, tariff_end: int | None = 9, tariff_start: int | None = 17) -> NightBuyWindowPlanManager:
-    manager = NightBuyWindowPlanManager(_hass_with_tariff(tariff_end, tariff_start), _entry())
+def _manager(
+    *, tariff_end: int | None = 9, tariff_start: int | None = 17
+) -> NightBuyWindowPlanManager:
+    manager = NightBuyWindowPlanManager(
+        _hass_with_tariff(tariff_end, tariff_start), _entry()
+    )
     manager._async_save_snapshot = AsyncMock()
     return manager
 
 
 def _night(end_day: date, *, price: float = 1.0) -> NightBuyWindowPlan:
     return NightBuyWindowPlan(
-        start=datetime.combine(end_day - timedelta(days=1), datetime.min.time(), TZ).replace(hour=22),
+        start=datetime.combine(
+            end_day - timedelta(days=1), datetime.min.time(), TZ
+        ).replace(hour=22),
         end=datetime.combine(end_day, datetime.min.time(), TZ).replace(hour=6),
         price=price,
     )
@@ -82,7 +93,9 @@ def _hourly(day: date, hours: dict[int, float]) -> list[dict[str, object]]:
 
 
 def _day_prices(day: date) -> list[dict[str, object]]:
-    return _hourly(day, {9: 1.0, 10: 0.9, 11: 0.2, 12: 0.3, 13: 0.8, 14: 0.9, 15: 1.0, 16: 1.1})
+    return _hourly(
+        day, {9: 1.0, 10: 0.9, 11: 0.2, 12: 0.3, 13: 0.8, 14: 0.9, 15: 1.0, 16: 1.1}
+    )
 
 
 def _night_prices(end_day: date) -> list[dict[str, object]]:
@@ -92,7 +105,9 @@ def _night_prices(end_day: date) -> list[dict[str, object]]:
     cursor = start.astimezone(UTC)
     index = 0
     while cursor < end.astimezone(UTC):
-        prices.append({"time": cursor.astimezone(TZ).isoformat(), "price": 1.0 + index * 0.01})
+        prices.append(
+            {"time": cursor.astimezone(TZ).isoformat(), "price": 1.0 + index * 0.01}
+        )
         cursor += timedelta(hours=1)
         index += 1
     return prices
@@ -182,7 +197,9 @@ async def test_empty_next_at_rotation_recomputes_day_from_today_prices() -> None
 
 
 @pytest.mark.asyncio
-async def test_empty_next_without_data_leaves_window_empty_and_drops_stale_plan() -> None:
+async def test_empty_next_without_data_leaves_window_empty_and_drops_stale_plan() -> (
+    None
+):
     manager = _manager()
     manager._current = _night(date(2026, 10, 27))
     manager._day_current = _day(date(2026, 10, 27))
@@ -230,7 +247,9 @@ async def test_failed_planning_does_not_overwrite_valid_next() -> None:
 
 
 @pytest.mark.asyncio
-async def test_planning_creates_independent_night_and_day_plans_after_fourteen() -> None:
+async def test_planning_creates_independent_night_and_day_plans_after_fourteen() -> (
+    None
+):
     manager = _manager()
     tomorrow = date(2026, 10, 28)
     payload = {
@@ -243,7 +262,10 @@ async def test_planning_creates_independent_night_and_day_plans_after_fourteen()
     )
 
     assert manager._upcoming is not None and manager._upcoming.plan_date == tomorrow
-    assert manager._day_upcoming is not None and manager._day_upcoming.plan_date == tomorrow
+    assert (
+        manager._day_upcoming is not None
+        and manager._day_upcoming.plan_date == tomorrow
+    )
     manager._async_save_snapshot.assert_awaited_once()
 
 
@@ -464,9 +486,16 @@ def test_day_plan_requires_complete_finite_coverage_of_the_tariff_range() -> Non
     day = date(2026, 10, 28)
 
     incomplete = _day_prices(day)[:-1]
-    incomplete.append({"time": datetime(2026, 10, 28, 16, tzinfo=TZ).isoformat(), "price": float("inf")})
+    incomplete.append(
+        {
+            "time": datetime(2026, 10, 28, 16, tzinfo=TZ).isoformat(),
+            "price": float("inf"),
+        }
+    )
 
-    assert manager._day_plan(incomplete, "sensor.buy", plan_date=day, local_tz=TZ) is None
+    assert (
+        manager._day_plan(incomplete, "sensor.buy", plan_date=day, local_tz=TZ) is None
+    )
 
 
 def test_day_plan_breaks_ties_by_earlier_start() -> None:
@@ -515,4 +544,7 @@ def test_day_plan_is_none_when_tariff_range_is_shorter_than_two_hours(
     manager = _manager(tariff_end=tariff_end, tariff_start=tariff_start)
     day = date(2026, 10, 28)
 
-    assert manager._day_plan(_day_prices(day), "sensor.buy", plan_date=day, local_tz=TZ) is None
+    assert (
+        manager._day_plan(_day_prices(day), "sensor.buy", plan_date=day, local_tz=TZ)
+        is None
+    )

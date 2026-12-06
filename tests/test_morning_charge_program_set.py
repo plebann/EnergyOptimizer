@@ -1,4 +1,5 @@
 """Morning Charge writes its temporary SOC to the Morning Charge Program Set."""
+
 from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock
@@ -118,7 +119,9 @@ def _writes(hass: MagicMock) -> list[tuple[str, str, object]]:
 
 
 def _outcome(hass: MagicMock) -> tuple[str, dict[str, object]]:
-    return hass.data[DOMAIN]["entry-1"]["last_optimization_sensor"].log_optimization.call_args.args
+    return hass.data[DOMAIN]["entry-1"][
+        "last_optimization_sensor"
+    ].log_optimization.call_args.args
 
 
 @pytest.fixture(autouse=True)
@@ -146,7 +149,9 @@ def schedule_completion(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
 
 
 @pytest.mark.asyncio
-async def test_window_across_midnight_writes_the_same_target_to_programs_6_and_1() -> None:
+async def test_window_across_midnight_writes_the_same_target_to_programs_6_and_1() -> (
+    None
+):
     """A 23-04 window covers P6 and P1; P2 starts as the window ends."""
     hass = _hass(STATES, market_windows(night_buy=window(23, 4, 0.4)))
 

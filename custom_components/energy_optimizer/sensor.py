@@ -1,4 +1,5 @@
 """Sensor platform for Energy Optimizer integration."""
+
 from __future__ import annotations
 
 import logging
@@ -119,24 +120,20 @@ async def async_setup_entry(
     hass.data.setdefault(DOMAIN, {}).setdefault(config_entry.entry_id, {})[
         "last_balancing_sensor"
     ] = last_balancing_sensor
-    hass.data[DOMAIN][config_entry.entry_id][
-        "last_optimization_sensor"
-    ] = last_optimization_sensor
-    hass.data[DOMAIN][config_entry.entry_id][
-        "optimization_history_sensor"
-    ] = optimization_history_sensor
-    hass.data[DOMAIN][config_entry.entry_id][
-        "scheduled_actions_sensor"
-    ] = scheduled_actions_sensor
+    hass.data[DOMAIN][config_entry.entry_id]["last_optimization_sensor"] = (
+        last_optimization_sensor
+    )
+    hass.data[DOMAIN][config_entry.entry_id]["optimization_history_sensor"] = (
+        optimization_history_sensor
+    )
+    hass.data[DOMAIN][config_entry.entry_id]["scheduled_actions_sensor"] = (
+        scheduled_actions_sensor
+    )
     hass.data[DOMAIN][config_entry.entry_id]["battery_space_sensor"] = next(
         sensor for sensor in sensors if isinstance(sensor, BatterySpaceSensor)
     )
-    hass.data[DOMAIN][config_entry.entry_id][
-        "pv_forecast_compensation_sensor"
-    ] = next(
-        sensor
-        for sensor in sensors
-        if isinstance(sensor, PvForecastCompensationSensor)
+    hass.data[DOMAIN][config_entry.entry_id]["pv_forecast_compensation_sensor"] = next(
+        sensor for sensor in sensors if isinstance(sensor, PvForecastCompensationSensor)
     )
 
     if "listeners" not in hass.data[DOMAIN][config_entry.entry_id]:

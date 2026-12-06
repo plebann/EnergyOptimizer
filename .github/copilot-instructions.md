@@ -55,10 +55,12 @@ from .coordinator import MyCoordinator
 ```python
 class MySensorEntity(CoordinatorEntity, SensorEntity):
     """Sensor entity."""
-    
+
     _attr_has_entity_name = True
-    
-    def __init__(self, coordinator: MyCoordinator, description: SensorEntityDescription):
+
+    def __init__(
+        self, coordinator: MyCoordinator, description: SensorEntityDescription
+    ):
         """Initialize the sensor."""
         super().__init__(coordinator)
         self.entity_description = description

@@ -1,4 +1,5 @@
 """Tests for morning decision engine logic."""
+
 from __future__ import annotations
 
 from dataclasses import replace
@@ -120,23 +121,25 @@ def _setup_hass(
     )
     hass.services.async_call = AsyncMock()
     hass.services.has_service = MagicMock(return_value=False)
-    
+
     # Mock sensors for unified logging
     mock_opt_sensor = MagicMock()
     mock_opt_sensor.log_optimization = MagicMock()
     mock_hist_sensor = MagicMock()
     mock_hist_sensor.add_entry = MagicMock()
-    
+
     # Mock bus for custom events
     hass.bus = MagicMock()
     hass.bus.async_fire = MagicMock()
-    
+
     hass.data = {
         DOMAIN: {
             entry.entry_id: {
                 "last_optimization_sensor": mock_opt_sensor,
                 "optimization_history_sensor": mock_hist_sensor,
-                "market_windows": StaticMarketWindowResolver(windows or market_windows()),
+                "market_windows": StaticMarketWindowResolver(
+                    windows or market_windows()
+                ),
             }
         }
     }
@@ -191,7 +194,9 @@ def test_morning_charge_default_night_buy_window_has_no_horizon_start() -> None:
     assert strategy._price_comparison["relation"] == "unavailable"
 
 
-def test_morning_charge_day_buy_start_defaults_to_high_tariff_end_for_default_day_buy() -> None:
+def test_morning_charge_day_buy_start_defaults_to_high_tariff_end_for_default_day_buy() -> (
+    None
+):
     """A Default Day Buy Window starts the horizon at the High-Tariff end hour."""
     strategy = _strategy(
         market_windows(
@@ -200,7 +205,9 @@ def test_morning_charge_day_buy_start_defaults_to_high_tariff_end_for_default_da
         )
     )
 
-    assert strategy.windows.day_buy_for(strategy.windows.night_buy.plan_date).is_fallback
+    assert strategy.windows.day_buy_for(
+        strategy.windows.night_buy.plan_date
+    ).is_fallback
     assert strategy._resolve_forecast_params()[1] == 11
 
 
@@ -288,7 +295,9 @@ def test_next_night_falls_back_to_following_midnight() -> None:
 
     _, end_hour, kwargs = strategy._resolve_forecast_params()
 
-    assert kwargs["end_at"] == datetime(2026, 5, 10, 0, tzinfo=ZoneInfo("Europe/Warsaw"))
+    assert kwargs["end_at"] == datetime(
+        2026, 5, 10, 0, tzinfo=ZoneInfo("Europe/Warsaw")
+    )
     assert end_hour == 0
 
 
@@ -356,7 +365,9 @@ async def test_morning_charge_gathers_forecast_through_shared_morning_parser(
         parser_calls.append(kwargs)
         return parser_forecast
 
-    async def _heat_pump(*_args: object, **_kwargs: object) -> tuple[float, dict[int, float]]:
+    async def _heat_pump(
+        *_args: object, **_kwargs: object
+    ) -> tuple[float, dict[int, float]]:
         return 0.0, {}
 
     monkeypatch.setattr(
@@ -366,7 +377,9 @@ async def test_morning_charge_gathers_forecast_through_shared_morning_parser(
     )
     monkeypatch.setattr(decision_common, "get_heat_pump_forecast_window", _heat_pump)
     monkeypatch.setattr(decision_common, "get_morning_pv_forecast", _parser)
-    monkeypatch.setattr(decision_common, "calculate_losses", lambda *_args, **_kwargs: (0.0, 0.0))
+    monkeypatch.setattr(
+        decision_common, "calculate_losses", lambda *_args, **_kwargs: (0.0, 0.0)
+    )
 
     forecasts = await decision_common.gather_forecasts(
         MagicMock(),
@@ -378,9 +391,7 @@ async def test_morning_charge_gathers_forecast_through_shared_morning_parser(
         use_morning_pv_fallback=True,
     )
 
-    assert parser_calls == [
-        {"start_hour": 5, "end_hour": 12, "apply_efficiency": True}
-    ]
+    assert parser_calls == [{"start_hour": 5, "end_hour": 12, "apply_efficiency": True}]
     assert forecasts.morning_pv_forecast is parser_forecast
 
 
@@ -418,7 +429,7 @@ async def test_morning_charge_no_action_when_reserve_sufficient() -> None:
 @pytest.mark.asyncio
 async def test_morning_charge_sets_program_when_deficit() -> None:
     from custom_components.energy_optimizer.const import CONF_TEST_MODE
-    
+
     config = {
         CONF_PROG2_SOC_ENTITY: "number.prog2_soc",
         CONF_PROG2_TIME_START_ENTITY: "time.prog2_start",
@@ -449,9 +460,7 @@ async def test_morning_charge_sets_program_when_deficit() -> None:
         if call.args[0] == "number" and call.args[1] == "set_value"
     ]
     assert number_calls
-    assert any(
-        call.args[2]["entity_id"] == "number.prog2_soc" for call in number_calls
-    )
+    assert any(call.args[2]["entity_id"] == "number.prog2_soc" for call in number_calls)
     control_calls = [
         call
         for call in hass.services.async_call.call_args_list
@@ -511,7 +520,10 @@ async def test_morning_charge_includes_pv_and_heat_pump_and_sets_current() -> No
     hass.services.has_service.return_value = True
 
     async def _service_call(domain: str, service: str, data: dict, **kwargs):
-        if domain == DEFAULT_HEAT_PUMP_FORECAST_DOMAIN and service == DEFAULT_HEAT_PUMP_FORECAST_SERVICE:
+        if (
+            domain == DEFAULT_HEAT_PUMP_FORECAST_DOMAIN
+            and service == DEFAULT_HEAT_PUMP_FORECAST_SERVICE
+        ):
             return {"total_energy_kwh": 6.0}
         return None
 
@@ -759,7 +771,9 @@ def _battery_config() -> decision_common.BatteryConfig:
     )
 
 
-def test_charge_action_below_floor_targets_charge_base_and_sizes_current_for_total_energy() -> None:
+def test_charge_action_below_floor_targets_charge_base_and_sizes_current_for_total_energy() -> (
+    None
+):
     # Worked example (9.6 kWh battery): SOC 5% is below the floor of 21%.
     # Gap 1.0 kWh -> soc_delta 10, so the raw-SOC target would be ceil(5 + 10) = 15,
     # still below the floor. From the Charge Base (21) the target is ceil(21 + 10) = 31.
@@ -900,7 +914,9 @@ async def test_morning_below_min_writes_program_at_least_floor(
         if call.args[:2] == ("number", "set_value")
         and call.args[2].get("entity_id") == "number.charge_current"
     ]
-    assert current_writes, "expected a charge-current write on the below-min charge path"
+    assert current_writes, (
+        "expected a charge-current write on the below-min charge path"
+    )
 
     assert any(
         "21.0" in record.getMessage() and "13.0" in record.getMessage()
@@ -973,9 +989,9 @@ async def test_morning_below_min_with_sufficiency_uses_dynamic_floor(
 
     await async_run_morning_charge(hass, entry_id="entry-1", margin=1.0)
 
-    assert observed_floor.get("value") == pytest.approx(
-        15.0
-    ), f"expected the dynamic floor min_soc_pv (15), got {observed_floor.get('value')}"
+    assert observed_floor.get("value") == pytest.approx(15.0), (
+        f"expected the dynamic floor min_soc_pv (15), got {observed_floor.get('value')}"
+    )
 
 
 def _duration_states_and_config() -> tuple[dict[str, object], dict[str, str]]:
@@ -1029,7 +1045,9 @@ async def test_morning_charge_uses_night_buy_window_duration_for_current_sizing(
     monkeypatch.setattr(
         "custom_components.energy_optimizer.decision_engine.charge_base.calculate_charge_action",
         lambda bc, **kwargs: (
-            captured.update({"target_charge_time_hours": kwargs["target_charge_time_hours"]})
+            captured.update(
+                {"target_charge_time_hours": kwargs["target_charge_time_hours"]}
+            )
             or ChargeAction(
                 gap_to_charge_kwh=1.0,
                 soc_delta=1.0,
@@ -1277,7 +1295,9 @@ async def test_morning_no_action_reports_the_floor_write_it_made() -> None:
     assert soc_writes == [10]
 
 
-def _stub_morning_balance(monkeypatch: pytest.MonkeyPatch, needed_reserve_kwh: float) -> None:
+def _stub_morning_balance(
+    monkeypatch: pytest.MonkeyPatch, needed_reserve_kwh: float
+) -> None:
     from custom_components.energy_optimizer.decision_engine import morning_charge
     from custom_components.energy_optimizer.decision_engine.common import EnergyBalance
 
@@ -1342,7 +1362,11 @@ async def test_morning_secure_energy_writes_the_program_set_soc(
         ("19.5", 0.5, "secure_energy"),  # target 20 % above SOC, margin may lift it
         ("10", 0.001, "no_action"),  # reserve need at epsilon
         ("10", 0.0005, "no_action"),  # reserve need below epsilon
-        ("10", 0.0011, "no_action"),  # above epsilon but converts to 0 % SOC: target = floor
+        (
+            "10",
+            0.0011,
+            "no_action",
+        ),  # above epsilon but converts to 0 % SOC: target = floor
         ("10", 0.05, "secure_energy"),  # 1 % of SOC needed: target 11 % > 10 %
     ],
 )
@@ -1428,6 +1452,7 @@ async def test_morning_charge_classification_survives_zero_writes(
             1.0,
         ),
     )
+
     async def _no_writes(*_a: object, **_k: object) -> list[dict[str, object]]:
         return []
 

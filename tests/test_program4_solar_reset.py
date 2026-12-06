@@ -1,4 +1,5 @@
 """Tests for the Program 4 solar-surplus reset."""
+
 from __future__ import annotations
 
 from dataclasses import replace
@@ -222,12 +223,14 @@ def test_scheduler_uses_program4_start_hour_and_minute(
     )
     monkeypatch.setattr(
         "custom_components.energy_optimizer.scheduler.action_scheduler.async_track_time_change",
-        lambda _hass, _callback, *, hour, minute, second: captured.update(
-            hour=hour,
-            minute=minute,
-            second=second,
-        )
-        or (lambda: None),
+        lambda _hass, _callback, *, hour, minute, second: (
+            captured.update(
+                hour=hour,
+                minute=minute,
+                second=second,
+            )
+            or (lambda: None)
+        ),
     )
 
     scheduler = ActionScheduler(hass, entry, resolver=_resolver_with_day_buy_hour(13))

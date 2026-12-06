@@ -1,4 +1,5 @@
 """Tests for morning sell decision engine logic."""
+
 from __future__ import annotations
 
 from dataclasses import replace
@@ -63,12 +64,22 @@ def _state(value: str) -> MagicMock:
 
 def _snapshot_windows(states: dict[str, str], **overrides: object):
     """Build the snapshot Morning Sell reads: the sell prices come from `states`."""
-    morning_price = float(states["sensor.morning_price"]) if "sensor.morning_price" in states else None
-    evening_price = float(states["sensor.evening_price"]) if "sensor.evening_price" in states else None
+    morning_price = (
+        float(states["sensor.morning_price"])
+        if "sensor.morning_price" in states
+        else None
+    )
+    evening_price = (
+        float(states["sensor.evening_price"])
+        if "sensor.evening_price" in states
+        else None
+    )
     return market_windows(
         **{
             "morning_sell": RankedMarketWindow(window(7, 8, price=morning_price), None),
-            "evening_sell": RankedMarketWindow(window(17, 18, price=evening_price), None),
+            "evening_sell": RankedMarketWindow(
+                window(17, 18, price=evening_price), None
+            ),
             "day_buy": window(13, 15, price=50.0),
             "high_tariff_end": ResolvedHour(13, MarketWindowSource.PRICES),
             "morning_sell_buy_reference": window(8, 10, price=50.0),
@@ -325,7 +336,9 @@ async def test_morning_sell_uses_first_qualifying_buy_hour_as_demand_end(
 
     local_now = datetime(2026, 2, 24, 7, tzinfo=UTC)
     monkeypatch.setattr(f"{MORNING}.dt_util.as_local", lambda _dt: local_now)
-    monkeypatch.setattr(f"{MORNING}.get_buy_price_payload", lambda *args, **kwargs: [{}])
+    monkeypatch.setattr(
+        f"{MORNING}.get_buy_price_payload", lambda *args, **kwargs: [{}]
+    )
     bounds: dict[str, object] = {}
 
     def _find(_prices, _entity_id, **kwargs):
@@ -340,15 +353,25 @@ async def test_morning_sell_uses_first_qualifying_buy_hour_as_demand_end(
         )
 
     monkeypatch.setattr(f"{MORNING}.find_first_arbitrage_buy_hour", _find)
-    monkeypatch.setattr(f"{MORNING}.get_heat_pump_forecast_window", AsyncMock(return_value=(1.0, {})))
-    monkeypatch.setattr(f"{MORNING}.get_pv_forecast_window", lambda *args, **kwargs: (2.0, {}))
-    monkeypatch.setattr(f"{MORNING}.calculate_losses", lambda *args, **kwargs: (0.0, 0.0))
+    monkeypatch.setattr(
+        f"{MORNING}.get_heat_pump_forecast_window", AsyncMock(return_value=(1.0, {}))
+    )
+    monkeypatch.setattr(
+        f"{MORNING}.get_pv_forecast_window", lambda *args, **kwargs: (2.0, {})
+    )
+    monkeypatch.setattr(
+        f"{MORNING}.calculate_losses", lambda *args, **kwargs: (0.0, 0.0)
+    )
     monkeypatch.setattr(
         f"{MORNING}.calculate_sufficiency_window",
         lambda **kwargs: (3.0, 2.0, 1.0, 12, True),
     )
-    monkeypatch.setattr(f"{MORNING}.calculate_battery_reserve", lambda *args, **kwargs: 10.0)
-    monkeypatch.setattr(f"{MORNING}.calculate_surplus_energy", lambda *args, **kwargs: 5.0)
+    monkeypatch.setattr(
+        f"{MORNING}.calculate_battery_reserve", lambda *args, **kwargs: 10.0
+    )
+    monkeypatch.setattr(
+        f"{MORNING}.calculate_surplus_energy", lambda *args, **kwargs: 5.0
+    )
 
     await async_run_morning_sell(hass, entry_id="entry-1", margin=1.0)
 
@@ -372,10 +395,14 @@ async def test_morning_sell_uses_pv_sufficiency_when_day_buy_reference_is_unavai
     outcomes: list = []
     _patch_common(monkeypatch, outcomes)
 
-    monkeypatch.setattr(f"{MORNING}.get_buy_price_payload", lambda *args, **kwargs: [{}])
+    monkeypatch.setattr(
+        f"{MORNING}.get_buy_price_payload", lambda *args, **kwargs: [{}]
+    )
     monkeypatch.setattr(
         f"{MORNING}.find_first_arbitrage_buy_hour",
-        lambda *args, **kwargs: pytest.fail("Arbitrage lookup must not run without reference"),
+        lambda *args, **kwargs: pytest.fail(
+            "Arbitrage lookup must not run without reference"
+        ),
     )
     monkeypatch.setattr(
         f"{MORNING}.get_heat_pump_forecast_window",
@@ -385,13 +412,19 @@ async def test_morning_sell_uses_pv_sufficiency_when_day_buy_reference_is_unavai
         f"{MORNING}.get_pv_forecast_window",
         lambda *args, **kwargs: (2.0, {}),
     )
-    monkeypatch.setattr(f"{MORNING}.calculate_losses", lambda *args, **kwargs: (0.0, 0.0))
+    monkeypatch.setattr(
+        f"{MORNING}.calculate_losses", lambda *args, **kwargs: (0.0, 0.0)
+    )
     monkeypatch.setattr(
         f"{MORNING}.calculate_sufficiency_window",
         lambda **kwargs: (3.0, 2.0, 1.0, 10, True),
     )
-    monkeypatch.setattr(f"{MORNING}.calculate_battery_reserve", lambda *args, **kwargs: 10.0)
-    monkeypatch.setattr(f"{MORNING}.calculate_surplus_energy", lambda *args, **kwargs: 5.0)
+    monkeypatch.setattr(
+        f"{MORNING}.calculate_battery_reserve", lambda *args, **kwargs: 10.0
+    )
+    monkeypatch.setattr(
+        f"{MORNING}.calculate_surplus_energy", lambda *args, **kwargs: 5.0
+    )
 
     await async_run_morning_sell(hass, entry_id="entry-1", margin=1.0)
 
@@ -446,7 +479,10 @@ async def test_morning_sell_without_sufficiency_or_margin_sells_sunset_overflow(
 
     assert outcomes
     assert outcomes[-1].action_type == "sell"
-    assert outcomes[-1].details["surplus_selection_reason"] == "surplus_to_sunset_above_free_space"
+    assert (
+        outcomes[-1].details["surplus_selection_reason"]
+        == "surplus_to_sunset_above_free_space"
+    )
     assert outcomes[-1].details["selected_surplus_kwh"] == 2.0
 
 
@@ -494,7 +530,10 @@ async def test_morning_sell_surplus_below_free_space_and_to_22_not_above_no_acti
 
     assert outcomes
     assert outcomes[-1].action_type == "no_action"
-    assert outcomes[-1].details["surplus_selection_reason"] == "surplus_to_sunset_not_above_free_space"
+    assert (
+        outcomes[-1].details["surplus_selection_reason"]
+        == "surplus_to_sunset_not_above_free_space"
+    )
 
 
 @pytest.mark.asyncio
@@ -542,11 +581,16 @@ async def test_morning_sell_surplus_below_free_space_and_to_22_above_sells_min_v
     assert outcomes
     assert outcomes[-1].action_type == "sell"
     assert outcomes[-1].details["selected_surplus_kwh"] == 1.5
-    assert outcomes[-1].details["surplus_selection_reason"] == "surplus_to_sunset_above_free_space"
+    assert (
+        outcomes[-1].details["surplus_selection_reason"]
+        == "surplus_to_sunset_above_free_space"
+    )
 
 
 @pytest.mark.asyncio
-async def test_morning_sell_no_surplus_no_action(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_morning_sell_no_surplus_no_action(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     config = _base_config()
     states = _base_states()
     hass = _setup_hass(config, states)
@@ -647,7 +691,9 @@ async def test_morning_sell_uses_pv_sufficiency_as_demand_window_end(
 
 
 @pytest.mark.asyncio
-async def test_morning_sell_uses_min_soc_pv_for_reserve(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_morning_sell_uses_min_soc_pv_for_reserve(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     config = _base_config()
     states = _base_states()
     hass = _setup_hass(config, states)
@@ -1281,9 +1327,7 @@ async def test_morning_sell_arbitrage_margin_fails_closed_without_reference_pric
     hass = _setup_hass(
         config,
         states,
-        morning_sell_buy_reference=default_market_windows(
-            MARKET_WINDOWS_NOW
-        ).night_buy,
+        morning_sell_buy_reference=default_market_windows(MARKET_WINDOWS_NOW).night_buy,
     )
     outcomes: list = []
     _patch_common(monkeypatch, outcomes)

@@ -1,4 +1,5 @@
 """Tests for sell restore persistence and callbacks."""
+
 from __future__ import annotations
 
 from datetime import UTC, datetime
@@ -146,9 +147,7 @@ async def test_execute_sell_no_action_when_floored_raw_target_below_floor(
         _capture_log,
     )
 
-    outcome = SimpleNamespace(
-        action_type="no_action", details={}, entities_changed=[]
-    )
+    outcome = SimpleNamespace(action_type="no_action", details={}, entities_changed=[])
     # Surplus sized so the raw target SOC lands just below the 18% floor
     # (raw target ~15.7%), while the current SOC sits only 1 point above it.
     await strategy._execute_sell(
@@ -205,18 +204,15 @@ async def test_execute_sell_sells_when_floored_raw_target_reaches_floor(
         pass
 
     monkeypatch.setattr(
-        "custom_components.energy_optimizer.decision_engine.sell_base."
-        "set_work_mode",
+        "custom_components.energy_optimizer.decision_engine.sell_base.set_work_mode",
         set_work_mode,
     )
     monkeypatch.setattr(
-        "custom_components.energy_optimizer.decision_engine.sell_base."
-        "set_program_soc",
+        "custom_components.energy_optimizer.decision_engine.sell_base.set_program_soc",
         set_program_soc,
     )
     monkeypatch.setattr(
-        "custom_components.energy_optimizer.decision_engine.sell_base."
-        "set_export_power",
+        "custom_components.energy_optimizer.decision_engine.sell_base.set_export_power",
         set_export_power,
     )
     monkeypatch.setattr(
@@ -285,18 +281,15 @@ async def test_execute_sell_no_action_when_floored_raw_target_just_below_floor(
         outcomes.append(outcome)
 
     monkeypatch.setattr(
-        "custom_components.energy_optimizer.decision_engine.sell_base."
-        "set_work_mode",
+        "custom_components.energy_optimizer.decision_engine.sell_base.set_work_mode",
         set_work_mode,
     )
     monkeypatch.setattr(
-        "custom_components.energy_optimizer.decision_engine.sell_base."
-        "set_program_soc",
+        "custom_components.energy_optimizer.decision_engine.sell_base.set_program_soc",
         set_program_soc,
     )
     monkeypatch.setattr(
-        "custom_components.energy_optimizer.decision_engine.sell_base."
-        "set_export_power",
+        "custom_components.energy_optimizer.decision_engine.sell_base.set_export_power",
         set_export_power,
     )
     monkeypatch.setattr(
@@ -390,7 +383,10 @@ async def test_execute_sell_uses_ac_export_and_consumption_for_dc_target(
     assert captured == {"target": 49.0, "surplus": 9.91, "export": 9910.0}
     assert outcome.details["required_battery_energy_dc_kwh"] == pytest.approx(11.456)
     assert outcome.details["sell_window_consumption_ac_kwh"] == 0.4
-    assert outcome.details["export_power_basis"] == "executable_export_ac_kwh / duration_hours"
+    assert (
+        outcome.details["export_power_basis"]
+        == "executable_export_ac_kwh / duration_hours"
+    )
 
 
 @pytest.mark.asyncio

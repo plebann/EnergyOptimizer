@@ -1,4 +1,5 @@
 """Sell restore handler."""
+
 from __future__ import annotations
 
 import logging
@@ -190,7 +191,9 @@ async def async_check_pending_sell_restore(
         now.date() > sell_time.date()
         or (now.date() == sell_time.date() and now.hour >= restore_hour)
     ):
-        _LOGGER.info("Startup: executing overdue sell restore for %s", data.get("sell_type"))
+        _LOGGER.info(
+            "Startup: executing overdue sell restore for %s", data.get("sell_type")
+        )
         await async_handle_sell_restore(hass, entry, str(data.get("sell_type")))
         return
 

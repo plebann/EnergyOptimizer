@@ -1,4 +1,5 @@
 """Tests for the integration setup-time SOC band check."""
+
 from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -98,7 +99,9 @@ async def test_setup_entry_registers_the_market_window_resolver() -> None:
 
 
 @pytest.mark.asyncio
-async def test_migrate_entry_still_renames_the_night_buy_next_window_unique_id() -> None:
+async def test_migrate_entry_still_renames_the_night_buy_next_window_unique_id() -> (
+    None
+):
     """The v6 -> v7 unique-id migration keeps running alongside the resolver."""
     hass = _mock_hass()
     entry = _mock_entry({})
@@ -115,7 +118,9 @@ async def test_migrate_entry_still_renames_the_night_buy_next_window_unique_id()
         return_value="sensor.energy_optimizer_night_buy_next_window"
     )
 
-    with patch("custom_components.energy_optimizer.er.async_get", return_value=registry):
+    with patch(
+        "custom_components.energy_optimizer.er.async_get", return_value=registry
+    ):
         assert await async_migrate_entry(hass, entry) is True
 
     registry.async_update_entity.assert_called_once_with(

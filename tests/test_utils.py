@@ -17,15 +17,15 @@ def test_safe_float():
     assert safe_float("123.45") == 123.45
     assert safe_float(123) == 123.0
     assert safe_float(123.45) == 123.45
-    
+
     # None handling
     assert safe_float(None) == 0.0
     assert safe_float(None, 5.0) == 5.0
-    
+
     # Invalid values
     assert safe_float("invalid") == 0.0
     assert safe_float("invalid", 10.0) == 10.0
-    
+
     # Edge cases
     assert safe_float("") == 0.0
     assert safe_float([]) == 0.0
@@ -35,13 +35,13 @@ def test_clamp():
     """Test value clamping."""
     # Within range
     assert clamp(5, 0, 10) == 5
-    
+
     # Below minimum
     assert clamp(-5, 0, 10) == 0
-    
+
     # Above maximum
     assert clamp(15, 0, 10) == 10
-    
+
     # At boundaries
     assert clamp(0, 0, 10) == 0
     assert clamp(10, 0, 10) == 10
@@ -50,23 +50,23 @@ def test_clamp():
 def test_interpolate():
     """Test linear interpolation."""
     points = [(0, 0), (10, 100), (20, 150)]
-    
+
     # Exact points
     assert interpolate(0, points) == 0
     assert interpolate(10, points) == 100
     assert interpolate(20, points) == 150
-    
+
     # Between points
     assert interpolate(5, points) == 50
     assert interpolate(15, points) == 125
-    
+
     # Outside range
     assert interpolate(-5, points) == 0  # Clamp to first
     assert interpolate(25, points) == 150  # Clamp to last
-    
+
     # Empty points
     assert interpolate(5, []) == 0.0
-    
+
     # Single point
     assert interpolate(5, [(10, 20)]) == 20
 
@@ -79,7 +79,7 @@ def test_is_valid_percentage():
     assert is_valid_percentage(100) is True
     assert is_valid_percentage(0.5) is True
     assert is_valid_percentage(99.9) is True
-    
+
     # Invalid percentages
     assert is_valid_percentage(-1) is False
     assert is_valid_percentage(101) is False
@@ -88,8 +88,6 @@ def test_is_valid_percentage():
 
 
 # ===== Time-Windowed Calculation Tests =====
-
-
 
 
 @pytest.mark.unit
@@ -103,7 +101,7 @@ def test_build_hourly_usage_array_all_sensors():
         "load_usage_16_20": "sensor.usage_16_20",
         "load_usage_20_24": "sensor.usage_20_24",
     }
-    
+
     # Mock state values: 1.0, 1.5, 2.0, 2.5, 3.0, 2.0 kWh/h
     def mock_get_state(entity_id):
         values = {
@@ -114,18 +112,18 @@ def test_build_hourly_usage_array_all_sensors():
             "sensor.usage_16_20": "3.0",
             "sensor.usage_20_24": "2.0",
         }
-        
+
         class MockState:
             def __init__(self, state_value):
                 self.state = state_value
-        
+
         return MockState(values.get(entity_id, "0"))
-    
+
     result = build_hourly_usage_array(config, mock_get_state)
-    
+
     # Check length
     assert len(result) == 24
-    
+
     # Check values for each window
     assert all(result[i] == 1.0 for i in range(4))  # 00-04
     assert all(result[i] == 1.5 for i in range(4, 8))  # 04-08
@@ -143,26 +141,26 @@ def test_build_hourly_usage_array_partial_sensors():
         "load_usage_08_12": "sensor.usage_08_12",
         "daily_load_sensor": "sensor.daily_load",
     }
-    
+
     def mock_get_state(entity_id):
         values = {
             "sensor.usage_00_04": "1.0",
             "sensor.usage_08_12": "2.0",
             "sensor.daily_load": "48.0",  # 48 kWh/day = 2.0 kWh/h
         }
-        
+
         class MockState:
             def __init__(self, state_value):
                 self.state = state_value
-        
+
         return MockState(values.get(entity_id, "0"))
-    
+
     result = build_hourly_usage_array(config, mock_get_state)
-    
+
     # Check that configured windows have correct values
     assert all(result[i] == 1.0 for i in range(4))
     assert all(result[i] == 2.0 for i in range(8, 12))
-    
+
     # Check that other hours use daily average (48/24 = 2.0)
     assert all(result[i] == 2.0 for i in range(4, 8))
     assert all(result[i] == 2.0 for i in range(12, 16))
@@ -174,19 +172,20 @@ def test_build_hourly_usage_array_no_sensors():
     config = {
         "daily_load_sensor": "sensor.daily_load",
     }
-    
+
     def mock_get_state(entity_id):
         class MockState:
             def __init__(self, state_value):
                 self.state = state_value
-        
+
         return MockState("60.0")  # 60 kWh/day = 2.5 kWh/h
-    
+
     result = build_hourly_usage_array(config, mock_get_state)
-    
+
     # All hours should be 2.5
     assert len(result) == 24
     assert all(value == 2.5 for value in result)
+
 
 @pytest.mark.unit
 def test_build_hourly_usage_array_invalid_state():
@@ -195,20 +194,20 @@ def test_build_hourly_usage_array_invalid_state():
         "load_usage_00_04": "sensor.usage_00_04",
         "daily_load_sensor": "sensor.daily_load",
     }
-    
+
     def mock_get_state(entity_id):
         values = {
             "sensor.usage_00_04": "invalid",
             "sensor.daily_load": "48.0",
         }
-        
+
         class MockState:
             def __init__(self, state_value):
                 self.state = state_value
-        
+
         return MockState(values.get(entity_id, "0"))
-    
+
     result = build_hourly_usage_array(config, mock_get_state)
-    
+
     # Should fall back to daily average for invalid window
     assert all(result[i] == 2.0 for i in range(4))

@@ -1,4 +1,5 @@
 """Public-seam tests for afternoon charge planning."""
+
 from __future__ import annotations
 
 from contextlib import ExitStack
@@ -38,9 +39,7 @@ pytestmark = pytest.mark.enable_socket
 _AFTERNOON_MODULE = (
     "custom_components.energy_optimizer.decision_engine.afternoon_charge"
 )
-_CHARGE_BASE_MODULE = (
-    "custom_components.energy_optimizer.decision_engine.charge_base"
-)
+_CHARGE_BASE_MODULE = "custom_components.energy_optimizer.decision_engine.charge_base"
 
 
 def _forecast(
@@ -178,7 +177,9 @@ async def _run(
                 else window(tomorrow_start_hour, 6, 0.3, next_day=True)
             ),
             night_buy_after=window(1, 5, 0.3, next_day=True),
-            evening_sell=RankedMarketWindow(primary=window(18, 19, 1.0), secondary=None),
+            evening_sell=RankedMarketWindow(
+                primary=window(18, 19, 1.0), secondary=None
+            ),
             high_tariff_start=ResolvedHour(14, MarketWindowSource.PRICES),
         )
     )
@@ -502,7 +503,10 @@ async def test_completion_is_scheduled_at_the_snapshot_day_buy_window() -> None:
 
     schedule.assert_awaited_once()
     kwargs = schedule.await_args.kwargs
-    assert (kwargs["window_start"], kwargs["window_end"]) == (day_buy.start, day_buy.end)
+    assert (kwargs["window_start"], kwargs["window_end"]) == (
+        day_buy.start,
+        day_buy.end,
+    )
     assert kwargs["complete_at"] == day_buy.end
     assert kwargs["window_source"] == day_buy.source.value
 
@@ -542,7 +546,9 @@ async def test_positive_gap_is_a_charge_decision() -> None:
 
 
 @pytest.mark.asyncio
-async def test_zero_gap_without_reserve_target_is_no_action_with_truthful_writes() -> None:
+async def test_zero_gap_without_reserve_target_is_no_action_with_truthful_writes() -> (
+    None
+):
     """Issue #39: the Program 4 floor write is reported, not hidden or relabelled."""
     hass, _ = _hass(current_soc=44.3)
     details = await _run(hass, _forecast(), arbitrage_enabled=False)
@@ -555,8 +561,6 @@ async def test_zero_gap_without_reserve_target_is_no_action_with_truthful_writes
         if call.args[2].get("entity_id") == "number.program4_soc"
     ]
     assert program_writes == [46]
-
-
 
 
 @pytest.mark.asyncio
@@ -577,7 +581,9 @@ async def test_pv_peak_above_soc_in_day_buy_window_is_secure_energy() -> None:
         if call.args[0] in ("number", "time")
     ]
     assert ("number.program4_soc", 66) in written
-    assert [value for entity, value in written if entity == "number.charge_current"] == [0]
+    assert [
+        value for entity, value in written if entity == "number.charge_current"
+    ] == [0]
     assert {entity for entity, _ in written} <= {
         "number.program4_soc",
         "time.program4_start",

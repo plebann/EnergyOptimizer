@@ -1,4 +1,5 @@
 """Afternoon Charge holds Programs 4 and 5 when buying does not pay (ADR 0005)."""
+
 from __future__ import annotations
 
 import asyncio
@@ -116,7 +117,9 @@ async def _run(
         market_windows(
             day_buy=window(12, 14, 0.3),
             night_buy=window(4, 6, 0.3, next_day=True),
-            evening_sell=RankedMarketWindow(primary=window(18, 19, 1.0), secondary=None),
+            evening_sell=RankedMarketWindow(
+                primary=window(18, 19, 1.0), secondary=None
+            ),
             high_tariff_start=ResolvedHour(14, MarketWindowSource.PRICES),
         )
     )

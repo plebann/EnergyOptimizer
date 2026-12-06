@@ -1,4 +1,5 @@
 """Morning Charge runs the house from the grid when buying does not pay (ADR 0005)."""
+
 from __future__ import annotations
 
 from datetime import datetime, time, timedelta

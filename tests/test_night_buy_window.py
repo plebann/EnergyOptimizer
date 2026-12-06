@@ -1,4 +1,5 @@
 """Tests for persisted 22:00--06:00 night buy-window planning."""
+
 from __future__ import annotations
 
 import json
@@ -198,9 +199,7 @@ async def test_coordinator_creates_first_valid_plan_from_combined_prices(
     entry.data = {CONF_BUY_PRICE_SENSOR: "sensor.buy"}
     coordinator = EnergyOptimizerCoordinator(hass, entry)
     coordinator._night_buy_window_manager._async_save_snapshot = AsyncMock()
-    monkeypatch.setattr(
-        "homeassistant.util.dt.now", lambda: now
-    )
+    monkeypatch.setattr("homeassistant.util.dt.now", lambda: now)
 
     data = await coordinator._async_update_data()
 
@@ -216,9 +215,9 @@ async def test_coordinator_creates_first_valid_plan_from_combined_prices(
 
     prices[0]["price"] = 99.0
     repeated_data = await coordinator._async_update_data()
-    assert repeated_data["night_buy_window_plans"]["upcoming"]["price"] == pytest.approx(
-        0.935
-    )
+    assert repeated_data["night_buy_window_plans"]["upcoming"][
+        "price"
+    ] == pytest.approx(0.935)
 
 
 @pytest.mark.unit

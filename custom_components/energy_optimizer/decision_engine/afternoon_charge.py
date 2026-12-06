@@ -1,4 +1,5 @@
 """Afternoon grid charge decision logic."""
+
 from __future__ import annotations
 
 import logging
@@ -368,16 +369,16 @@ class AfternoonChargeStrategy(BaseChargeStrategy):
                 # Nothing of the hold is left; a failed rollback keeps its plan.
                 await self._reinstate_previous_plan()
             return None
-        entities_changed.append(
-            {"entity_id": prog5_entity, "value": action.target_soc}
-        )
+        entities_changed.append({"entity_id": prog5_entity, "value": action.target_soc})
         return entities_changed
 
     async def _reinstate_previous_plan(self) -> None:
         """Return the completion plan to what it was before the hold."""
         plan = self._previous_plan
         complete_at = dt_util.parse_datetime(str(plan["complete_at"])) if plan else None
-        window_start = dt_util.parse_datetime(str(plan["window_start"])) if plan else None
+        window_start = (
+            dt_util.parse_datetime(str(plan["window_start"])) if plan else None
+        )
         window_end = dt_util.parse_datetime(str(plan["window_end"])) if plan else None
         if (
             plan is None
@@ -421,9 +422,7 @@ class AfternoonChargeStrategy(BaseChargeStrategy):
                 )
             except HomeAssistantError:
                 rolled_back = False
-                _LOGGER.exception(
-                    "Afternoon charge failed to reset the charge current"
-                )
+                _LOGGER.exception("Afternoon charge failed to reset the charge current")
         if self.prog_soc_entity in written:
             try:
                 await set_program_soc(
@@ -436,9 +435,7 @@ class AfternoonChargeStrategy(BaseChargeStrategy):
                 )
             except HomeAssistantError:
                 rolled_back = False
-                _LOGGER.exception(
-                    "Afternoon charge failed to roll back Program 4"
-                )
+                _LOGGER.exception("Afternoon charge failed to roll back Program 4")
         return rolled_back
 
     async def _schedule_completion(self) -> None:
@@ -470,8 +467,10 @@ class AfternoonChargeStrategy(BaseChargeStrategy):
     ) -> None:
         """Schedule completion for an active charge or temporary SOC update."""
         charge_current = getattr(action, "charge_current", 0)
-        if self._purchase_blocked or program_soc_changed or (
-            isinstance(charge_current, (int, float)) and charge_current > 0
+        if (
+            self._purchase_blocked
+            or program_soc_changed
+            or (isinstance(charge_current, (int, float)) and charge_current > 0)
         ):
             await self._schedule_completion()
 
@@ -614,15 +613,9 @@ class AfternoonChargeStrategy(BaseChargeStrategy):
             "target_soc": round(action.target_soc, 1),
             "program_soc": round(action.target_soc, 1),
             "charge_current_a": round(action.charge_current, 1),
-            "forecast_consumption_kwh": round(
-                simulation.forecast_consumption_kwh, 2
-            ),
-            "forecast_pv_surplus_kwh": round(
-                simulation.forecast_pv_surplus_kwh, 2
-            ),
-            "planned_grid_charge_kwh": round(
-                self._plan.planned_grid_charge_kwh, 2
-            ),
+            "forecast_consumption_kwh": round(simulation.forecast_consumption_kwh, 2),
+            "forecast_pv_surplus_kwh": round(simulation.forecast_pv_surplus_kwh, 2),
+            "planned_grid_charge_kwh": round(self._plan.planned_grid_charge_kwh, 2),
             "projected_load_grid_import_kwh": round(
                 simulation.projected_load_grid_import_kwh, 2
             ),
@@ -633,13 +626,9 @@ class AfternoonChargeStrategy(BaseChargeStrategy):
             "protection_grid_charge_kwh": round(
                 self._plan.protection_grid_charge_kwh, 2
             ),
-            "arbitrage_grid_charge_kwh": round(
-                self._plan.arbitrage_grid_charge_kwh, 2
-            ),
+            "arbitrage_grid_charge_kwh": round(self._plan.arbitrage_grid_charge_kwh, 2),
             "pv_stored_kwh": round(simulation.pv_stored_kwh, 2),
-            "grid_charge_stored_kwh": round(
-                simulation.grid_charge_stored_kwh, 2
-            ),
+            "grid_charge_stored_kwh": round(simulation.grid_charge_stored_kwh, 2),
             "forecast_export_kwh": round(simulation.forecast_export_kwh, 2),
             "uncovered_reserve_deficit_kwh": round(
                 self._plan.uncovered_reserve_deficit_kwh, 2
@@ -662,9 +651,7 @@ class AfternoonChargeStrategy(BaseChargeStrategy):
             reason=reason,
             details=details,
             diagnostic_details={
-                "virtual_arbitrage_sale_kwh": round(
-                    simulation.virtual_sale_kwh, 2
-                ),
+                "virtual_arbitrage_sale_kwh": round(simulation.virtual_sale_kwh, 2),
                 "hourly_trace": simulation.hourly_trace,
             },
         )
@@ -681,7 +668,8 @@ class AfternoonChargeStrategy(BaseChargeStrategy):
             outcome.action_type = "charge_failed"
             outcome.summary = "Afternoon charge inverter write failed"
             outcome.reason = (
-                self._last_charge_write_error or "Afternoon charge inverter write failed"
+                self._last_charge_write_error
+                or "Afternoon charge inverter write failed"
             )
             outcome.entities_changed = start_time_changed
             await log_decision_unified(
@@ -694,8 +682,7 @@ class AfternoonChargeStrategy(BaseChargeStrategy):
             return
         entities_changed = start_time_changed + entities_changed
         program_soc_changed = any(
-            change["entity_id"] == self.prog_soc_entity
-            for change in entities_changed
+            change["entity_id"] == self.prog_soc_entity for change in entities_changed
         )
         if program_soc_changed or self._purchase_blocked:
             await self._schedule_completion()
@@ -752,8 +739,9 @@ async def async_run_afternoon_charge(
     if entry is None:
         return
     strategy = AfternoonChargeStrategy(hass, entry_id=entry_id, margin=margin)
-    async with afternoon_charge_lock(hass, entry), active_decision_audit(
-        hass, entry, trigger=trigger
+    async with (
+        afternoon_charge_lock(hass, entry),
+        active_decision_audit(hass, entry, trigger=trigger),
     ):
         await strategy.run()
 
@@ -795,8 +783,7 @@ def _simulate_afternoon(
             ),
             int(bc.max_charge_current),
         )
-        if bc.voltage > 0
-        and protection_rate_kwh + arbitrage_rate_kwh > _EPSILON_KWH
+        if bc.voltage > 0 and protection_rate_kwh + arbitrage_rate_kwh > _EPSILON_KWH
         else 0
     )
 
@@ -1049,9 +1036,7 @@ def _build_afternoon_plan(
         if efficiency > 0
         else 0.0
     )
-    current_rate_step_kwh = (
-        bc.voltage / 1000.0 / efficiency if efficiency > 0 else 0.0
-    )
+    current_rate_step_kwh = bc.voltage / 1000.0 / efficiency if efficiency > 0 else 0.0
 
     def simulate_protection(rate_kwh: float) -> _SimulationResult:
         return _simulate_afternoon(
@@ -1109,9 +1094,7 @@ def _build_afternoon_plan(
             ),
         )
         max_protection_simulation = simulate_protection(max_protection_rate)
-        protection_feasible = (
-            protection_is_satisfied(max_protection_simulation)
-        )
+        protection_feasible = protection_is_satisfied(max_protection_simulation)
         if protection_feasible:
             low = 0.0
             high = max_protection_rate
@@ -1136,9 +1119,7 @@ def _build_afternoon_plan(
             0.0,
         )
     )
-    arbitrage_details: dict[str, float | str] = {
-        "arbitrage_reason": "not_applicable"
-    }
+    arbitrage_details: dict[str, float | str] = {"arbitrage_reason": "not_applicable"}
     arbitrage_rate_kwh = 0.0
     final_simulation = protection_simulation
 
@@ -1165,12 +1146,8 @@ def _build_afternoon_plan(
                 else -1
             )
             last_charge_index = charge_hour_count - 1
-            if margin_ok and (
-                sell_index < 0 or sell_index <= last_charge_index
-            ):
-                arbitrage_details["arbitrage_reason"] = (
-                    "sell_window_outside_horizon"
-                )
+            if margin_ok and (sell_index < 0 or sell_index <= last_charge_index):
+                arbitrage_details["arbitrage_reason"] = "sell_window_outside_horizon"
             elif margin_ok and charge_hour_count == 0:
                 arbitrage_details["arbitrage_reason"] = "missing_charge_window"
             elif margin_ok and charge_hour_count > 0:
@@ -1197,10 +1174,7 @@ def _build_afternoon_plan(
                     rate_kwh: float,
                 ) -> bool:
                     requested_sale_kwh = (
-                        rate_kwh
-                        * charge_hour_count
-                        * efficiency
-                        * efficiency
+                        rate_kwh * charge_hour_count * efficiency * efficiency
                     )
                     return (
                         _requested_grid_was_accepted(
@@ -1210,8 +1184,7 @@ def _build_afternoon_plan(
                             charge_hour_count=charge_hour_count,
                         )
                         and all(
-                            candidate_stored_kwh
-                            >= protected_stored_kwh - _EPSILON_KWH
+                            candidate_stored_kwh >= protected_stored_kwh - _EPSILON_KWH
                             for candidate_stored_kwh, protected_stored_kwh in zip(
                                 result.pv_stored_by_hour,
                                 protection_simulation.pv_stored_by_hour,
@@ -1233,15 +1206,10 @@ def _build_afternoon_plan(
                     accepted=arbitrage_is_feasible,
                 )
                 final_simulation = simulate_arbitrage(arbitrage_rate_kwh)
-                if (
-                    final_simulation.arbitrage_grid_charge_kwh
-                    <= _EPSILON_KWH
-                ):
+                if final_simulation.arbitrage_grid_charge_kwh <= _EPSILON_KWH:
                     arbitrage_rate_kwh = 0.0
                     final_simulation = protection_simulation
-                    arbitrage_details["arbitrage_reason"] = (
-                        "no_physical_capacity"
-                    )
+                    arbitrage_details["arbitrage_reason"] = "no_physical_capacity"
                 else:
                     arbitrage_details["arbitrage_reason"] = "enabled"
 

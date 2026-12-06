@@ -1,4 +1,5 @@
 """Shared logging and notification helpers for decision engine."""
+
 from __future__ import annotations
 
 import logging
@@ -21,7 +22,9 @@ class DecisionOutcome:
 
     # Core identification
     scenario: str  # e.g., "Morning Grid Charge", "Battery Balancing"
-    action_type: str  # e.g., "charge", "secure_energy", "no_action", "balancing_enabled"
+    action_type: (
+        str  # e.g., "charge", "secure_energy", "no_action", "balancing_enabled"
+    )
 
     # Concise summary (for logs + notifications)
     summary: str  # e.g., "Set Program 2 SOC to 75%"
@@ -44,9 +47,7 @@ class DecisionOutcome:
     audit: DecisionAudit | None = field(default=None, repr=False, compare=False)
 
 
-def format_sufficiency_hour(
-    sufficiency_hour: int, *, sufficiency_reached: bool
-) -> str:
+def format_sufficiency_hour(sufficiency_hour: int, *, sufficiency_reached: bool) -> str:
     """Format sufficiency hour for user-facing logs."""
     if not sufficiency_reached:
         return "not reached"
@@ -85,9 +86,7 @@ def log_decision(
         hist_sensor.add_entry(history_scenario or scenario, history_details or details)
 
 
-async def notify_user(
-    hass: HomeAssistant, message: str, title: str
-) -> None:
+async def notify_user(hass: HomeAssistant, message: str, title: str) -> None:
     """Send a notification via the default notify service."""
 
     await hass.services.async_call(
@@ -107,11 +106,11 @@ async def log_decision_unified(
     logger: logging.Logger | None = None,
 ) -> None:
     """Log decision outcome to all channels with unified data.
-    
+
     This function handles all logging, notifications, sensor updates,
     and custom events from a single DecisionOutcome object, ensuring
     consistency across all output channels.
-    
+
     Args:
         hass: Home Assistant instance
         entry: Config entry for the integration

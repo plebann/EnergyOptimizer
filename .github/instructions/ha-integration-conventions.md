@@ -62,6 +62,7 @@ from __future__ import annotations
 from homeassistant.core import HomeAssistant
 from homeassistant.config_entries import ConfigEntry
 
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
@@ -124,9 +125,10 @@ When integration manages physical devices:
 ```python
 from homeassistant.helpers.device_registry import DeviceInfo
 
+
 class MyEntity(CoordinatorEntity, SensorEntity):
     """Entity with device info."""
-    
+
     def __init__(self, coordinator, device_id):
         """Initialize."""
         super().__init__(coordinator)
@@ -188,14 +190,16 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.const import UnitOfTemperature
 
+
 @dataclass(frozen=True)
 class EnergyOptimizerSensorDescription(SensorEntityDescription):
     """Describes an energy optimizer sensor."""
-    
+
     value_fn: Callable[[dict], Any] | None = None
 
+
 SENSOR_TYPES: tuple[EnergyOptimizerSensorDescription, ...] = (
-  EnergyOptimizerSensorDescription(
+    EnergyOptimizerSensorDescription(
         key="temperature",
         device_class=SensorDeviceClass.TEMPERATURE,
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
@@ -225,6 +229,7 @@ if unload_ok:
 ```python
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
@@ -232,12 +237,11 @@ async def async_setup_entry(
 ) -> None:
     """Set up sensors."""
     coordinator: EnergyOptimizerCoordinator = hass.data[DOMAIN][entry.entry_id]
-    
+
     entities = [
-        EnergyOptimizerSensor(coordinator, description)
-        for description in SENSOR_TYPES
+        EnergyOptimizerSensor(coordinator, description) for description in SENSOR_TYPES
     ]
-    
+
     async_add_entities(entities)
 ```
 
@@ -247,14 +251,15 @@ async def async_setup_entry(
 ```python
 class MyCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Coordinator for polling updates."""
-    
+
     async def _async_update_data(self) -> dict[str, Any]:
         """Fetch data from API."""
         return await self.client.get_data()
 
+
 class MyEntity(CoordinatorEntity):
     """Entity that polls via coordinator."""
-    
+
     @property
     def native_value(self):
         """Return the state."""
@@ -265,15 +270,13 @@ class MyEntity(CoordinatorEntity):
 ```python
 class MyEntity(SensorEntity):
     """Entity that receives push updates."""
-    
+
     _attr_should_poll = False
-    
+
     async def async_added_to_hass(self) -> None:
         """Subscribe to updates."""
-        self.async_on_remove(
-            self.device.subscribe(self._handle_update)
-        )
-    
+        self.async_on_remove(self.device.subscribe(self._handle_update))
+
     def _handle_update(self, data: dict) -> None:
         """Handle pushed data."""
         self._attr_native_value = data["value"]

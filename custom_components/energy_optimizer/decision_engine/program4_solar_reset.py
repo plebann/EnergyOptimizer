@@ -1,4 +1,5 @@
 """Program 4 solar-surplus reset decision logic."""
+
 from __future__ import annotations
 
 import logging
@@ -132,7 +133,9 @@ async def _async_run_program4_solar_reset(
     prog4_entity, current_prog4_soc = prog4_state
     target_soc = min(battery_soc, get_battery_config(config).min_soc_pv)
     if abs(target_soc - current_prog4_soc) <= 0.01:
-        _LOGGER.debug("Program 4 SOC already matches solar reset target %.0f%%", target_soc)
+        _LOGGER.debug(
+            "Program 4 SOC already matches solar reset target %.0f%%", target_soc
+        )
         return
     if program_held_by_charge_completion(hass, entry, prog4_entity):
         # Running From Grid holds Program 4; its completion returns it.

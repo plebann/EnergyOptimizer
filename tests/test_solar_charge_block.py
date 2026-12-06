@@ -1,4 +1,5 @@
 """Tests for solar charge block decision logic."""
+
 from __future__ import annotations
 
 from contextlib import ExitStack
@@ -338,8 +339,7 @@ async def test_ignores_soc_work_mode_and_program_soc() -> None:
 
     _assert_charge_current(hass, 0)
     requested_entity_ids = [
-        call.args[2]["entity_id"]
-        for call in hass.services.async_call.call_args_list
+        call.args[2]["entity_id"] for call in hass.services.async_call.call_args_list
     ]
     assert "select.work_mode" not in requested_entity_ids
     assert "number.prog3_soc" not in requested_entity_ids

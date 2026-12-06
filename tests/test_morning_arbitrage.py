@@ -1,4 +1,5 @@
 """Tests for morning charge arbitrage logic."""
+
 from __future__ import annotations
 
 import datetime as dt
@@ -128,7 +129,9 @@ def _hass_with_states(
             "entry-1": {
                 "last_optimization_sensor": mock_opt,
                 "optimization_history_sensor": mock_hist,
-                "market_windows": StaticMarketWindowResolver(windows or market_windows()),
+                "market_windows": StaticMarketWindowResolver(
+                    windows or market_windows()
+                ),
             }
         }
     }
@@ -266,7 +269,9 @@ def _arb_windows(
         primary=window(sell_hour, sell_hour + 1, sell_price, next_day=tomorrow),
         secondary=None,
     )
-    night_buy = window(22, 6, night_buy_price) if tomorrow else window(0, 6, night_buy_price)
+    night_buy = (
+        window(22, 6, night_buy_price) if tomorrow else window(0, 6, night_buy_price)
+    )
     return market_windows(
         night_buy=night_buy,
         **{"morning_sell_tomorrow" if tomorrow else "morning_sell": ranked},
@@ -333,10 +338,11 @@ def test_morning_arbitrage_missing_buy_reference_price():
 
 def test_morning_arbitrage_default_night_buy_window_is_missing_buy_reference():
     """A Default Night Buy Window fails the margin gate closed and says so."""
-    windows = replace(
-        _arb_windows(tomorrow=True), night_buy=market_windows().night_buy
-    )
-    config = {**_arb_config(min_price=0.5), CONF_PV_FORECAST_TOMORROW: "sensor.pv_remaining"}
+    windows = replace(_arb_windows(tomorrow=True), night_buy=market_windows().night_buy)
+    config = {
+        **_arb_config(min_price=0.5),
+        CONF_PV_FORECAST_TOMORROW: "sensor.pv_remaining",
+    }
 
     kwh, details = _calculate_morning_arbitrage_kwh(
         _arb_hass(), config, **_arb_kwargs(windows)
@@ -405,7 +411,9 @@ def test_morning_arbitrage_enabled():
 def test_morning_arbitrage_for_tomorrow_uses_tomorrow_sell_window_and_forecast():
     """A Night Buy Window ending tomorrow reads tomorrow's sell window and PV forecast."""
     config = {**_arb_config(), CONF_PV_FORECAST_TOMORROW: "sensor.pv_tomorrow"}
-    hass = _hass_with_states(config, {"sensor.pv_tomorrow": "2.0", "sensor.pv_remaining": "0.1"})
+    hass = _hass_with_states(
+        config, {"sensor.pv_tomorrow": "2.0", "sensor.pv_remaining": "0.1"}
+    )
 
     kwh, details = _calculate_morning_arbitrage_kwh(
         hass,
@@ -494,9 +502,15 @@ async def test_morning_charge_arbitrage_increases_gap(
     _, details_arb = opt_arb.log_optimization.call_args.args
 
     # Arbitrage details must be present in the logged outcome
-    assert "arbitrage_kwh" in details_arb, f"Missing arbitrage_kwh in details: {details_arb}"
-    assert details_arb["arbitrage_kwh"] > 0, f"arbitrage_kwh should be >0, got {details_arb['arbitrage_kwh']}"
-    assert details_arb.get("arbitrage_reason") == "enabled", f"Unexpected reason: {details_arb.get('arbitrage_reason')}"
+    assert "arbitrage_kwh" in details_arb, (
+        f"Missing arbitrage_kwh in details: {details_arb}"
+    )
+    assert details_arb["arbitrage_kwh"] > 0, (
+        f"arbitrage_kwh should be >0, got {details_arb['arbitrage_kwh']}"
+    )
+    assert details_arb.get("arbitrage_reason") == "enabled", (
+        f"Unexpected reason: {details_arb.get('arbitrage_reason')}"
+    )
 
     # Without arbitrage, details should NOT contain arbitrage_kwh
     assert details_no_arb.get("arbitrage_kwh", 0.0) == 0.0
@@ -504,9 +518,7 @@ async def test_morning_charge_arbitrage_increases_gap(
 
 def test_resolve_arbitrage_margin_gate_for_day_window():
     """Shared helper should resolve day buy window margin details."""
-    margin_ok, details = resolve_arbitrage_margin_gate(
-        0.9, 0.2, window(12, 14, 0.3)
-    )
+    margin_ok, details = resolve_arbitrage_margin_gate(0.9, 0.2, window(12, 14, 0.3))
 
     assert margin_ok is True
     assert details["buy_reference_price"] == pytest.approx(0.3)
@@ -515,9 +527,7 @@ def test_resolve_arbitrage_margin_gate_for_day_window():
 
 def test_resolve_arbitrage_margin_gate_rounds_price_details():
     """Shared helper should round price diagnostics to two decimal places."""
-    margin_ok, details = resolve_arbitrage_margin_gate(
-        1.2, 0.1, window(12, 14, 0.465)
-    )
+    margin_ok, details = resolve_arbitrage_margin_gate(1.2, 0.1, window(12, 14, 0.465))
 
     assert margin_ok is True
     assert details["sell_price"] == 1.2

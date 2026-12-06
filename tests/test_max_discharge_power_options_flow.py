@@ -107,13 +107,9 @@ async def _render_options_control_entities(entry_data: dict):
 @pytest.mark.asyncio
 async def test_setup_battery_params_scheme_accepts_zero_and_values() -> None:
     schema = await _render_setup_battery_params()
-    validated = schema(
-        {CONF_MAX_DISCHARGE_POWER: 0.0, **_BATTERY_PARAMS_SUBMISSION}
-    )
+    validated = schema({CONF_MAX_DISCHARGE_POWER: 0.0, **_BATTERY_PARAMS_SUBMISSION})
     assert validated[CONF_MAX_DISCHARGE_POWER] == pytest.approx(0.0)
-    validated = schema(
-        {CONF_MAX_DISCHARGE_POWER: 2.5, **_BATTERY_PARAMS_SUBMISSION}
-    )
+    validated = schema({CONF_MAX_DISCHARGE_POWER: 2.5, **_BATTERY_PARAMS_SUBMISSION})
     assert validated[CONF_MAX_DISCHARGE_POWER] == pytest.approx(2.5)
 
 
@@ -129,29 +125,24 @@ async def test_setup_battery_params_scheme_rejects_negative_above_max() -> None:
 async def test_setup_battery_params_scheme_required_default_fill_on_omission() -> None:
     """A required field with a default is back-filled when the key is absent."""
     schema = await _render_setup_battery_params()
-    assert (
-        schema(dict(_BATTERY_PARAMS_SUBMISSION))[CONF_MAX_DISCHARGE_POWER]
-        == pytest.approx(0.0)
-    )
+    assert schema(dict(_BATTERY_PARAMS_SUBMISSION))[
+        CONF_MAX_DISCHARGE_POWER
+    ] == pytest.approx(0.0)
 
 
 @pytest.mark.asyncio
 async def test_options_battery_params_scheme_accepts_zero_and_values() -> None:
     schema = await _render_options_battery_params({})
-    assert (
-        schema(_options_submission(0.0))[CONF_MAX_DISCHARGE_POWER]
-        == pytest.approx(0.0)
+    assert schema(_options_submission(0.0))[CONF_MAX_DISCHARGE_POWER] == pytest.approx(
+        0.0
     )
-    assert (
-        schema(_options_submission(3.5))[CONF_MAX_DISCHARGE_POWER]
-        == pytest.approx(3.5)
+    assert schema(_options_submission(3.5))[CONF_MAX_DISCHARGE_POWER] == pytest.approx(
+        3.5
     )
     # Frontend boxes may submit numeric strings; the selector coerces.
     data = _options_submission(None)
     data[CONF_MAX_DISCHARGE_POWER] = "4.0"
-    assert (
-        schema(data)[CONF_MAX_DISCHARGE_POWER] == pytest.approx(4.0)
-    )
+    assert schema(data)[CONF_MAX_DISCHARGE_POWER] == pytest.approx(4.0)
 
 
 @pytest.mark.asyncio
@@ -168,9 +159,8 @@ async def test_options_battery_params_scheme_rejects_negative_above_max() -> Non
 async def test_options_battery_params_presets_stored_value() -> None:
     """A pre-filled box keeps its stored value unless the user edits it."""
     schema = await _render_options_battery_params({CONF_MAX_DISCHARGE_POWER: 3.0})
-    assert (
-        schema(_options_submission(3.0))[CONF_MAX_DISCHARGE_POWER]
-        == pytest.approx(3.0)
+    assert schema(_options_submission(3.0))[CONF_MAX_DISCHARGE_POWER] == pytest.approx(
+        3.0
     )
 
 
@@ -178,9 +168,8 @@ async def test_options_battery_params_presets_stored_value() -> None:
 async def test_options_battery_params_default_ignores_legacy_max_sell_energy() -> None:
     """Legacy max_sell_energy keys are not read as defaults (no auto-copy)."""
     schema = await _render_options_battery_params({"max_sell_energy": 2.7})
-    assert (
-        schema(_options_submission(None))[CONF_MAX_DISCHARGE_POWER]
-        == pytest.approx(0.0)
+    assert schema(_options_submission(None))[CONF_MAX_DISCHARGE_POWER] == pytest.approx(
+        0.0
     )
 
 

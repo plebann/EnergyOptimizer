@@ -1,4 +1,5 @@
 """Selection of the Morning Charge Program Set from program start times."""
+
 from __future__ import annotations
 
 from datetime import UTC, datetime, time, timedelta

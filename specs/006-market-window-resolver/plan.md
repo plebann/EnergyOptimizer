@@ -136,9 +136,14 @@ return night.end_hour, day_buy.start_hour_or(self.windows.high_tariff_end.hour),
 
 # EveningSellStrategy
 ranked = self.windows.evening_sell
-current = ranked.secondary if (ranked.secondary and not self._is_primary) else ranked.primary
+current = (
+    ranked.secondary if (ranked.secondary and not self._is_primary) else ranked.primary
+)
 ok, details = resolve_arbitrage_margin_gate(
-    sell_price=current.price, min_arbitrage_price=..., buy_reference=self.windows.night_buy)
+    sell_price=current.price,
+    min_arbitrage_price=...,
+    buy_reference=self.windows.night_buy,
+)
 
 # ActionScheduler._handle_coordinator_update
 new = self._resolver.windows()
@@ -153,9 +158,14 @@ self._attr_available = not r.primary.is_fallback
 self._attr_native_value = f"{r.primary.start:%H:%M}"
 
 # test
-resolver = StaticMarketWindowResolver(market_windows(
-    evening_sell=RankedMarketWindow(primary=window(17, 18, price=1.20), secondary=window(19, 20, price=1.05)),
-    night_buy=window(22, 6, price=0.45, next_day=True)))
+resolver = StaticMarketWindowResolver(
+    market_windows(
+        evening_sell=RankedMarketWindow(
+            primary=window(17, 18, price=1.20), secondary=window(19, 20, price=1.05)
+        ),
+        night_buy=window(22, 6, price=0.45, next_day=True),
+    )
+)
 strategy = EveningSellStrategy(hass, entry_id="e1", margin=None, resolver=resolver)
 ```
 

@@ -1,4 +1,5 @@
 """Battery calculations for Energy Optimizer."""
+
 from __future__ import annotations
 
 from math import ceil, floor
@@ -10,12 +11,12 @@ CHARGE_TARGET_SAFETY_MARGIN = 1.0
 
 def soc_to_kwh(soc: float, capacity_ah: float, voltage: float) -> float:
     """Convert SOC percentage to kWh energy.
-    
+
     Args:
         soc: State of charge (%)
         capacity_ah: Battery capacity (Ah)
         voltage: Battery voltage (V)
-        
+
     Returns:
         Energy in kWh
     """
@@ -24,12 +25,12 @@ def soc_to_kwh(soc: float, capacity_ah: float, voltage: float) -> float:
 
 def kwh_to_soc(kwh: float, capacity_ah: float, voltage: float) -> float:
     """Convert kWh energy to SOC percentage.
-    
+
     Args:
         kwh: Energy (kWh)
         capacity_ah: Battery capacity (Ah)
         voltage: Battery voltage (V)
-        
+
     Returns:
         State of charge (%)
     """
@@ -72,19 +73,19 @@ def calculate_battery_space(
     current_soc: float, max_soc: float, capacity_ah: float, voltage: float
 ) -> float:
     """Calculate available battery space below maximum SOC.
-    
+
     Args:
         current_soc: Current state of charge (%)
         max_soc: Maximum allowed SOC (%)
         capacity_ah: Battery capacity (Ah)
         voltage: Battery voltage (V)
-        
+
     Returns:
         Available space for charging (kWh)
     """
     if current_soc >= max_soc:
         return 0.0
-    
+
     space_soc = max_soc - current_soc
     return soc_to_kwh(space_soc, capacity_ah, voltage)
 
@@ -109,9 +110,7 @@ def calculate_hourly_charge_capacity(
     soc = max(current_soc, 0.0)
     accepted_kwh = 0.0
     capacity_kwh = capacity_ah * voltage / 1000.0
-    current_limit_a = (
-        max(max_current_a, 0.0) if max_current_a is not None else None
-    )
+    current_limit_a = max(max_current_a, 0.0) if max_current_a is not None else None
 
     for upper_soc, profile_current_a in (
         (70.0, 32.0),
@@ -122,7 +121,11 @@ def calculate_hourly_charge_capacity(
         if target_soc <= soc:
             continue
 
-        current_a = min(profile_current_a, current_limit_a) if current_limit_a is not None else profile_current_a
+        current_a = (
+            min(profile_current_a, current_limit_a)
+            if current_limit_a is not None
+            else profile_current_a
+        )
         if current_a <= 0:
             return accepted_kwh
 
@@ -143,13 +146,13 @@ def calculate_usable_capacity(
     capacity_ah: float, voltage: float, min_soc: float, max_soc: float
 ) -> float:
     """Calculate usable battery capacity between min and max SOC.
-    
+
     Args:
         capacity_ah: Battery capacity (Ah)
         voltage: Battery voltage (V)
         min_soc: Minimum allowed SOC (%)
         max_soc: Maximum allowed SOC (%)
-        
+
     Returns:
         Usable capacity (kWh)
     """
@@ -342,11 +345,11 @@ def calculate_charge_current(
 
 def calculate_total_capacity(capacity_ah: float, voltage: float) -> float:
     """Calculate total battery capacity.
-    
+
     Args:
         capacity_ah: Battery capacity (Ah)
         voltage: Battery voltage (V)
-        
+
     Returns:
         Total capacity (kWh)
     """

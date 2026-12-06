@@ -1,4 +1,5 @@
 """Solar charge blocking decision logic."""
+
 from __future__ import annotations
 
 import logging
@@ -26,6 +27,7 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
 _LOGGER = logging.getLogger(__name__)
+
 
 async def _async_run_solar_charge_block(
     hass: HomeAssistant,

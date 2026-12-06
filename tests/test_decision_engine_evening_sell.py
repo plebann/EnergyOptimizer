@@ -1,4 +1,5 @@
 """Tests for evening sell decision engine logic."""
+
 from __future__ import annotations
 
 from dataclasses import replace
@@ -209,6 +210,7 @@ def _patch_common(monkeypatch: pytest.MonkeyPatch, outcomes: list) -> None:
         f"{SELL_BASE}.set_export_power",
         AsyncMock(),
     )
+
     class _StoreStub:
         def __init__(self, *_args, **_kwargs) -> None:
             pass
@@ -271,7 +273,11 @@ def _sell_request(surplus_kwh: float) -> SellRequest:
             scenario="Evening Peak Sell",
             action_type="sell",
             summary=f"Sell {surplus:.1f} kWh",
-            details={"target_soc": target, "surplus_kwh": surplus, "export_power_w": export},
+            details={
+                "target_soc": target,
+                "surplus_kwh": surplus,
+                "export_power_w": export,
+            },
         ),
         build_no_action_fn=lambda surplus: DecisionOutcome(
             scenario="Evening Peak Sell",
@@ -284,7 +290,9 @@ def _sell_request(surplus_kwh: float) -> SellRequest:
 
 
 @pytest.mark.asyncio
-async def test_evening_sell_high_sell_action_type(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_evening_sell_high_sell_action_type(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     config = _base_config()
     states = _base_states()
     hass = _setup_hass(config, states)
@@ -335,7 +343,9 @@ async def test_evening_sell_uses_next_day_qualifying_buy_hour(
 
     local_now = datetime(2026, 2, 24, 17, tzinfo=UTC)
     monkeypatch.setattr(f"{EVENING}.dt_util.as_local", lambda _dt: local_now)
-    monkeypatch.setattr(f"{EVENING}.get_buy_price_payload", lambda *args, **kwargs: [{}])
+    monkeypatch.setattr(
+        f"{EVENING}.get_buy_price_payload", lambda *args, **kwargs: [{}]
+    )
     bounds: dict[str, object] = {}
 
     def _find(_prices, _entity_id, **kwargs):
@@ -357,10 +367,18 @@ async def test_evening_sell_uses_next_day_qualifying_buy_hour(
         return 1.0, {}
 
     monkeypatch.setattr(f"{EVENING}.get_heat_pump_forecast_window", _hp)
-    monkeypatch.setattr(f"{EVENING}.get_pv_forecast_window", lambda *args, **kwargs: (2.0, {}))
-    monkeypatch.setattr(f"{EVENING}.calculate_losses", lambda *args, **kwargs: (0.0, 0.0))
-    monkeypatch.setattr(f"{EVENING}.calculate_battery_reserve", lambda *args, **kwargs: 10.0)
-    monkeypatch.setattr(f"{EVENING}.calculate_surplus_energy", lambda *args, **kwargs: 5.0)
+    monkeypatch.setattr(
+        f"{EVENING}.get_pv_forecast_window", lambda *args, **kwargs: (2.0, {})
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.calculate_losses", lambda *args, **kwargs: (0.0, 0.0)
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.calculate_battery_reserve", lambda *args, **kwargs: 10.0
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.calculate_surplus_energy", lambda *args, **kwargs: 5.0
+    )
 
     await async_run_evening_sell(hass, entry_id="entry-1", margin=1.0)
 
@@ -389,7 +407,9 @@ async def test_evening_sell_without_qualifying_buy_hour_keeps_reserve_to_night_b
     outcomes: list = []
     _patch_common(monkeypatch, outcomes)
     monkeypatch.setattr(f"{EVENING}.dt_util.as_local", lambda _dt: _NOW)
-    monkeypatch.setattr(f"{EVENING}.get_buy_price_payload", lambda *args, **kwargs: [{}])
+    monkeypatch.setattr(
+        f"{EVENING}.get_buy_price_payload", lambda *args, **kwargs: [{}]
+    )
     monkeypatch.setattr(
         f"{EVENING}.find_first_arbitrage_buy_hour",
         lambda *args, **kwargs: ArbitrageBuyHourResult(
@@ -403,10 +423,18 @@ async def test_evening_sell_without_qualifying_buy_hour_keeps_reserve_to_night_b
         return 1.0, {}
 
     monkeypatch.setattr(f"{EVENING}.get_heat_pump_forecast_window", _hp)
-    monkeypatch.setattr(f"{EVENING}.get_pv_forecast_window", lambda *args, **kwargs: (2.0, {}))
-    monkeypatch.setattr(f"{EVENING}.calculate_losses", lambda *args, **kwargs: (0.0, 0.0))
-    monkeypatch.setattr(f"{EVENING}.calculate_battery_reserve", lambda *args, **kwargs: 10.0)
-    monkeypatch.setattr(f"{EVENING}.calculate_surplus_energy", lambda *args, **kwargs: 5.0)
+    monkeypatch.setattr(
+        f"{EVENING}.get_pv_forecast_window", lambda *args, **kwargs: (2.0, {})
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.calculate_losses", lambda *args, **kwargs: (0.0, 0.0)
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.calculate_battery_reserve", lambda *args, **kwargs: 10.0
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.calculate_surplus_energy", lambda *args, **kwargs: 5.0
+    )
 
     await async_run_evening_sell(hass, entry_id="entry-1", margin=1.0)
 
@@ -437,7 +465,9 @@ async def test_evening_sell_in_active_low_tariff_searches_from_the_sell_window_e
     outcomes: list = []
     _patch_common(monkeypatch, outcomes)
     monkeypatch.setattr(f"{EVENING}.dt_util.as_local", lambda _dt: _NOW)
-    monkeypatch.setattr(f"{EVENING}.get_buy_price_payload", lambda *args, **kwargs: [{}])
+    monkeypatch.setattr(
+        f"{EVENING}.get_buy_price_payload", lambda *args, **kwargs: [{}]
+    )
     bounds: dict[str, object] = {}
 
     def _find(_prices, _entity_id, **kwargs):
@@ -452,7 +482,9 @@ async def test_evening_sell_in_active_low_tariff_searches_from_the_sell_window_e
         return 1.0, {}
 
     monkeypatch.setattr(f"{EVENING}.get_heat_pump_forecast_window", _hp)
-    monkeypatch.setattr(f"{EVENING}.calculate_battery_reserve", lambda *args, **kwargs: 10.0)
+    monkeypatch.setattr(
+        f"{EVENING}.calculate_battery_reserve", lambda *args, **kwargs: 10.0
+    )
     surplus_inputs: dict[str, float] = {}
 
     def _surplus(reserve, required, pv):
@@ -481,15 +513,23 @@ def _patch_no_pv_sufficiency(
         return 1.0, {}
 
     monkeypatch.setattr(f"{EVENING}.dt_util.as_local", lambda _dt: _NOW)
-    monkeypatch.setattr(f"{EVENING}.get_buy_price_payload", lambda *args, **kwargs: [{}])
+    monkeypatch.setattr(
+        f"{EVENING}.get_buy_price_payload", lambda *args, **kwargs: [{}]
+    )
     monkeypatch.setattr(
         f"{EVENING}.find_first_arbitrage_buy_hour",
         MagicMock(side_effect=AssertionError("no arbitrage search expected")),
     )
     monkeypatch.setattr(f"{EVENING}.get_heat_pump_forecast_window", _hp)
-    monkeypatch.setattr(f"{EVENING}.get_pv_forecast_window", lambda *args, **kwargs: (2.0, {}))
-    monkeypatch.setattr(f"{EVENING}.calculate_losses", lambda *args, **kwargs: (0.0, 0.0))
-    monkeypatch.setattr(f"{EVENING}.calculate_battery_reserve", lambda *args, **kwargs: 12.0)
+    monkeypatch.setattr(
+        f"{EVENING}.get_pv_forecast_window", lambda *args, **kwargs: (2.0, {})
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.calculate_losses", lambda *args, **kwargs: (0.0, 0.0)
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.calculate_battery_reserve", lambda *args, **kwargs: 12.0
+    )
     monkeypatch.setattr(
         f"{EVENING}.calculate_sufficiency_window",
         lambda **kwargs: (9.0, 8.0, 1.0, 13, False),
@@ -705,7 +745,11 @@ async def test_evening_sell_skips_when_tomorrow_morning_price_is_higher(
     config = _base_config()
     config[CONF_BUY_PRICE_SENSOR] = "sensor.buy_price"
     states = _base_states()
-    hass = _setup_hass(config, states, windows=_windows(primary_price=700.0, tomorrow_morning_price=750.0))
+    hass = _setup_hass(
+        config,
+        states,
+        windows=_windows(primary_price=700.0, tomorrow_morning_price=750.0),
+    )
     outcomes: list = []
     _patch_common(monkeypatch, outcomes)
 
@@ -737,7 +781,9 @@ async def test_evening_sell_skips_when_tomorrow_morning_price_is_higher(
 
 
 @pytest.mark.asyncio
-async def test_evening_sell_surplus_sell_success(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_evening_sell_surplus_sell_success(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     config = _base_config()
     states = _base_states()
     hass = _setup_hass(config, states, windows=_windows(primary_price=350.0))
@@ -834,7 +880,9 @@ async def test_evening_sell_no_action_when_battery_energy_below_floor(
     assert outcomes[-1].reason == "insufficient battery energy above minimum SOC"
     assert outcomes[-1].details["safety_soc_floor"] == 18.0
     assert outcomes[-1].details["floored_raw_target_soc"] == 9.0
-    assert outcomes[-1].details["required_battery_energy_dc_kwh"] == pytest.approx(2.222)
+    assert outcomes[-1].details["required_battery_energy_dc_kwh"] == pytest.approx(
+        2.222
+    )
     # Infeasible sell: no inverter write of any regulator kind, no restore payload.
     assert set_work_mode.await_count == 0
     assert set_program_soc.await_count == 0
@@ -844,7 +892,9 @@ async def test_evening_sell_no_action_when_battery_energy_below_floor(
 
 
 @pytest.mark.asyncio
-async def test_evening_sell_surplus_sell_no_surplus(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_evening_sell_surplus_sell_no_surplus(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     config = _base_config()
     states = _base_states()
     hass = _setup_hass(config, states, windows=_windows(primary_price=350.0))
@@ -939,10 +989,18 @@ async def test_evening_sell_max_discharge_power_clamp(
         return 0.0, {}
 
     monkeypatch.setattr(f"{EVENING}.get_heat_pump_forecast_window", _hp)
-    monkeypatch.setattr(f"{EVENING}.get_pv_forecast_window", lambda *args, **kwargs: (2.0, {}))
-    monkeypatch.setattr(f"{EVENING}.calculate_losses", lambda *args, **kwargs: (0.0, 0.0))
-    monkeypatch.setattr(f"{EVENING}.calculate_battery_reserve", lambda *args, **kwargs: 10.0)
-    monkeypatch.setattr(f"{EVENING}.calculate_surplus_energy", lambda reserve, required, pv: 7.0)
+    monkeypatch.setattr(
+        f"{EVENING}.get_pv_forecast_window", lambda *args, **kwargs: (2.0, {})
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.calculate_losses", lambda *args, **kwargs: (0.0, 0.0)
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.calculate_battery_reserve", lambda *args, **kwargs: 10.0
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.calculate_surplus_energy", lambda reserve, required, pv: 7.0
+    )
 
     # P_dc = 3.0 kW => max_sell = 3.0 * 0.9 * 1.0 - 0 = 2.7 kWh (surplus 7.0 clamped)
     config[CONF_MAX_DISCHARGE_POWER] = 3.0
@@ -982,10 +1040,18 @@ async def test_evening_sell_dc_limit_insufficient_no_action(
         return 2.0, {}
 
     monkeypatch.setattr(f"{EVENING}.get_heat_pump_forecast_window", _hp)
-    monkeypatch.setattr(f"{EVENING}.get_pv_forecast_window", lambda *args, **kwargs: (2.0, {}))
-    monkeypatch.setattr(f"{EVENING}.calculate_losses", lambda *args, **kwargs: (0.0, 0.0))
-    monkeypatch.setattr(f"{EVENING}.calculate_battery_reserve", lambda *args, **kwargs: 10.0)
-    monkeypatch.setattr(f"{EVENING}.calculate_surplus_energy", lambda reserve, required, pv: 7.0)
+    monkeypatch.setattr(
+        f"{EVENING}.get_pv_forecast_window", lambda *args, **kwargs: (2.0, {})
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.calculate_losses", lambda *args, **kwargs: (0.0, 0.0)
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.calculate_battery_reserve", lambda *args, **kwargs: 10.0
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.calculate_surplus_energy", lambda reserve, required, pv: 7.0
+    )
 
     config[CONF_MAX_DISCHARGE_POWER] = 1.0
     await async_run_evening_sell(hass, entry_id="entry-1", margin=1.0)
@@ -1002,7 +1068,10 @@ async def test_evening_sell_a_first_splits_primary_then_secondary(
     config[CONF_MAX_EXPORT_POWER] = 9000
     states = _base_states()
     states["sensor.pv_today"] = "20"
-    hass = _setup_hass(config, states, windows=_windows(
+    hass = _setup_hass(
+        config,
+        states,
+        windows=_windows(
             primary_hour=18,
             secondary_hour=19,
             secondary_price=600.0,
@@ -1015,7 +1084,9 @@ async def test_evening_sell_a_first_splits_primary_then_secondary(
     async def _compute_base(self):
         return _sell_request(12.0 if self._is_primary else 3.0)
 
-    monkeypatch.setattr(f"{EVENING}.EveningSellStrategy._compute_base_evaluation", _compute_base)
+    monkeypatch.setattr(
+        f"{EVENING}.EveningSellStrategy._compute_base_evaluation", _compute_base
+    )
     _CountingStoreStub.save_calls = []
     _CountingStoreStub.load_data = None
     monkeypatch.setattr(f"{SELL_BASE}.Store", _CountingStoreStub)
@@ -1034,7 +1105,10 @@ async def test_evening_sell_b_first_sells_only_overflow_before_primary_window(
     config[CONF_MAX_EXPORT_POWER] = 9000
     states = _base_states()
     states["sensor.pv_today"] = "20"
-    hass = _setup_hass(config, states, windows=_windows(
+    hass = _setup_hass(
+        config,
+        states,
+        windows=_windows(
             primary_hour=19,
             secondary_hour=18,
             secondary_price=600.0,
@@ -1049,7 +1123,9 @@ async def test_evening_sell_b_first_sells_only_overflow_before_primary_window(
             return _sell_request(12.0)
         return _sell_request(9.0)
 
-    monkeypatch.setattr(f"{EVENING}.EveningSellStrategy._compute_base_evaluation", _compute_base)
+    monkeypatch.setattr(
+        f"{EVENING}.EveningSellStrategy._compute_base_evaluation", _compute_base
+    )
     _CountingStoreStub.save_calls = []
     _CountingStoreStub.load_data = None
     monkeypatch.setattr(f"{SELL_BASE}.Store", _CountingStoreStub)
@@ -1068,7 +1144,10 @@ async def test_evening_sell_second_window_early_exit_restores_active_sell(
     config[CONF_MAX_EXPORT_POWER] = 9000
     config[CONF_BUY_PRICE_SENSOR] = "sensor.buy_price"
     states = _base_states()
-    hass = _setup_hass(config, states, windows=_windows(
+    hass = _setup_hass(
+        config,
+        states,
+        windows=_windows(
             primary_hour=18,
             secondary_hour=19,
             secondary_price=400.0,
@@ -1081,7 +1160,9 @@ async def test_evening_sell_second_window_early_exit_restores_active_sell(
     async def _compute_base(self):
         return _sell_request(8.0)
 
-    monkeypatch.setattr(f"{EVENING}.EveningSellStrategy._compute_base_evaluation", _compute_base)
+    monkeypatch.setattr(
+        f"{EVENING}.EveningSellStrategy._compute_base_evaluation", _compute_base
+    )
 
     restore_mock = AsyncMock()
     monkeypatch.setattr(f"{EVENING}.async_handle_sell_restore", restore_mock)
@@ -1100,7 +1181,10 @@ async def test_evening_sell_second_window_zero_surplus_restores_active_sell(
     config = _base_config()
     config[CONF_MAX_EXPORT_POWER] = 9000
     states = _base_states()
-    hass = _setup_hass(config, states, windows=_windows(
+    hass = _setup_hass(
+        config,
+        states,
+        windows=_windows(
             primary_hour=18,
             secondary_hour=19,
             secondary_price=600.0,
@@ -1121,7 +1205,9 @@ async def test_evening_sell_second_window_zero_surplus_restores_active_sell(
             details={},
         )
 
-    monkeypatch.setattr(f"{EVENING}.EveningSellStrategy._compute_base_evaluation", _compute_base)
+    monkeypatch.setattr(
+        f"{EVENING}.EveningSellStrategy._compute_base_evaluation", _compute_base
+    )
 
     restore_mock = AsyncMock()
     monkeypatch.setattr(f"{EVENING}.async_handle_sell_restore", restore_mock)
@@ -1146,7 +1232,9 @@ async def test_evening_sell_reads_one_snapshot_per_run(
     async def _compute_base(self):
         return _sell_request(2.0)
 
-    monkeypatch.setattr(f"{EVENING}.EveningSellStrategy._compute_base_evaluation", _compute_base)
+    monkeypatch.setattr(
+        f"{EVENING}.EveningSellStrategy._compute_base_evaluation", _compute_base
+    )
     strategy = EveningSellStrategy(
         hass, entry_id="entry-1", margin=1.0, resolver=resolver
     )

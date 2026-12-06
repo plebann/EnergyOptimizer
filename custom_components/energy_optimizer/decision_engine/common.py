@@ -1,4 +1,5 @@
 """Shared helpers for decision engine modules."""
+
 from __future__ import annotations
 
 import dataclasses
@@ -267,7 +268,9 @@ async def gather_forecasts(
 def compute_sufficiency(
     forecasts: ForecastData,
     *,
-    calculator: Callable[..., tuple[float, float, float, int, bool]] = calculate_sufficiency_window,
+    calculator: Callable[
+        ..., tuple[float, float, float, int, bool]
+    ] = calculate_sufficiency_window,
 ) -> SufficiencyResult:
     """Compute sufficiency window from gathered forecasts."""
     (
@@ -569,7 +572,9 @@ def mark_secure_energy(
     target. Inverter writes are not changed here.
     """
     outcome.action_type = "secure_energy"
-    outcome.summary = f"Energy reserve secured at {target_soc:.0f}% without grid charging"
+    outcome.summary = (
+        f"Energy reserve secured at {target_soc:.0f}% without grid charging"
+    )
     outcome.details.update(
         {
             "result": outcome.summary,

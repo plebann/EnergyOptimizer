@@ -1,4 +1,5 @@
 """Morning Charge Completion returns each program to its Normal SOC Target."""
+
 from __future__ import annotations
 
 from datetime import timedelta
@@ -165,7 +166,9 @@ async def test_failed_charge_current_reset_is_retried_without_programs(
     )
 
     assert completion["reschedule"].await_args.kwargs["restore_targets"] == {}
-    assert completion["log"].await_args.args[2].action_type == "charge_completion_failed"
+    assert (
+        completion["log"].await_args.args[2].action_type == "charge_completion_failed"
+    )
     assert store.removed is False
 
 
@@ -240,7 +243,9 @@ async def test_failed_program_is_retried_alone_without_rolling_back_the_others(
     kwargs = completion["reschedule"].await_args.kwargs
     assert kwargs["restore_targets"] == {"number.p1_soc": 15.0}
     assert kwargs["complete_at"] == now + timedelta(minutes=5)
-    assert completion["log"].await_args.args[2].action_type == "charge_completion_failed"
+    assert (
+        completion["log"].await_args.args[2].action_type == "charge_completion_failed"
+    )
     assert store.removed is False
 
 
@@ -292,7 +297,7 @@ async def test_schedule_persists_the_restore_targets_in_the_plan(
     hass = _hass({})
     monkeypatch.setattr(charge_completion, "_store", lambda *_args: store)
     monkeypatch.setattr(
-        charge_completion, "async_track_point_in_time", lambda *_a: (lambda: None)
+        charge_completion, "async_track_point_in_time", lambda *_a: lambda: None
     )
     end = dt_util.now() + timedelta(hours=3)
 
@@ -448,7 +453,9 @@ async def test_recovery_waits_for_a_running_morning_charge(
     monkeypatch.setattr(
         charge_completion,
         "_store",
-        lambda _hass, _entry, charge_type: store if charge_type == "morning" else _Store(),
+        lambda _hass, _entry, charge_type: (
+            store if charge_type == "morning" else _Store()
+        ),
     )
     hass = _hass({})
     entry = _entry({})
