@@ -38,6 +38,8 @@ from ..const import (
     CONF_PROG6_TIME_START_ENTITY,
     CONF_PV_FORECAST_TOMORROW,
     CONF_PV_FORECAST_REMAINING,
+    EVENING_BEHAVIOR_PREPARE_HOUR,
+    EVENING_BEHAVIOR_PREPARE_MINUTE,
     NIGHT_BUY_WINDOW_START_HOUR,
 )
 from ..controllers.inverter import (
@@ -75,6 +77,8 @@ from ..service_handlers.charge_completion import (
     async_schedule_charge_completion,
     async_clear_charge_completion,
     async_load_charge_completion_plan,
+    async_take_charge_current,
+    get_charge_completion_plan,
     morning_charge_lock,
     plan_restore_targets,
 )
@@ -270,14 +274,21 @@ class MorningChargeStrategy(BaseChargeStrategy):
             if end <= night.end:
                 end += timedelta(days=1)
         # Evening Behavior owns Programs 6, 1 and 2 from 22:00: an extended
-        # horizon is neither priced nor held past it.
+        # horizon is not priced past it, and its hold ends just before Evening
+        # Behavior runs, so the completion cannot overwrite what that writes.
         evening = night.end.replace(
             hour=NIGHT_BUY_WINDOW_START_HOUR, minute=0, second=0, microsecond=0
         )
         if evening <= night.end:
             evening += timedelta(days=1)
         end = min(end, evening)
-        self._demand_window_end = end
+        self._demand_window_end = min(
+            end,
+            evening.replace(
+                hour=EVENING_BEHAVIOR_PREPARE_HOUR,
+                minute=EVENING_BEHAVIOR_PREPARE_MINUTE,
+            ),
+        )
         prices = get_buy_price_payload(
             self.hass, self.config, entry_id=self.entry.entry_id
         )
@@ -484,12 +495,22 @@ class MorningChargeStrategy(BaseChargeStrategy):
             return {str(entity): float(self.config.get(CONF_MIN_SOC, 15))}
         return plan_restore_targets(plan)
 
+    def _baseline(self, program: _ProgramTarget) -> float:
+        """Return the SOC a program goes back to after this run.
+
+        A program still held by Afternoon Charge reads its temporary target
+        now; the value Afternoon Charge recorded for it is the normal one.
+        """
+        plan = get_charge_completion_plan(self.hass, self.entry, "afternoon")
+        held = plan_restore_targets(plan) if plan else {}
+        return held.get(program.soc_entity, program.value)
+
     async def _persist_baselines(self, to_write: list[_ProgramTarget]) -> None:
         """Store each program's current SOC as its restore target before writing."""
         self._recorded_before = await self._load_recorded_targets()
         targets = dict(self._recorded_before)
         for program in to_write:
-            targets.setdefault(program.soc_entity, program.value)
+            targets.setdefault(program.soc_entity, self._baseline(program))
         window_start, window_end = self._resolve_completion_window()
         await async_schedule_charge_completion(
             self.hass,
@@ -565,7 +586,7 @@ class MorningChargeStrategy(BaseChargeStrategy):
                 continue
             if program.soc_entity in written or self._running_from_grid:
                 # A held program already at the target keeps that value.
-                restore_targets[program.soc_entity] = program.value
+                restore_targets[program.soc_entity] = self._baseline(program)
             else:
                 restore_targets[program.soc_entity] = self.bc.min_soc
         restore_targets = {
@@ -611,6 +632,7 @@ class MorningChargeStrategy(BaseChargeStrategy):
                 await self._rollback_temporary_program_soc()
                 await self._log_write_failure(str(err))
                 return None
+            await async_take_charge_current(self.hass, self.entry, "morning")
             entities_changed.append(
                 {"entity_id": str(grid_charge_current_entity), "value": action.charge_current}
             )

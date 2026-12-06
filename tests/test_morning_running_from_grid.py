@@ -278,10 +278,14 @@ def test_average_buy_price_rejects_an_hour_with_missing_quarter_hours() -> None:
 
 
 @pytest.mark.asyncio
-async def test_extended_horizon_hold_ends_at_22(
-    _schedule_completion: AsyncMock,
+async def test_extended_horizon_hold_ends_before_evening_behavior(
+    _schedule_completion: AsyncMock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """From 22:00 Evening Behavior owns Programs 6, 1 and 2 again."""
+    """Evening Behavior writes Programs 6, 1 and 2 at 21:59:01.
+
+    Program 5 is still held by Afternoon Charge and returns to the value that
+    charge recorded, not to the held one read now.
+    """
     prices = [
         {
             "time": datetime.combine(TOMORROW, time(hour), tzinfo=TZ).isoformat(),
@@ -299,13 +303,41 @@ async def test_extended_horizon_hold_ends_at_22(
     coordinator = MagicMock()
     coordinator.data = {"price_payloads": {BUY_SENSOR: {"prices": prices}}}
     hass.data[DOMAIN]["entry-1"]["coordinator"] = coordinator
+    hass.data[DOMAIN]["entry-1"]["charge_completion_plans"] = {
+        "afternoon": {"programs": [{"entity_id": "number.prog5_soc", "soc": 12}]}
+    }
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.decision_engine.morning_charge."
+        "async_take_charge_current",
+        AsyncMock(),
+    )
 
     await async_run_morning_charge(hass, entry_id="entry-1", margin=1.0)
 
     assert _action_type(hass) == "running_from_grid"
-    assert _schedule_completion.call_args.kwargs["complete_at"] == datetime.combine(
-        TOMORROW, time(22), tzinfo=TZ
+    plan = _schedule_completion.call_args.kwargs
+    assert plan["complete_at"] == datetime.combine(TOMORROW, time(21, 59), tzinfo=TZ)
+    assert plan["restore_targets"]["number.prog5_soc"] == 12.0
+    assert plan["restore_targets"]["number.prog4_soc"] == 10.0
+
+
+@pytest.mark.asyncio
+async def test_charging_takes_the_charge_current_from_afternoon_charge(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An Afternoon hold completion due at 22:00 must not stop this charge."""
+    take = AsyncMock()
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.decision_engine.morning_charge."
+        "async_take_charge_current",
+        take,
     )
+    hass = _setup(_prices(0.9))
+
+    await async_run_morning_charge(hass, entry_id="entry-1", margin=1.0)
+
+    assert _action_type(hass) == "charge"
+    assert take.await_args.args[2] == "morning"
 
 
 @pytest.mark.parametrize(

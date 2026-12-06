@@ -11,6 +11,7 @@ from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.energy_optimizer.const import (
     CONF_BUY_PRICE_SENSOR,
+    CONF_GRID_CHARGE_CURRENT_ENTITY,
     CONF_PROG5_SOC_ENTITY,
     DEFAULT_MIN_SOC_PV,
     DOMAIN,
@@ -442,6 +443,125 @@ async def test_afternoon_completion_failure_is_retried_as_afternoon(
     assert reschedule.await_args.kwargs["charge_type"] == "afternoon"
     assert reschedule.await_args.kwargs["restore_targets"] == {"number.p4_soc": 20.0}
     assert audit_triggers == ["scheduler:afternoon_charge_completion"]
+
+
+def _held_plan(**extra: object) -> dict:
+    return {
+        "charge_type": "afternoon",
+        "complete_at": HOLD_END.isoformat(),
+        "window_start": HOLD_END.isoformat(),
+        "window_end": HOLD_END.isoformat(),
+        "programs": [{"entity_id": "number.p4_soc", "soc": 20}],
+        **extra,
+    }
+
+
+@pytest.mark.asyncio
+async def test_taking_the_charge_current_marks_the_other_pending_plan(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = _Store()
+    monkeypatch.setattr(charge_completion, "_store", lambda *_args: store)
+    hass = _completion_hass({})
+    plan = _held_plan()
+    hass.data[DOMAIN]["entry-1"]["charge_completion_plans"] = {"afternoon": plan}
+
+    await charge_completion.async_take_charge_current(hass, _entry({}), "morning")
+
+    assert store.saved["charge_current_released"] is True
+    assert plan["charge_current_released"] is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("released", "zeroed"), [(True, 0), (False, 1)])
+async def test_completion_leaves_a_charge_current_the_other_charge_took(
+    monkeypatch: pytest.MonkeyPatch, released: bool, zeroed: int
+) -> None:
+    """Morning Charge started at 22:00, before this 22:00 completion ran."""
+    store = _Store(_held_plan(charge_current_released=released))
+    set_soc = AsyncMock()
+    set_current = AsyncMock()
+    monkeypatch.setattr(charge_completion, "_store", lambda *_args: store)
+    monkeypatch.setattr(charge_completion, "set_program_soc", set_soc)
+    monkeypatch.setattr(charge_completion, "set_charge_current", set_current)
+    monkeypatch.setattr(charge_completion, "log_decision_unified", AsyncMock())
+    monkeypatch.setattr(charge_completion, "active_decision_audit", _audit)
+    hass = _completion_hass({"number.p4_soc": "50"})
+    entry = _entry({CONF_GRID_CHARGE_CURRENT_ENTITY: "number.grid_charge_current"})
+
+    await charge_completion.async_handle_charge_completion(hass, entry, "afternoon")
+
+    assert set_current.await_count == zeroed
+    assert set_soc.await_args.args[1:3] == ("number.p4_soc", 20.0)
+    assert store.removed is True
+
+
+@pytest.mark.asyncio
+async def test_failed_completion_retry_keeps_the_released_charge_current(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The retry five minutes later must not stop the other charge either."""
+    store = _Store(_held_plan(charge_current_released=True))
+    reschedule = AsyncMock()
+    monkeypatch.setattr(charge_completion, "_store", lambda *_args: store)
+    monkeypatch.setattr(
+        charge_completion,
+        "set_program_soc",
+        AsyncMock(side_effect=HomeAssistantError("write failed")),
+    )
+    monkeypatch.setattr(charge_completion, "set_charge_current", AsyncMock())
+    monkeypatch.setattr(charge_completion, "log_decision_unified", AsyncMock())
+    monkeypatch.setattr(charge_completion, "active_decision_audit", _audit)
+    monkeypatch.setattr(
+        charge_completion, "async_schedule_charge_completion", reschedule
+    )
+    hass = _completion_hass({"number.p4_soc": "50"})
+
+    await charge_completion.async_handle_charge_completion(
+        hass, _entry({}), "afternoon"
+    )
+
+    assert reschedule.await_args.kwargs["charge_current_released"] is True
+
+
+@pytest.mark.asyncio
+async def test_charging_takes_the_charge_current_from_morning_charge(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A Morning Charge completion retried during the Day Buy Window must not stop it."""
+    take = AsyncMock()
+    monkeypatch.setattr(f"{_AFTERNOON_MODULE}.async_take_charge_current", take)
+
+    hass, _schedule = await _run(0.9)
+
+    assert _action_type(hass) == "charge"
+    assert take.await_args.args[2] == "afternoon"
+
+
+@pytest.mark.asyncio
+async def test_evening_behavior_waits_for_a_charge_completion(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A hold completion at 21:59:00 finishes before Evening Behavior writes."""
+    from custom_components.energy_optimizer.decision_engine import evening_behavior
+
+    run = AsyncMock()
+    hass = _completion_hass({})
+    entry = _entry({})
+    monkeypatch.setattr(evening_behavior, "resolve_entry", lambda *_args: entry)
+    monkeypatch.setattr(evening_behavior, "market_window_resolver", MagicMock())
+    monkeypatch.setattr(evening_behavior, "active_decision_audit", _audit)
+    monkeypatch.setattr(evening_behavior, "_async_run_evening_behavior", run)
+
+    async with charge_completion.morning_charge_lock(hass, entry):
+        task = asyncio.ensure_future(
+            evening_behavior.async_run_evening_behavior(hass, entry_id="entry-1")
+        )
+        await asyncio.sleep(0)
+        run.assert_not_awaited()
+    await task
+
+    run.assert_awaited_once()
 
 
 @pytest.mark.asyncio

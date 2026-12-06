@@ -189,7 +189,8 @@ definiuje `CONTEXT.md`.
 - **Demand Window** = horyzont prognozy tej decyzji: od końca
   `night_buy_next_window` do końca horyzontu zapotrzebowania, nie dalej
   niż do 22:00 — od 22:00 Programami 6, 1 i 2 zarządza Evening Behavior,
-  więc rozszerzony horyzont nie jest ani wyceniany, ani zamrażany po 22:00.
+  więc rozszerzony horyzont nie jest wyceniany po 22:00, a jego zamrożenie
+  kończy się o 21:59, tuż przed uruchomieniem Evening Behavior (21:59:01).
 - **Demand Window Price** = zwykła średnia godzinowych cen zakupu
   (`buy_price_sensor`) z tego okresu; cena każdej godziny jest najpierw
   uśredniana z jej punktów. Godzina musi mieć jeden punkt o :00 albo
@@ -223,6 +224,10 @@ liczony na okno nocne i ustawiany jak zwykle, a programy trzymają cel
 **Zakończenie.** Na końcu Demand Window (a nie na końcu okna nocnego) jedno
 zakończenie przywraca każdemu programowi jego **Normal SOC Target** i zeruje
 prąd ładowania. Nie dochodzi żadna dodatkowa akcja w ciągu dnia.
+Prąd ładowania należy do ładowania, które zapisało go jako ostatnie: jeśli
+po Morning Charge prąd ustawił Afternoon Charge, zakończenie Morning Charge
+(także ponawiane po błędzie) już go nie zeruje. Program nadal trzymany
+przez Afternoon Charge wraca do wartości zapisanej przez Afternoon Charge.
 
 **Sprzedaż w trakcie zamrożenia.** Morning Sell może sprzedawać; jeśli jego
 program jest objęty oczekującym planem zakończenia, po sprzedaży SOC tego

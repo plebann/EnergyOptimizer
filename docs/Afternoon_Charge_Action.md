@@ -286,6 +286,11 @@ Dodatkowo:
 - Akcja i jej zakończenie wykonują się pod blokadą wspólną z Morning Charge
   i jego zakończeniem, więc ręczne i zaplanowane uruchomienia oraz
   zakończenie Morning Charge na początku `day_buy_window` nie nakładają się.
+  Tę samą blokadę bierze Evening Behavior.
+- Prąd ładowania należy do ładowania, które zapisało go jako ostatnie:
+  gdy Morning Charge startuje o 22:00 i ustawia prąd, zakończenie
+  zamrożenia Afternoon Charge o 22:00 przywraca Programy 4 i 5, ale prądu
+  już nie zeruje.
 
 ## Zakończenie akcji (reset)
 

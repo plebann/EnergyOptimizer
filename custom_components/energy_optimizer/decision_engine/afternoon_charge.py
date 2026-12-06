@@ -50,6 +50,7 @@ from ..service_handlers.charge_completion import (
     async_clear_charge_completion,
     async_load_charge_completion_plan,
     async_schedule_charge_completion,
+    async_take_charge_current,
     get_charge_completion_plan,
     plan_restore_targets,
 )
@@ -337,6 +338,8 @@ class AfternoonChargeStrategy(BaseChargeStrategy):
         if self._purchase_blocked:
             await self._schedule_hold_completion()
         entities_changed = await super()._apply_charge_action(action)
+        if entities_changed is not None:
+            await async_take_charge_current(self.hass, self.entry, "afternoon")
         if entities_changed is None or self._prog5_before is None:
             return entities_changed
         prog5_entity, prog5_soc = self._prog5_before
@@ -382,6 +385,7 @@ class AfternoonChargeStrategy(BaseChargeStrategy):
             window_end=window_end,
             window_source=plan.get("window_source"),
             restore_targets=plan_restore_targets(plan) or None,
+            charge_current_released=bool(plan.get("charge_current_released")),
         )
 
     async def _rollback_hold_writes(
