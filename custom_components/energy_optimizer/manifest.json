@@ -1,13 +1,13 @@
 {
   "domain": "energy_optimizer",
   "name": "Energy Optimizer",
+  "after_dependencies": ["heat_pump_predictor", "rce_pse", "solarman", "solcast_solar"],
   "codeowners": ["@plebann"],
   "config_flow": true,
   "documentation": "https://github.com/plebann/EnergyOptimizer",
-  "issue_tracker": "https://github.com/plebann/EnergyOptimizer/issues",
   "integration_type": "hub",
   "iot_class": "calculated",
+  "issue_tracker": "https://github.com/plebann/EnergyOptimizer/issues",
   "requirements": [],
-  "version": "0.0.0",
-  "after_dependencies": ["heat_pump_predictor", "rce_pse", "solarman", "solcast_solar"]
+  "version": "0.0.0"
 }
