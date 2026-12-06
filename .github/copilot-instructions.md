@@ -118,6 +118,7 @@ Ensure:
 - Use `get_float_state_info()` when logic should degrade gracefully instead of failing hard.
 - For missing or invalid optional sensors, prefer safe no-op or disabling only the dependent feature instead of breaking the whole decision flow.
 - Keep business guards in decision-engine functions so the same protections apply to both scheduler triggers and manual service calls.
+- A change that writes a program SOC, the grid charge current or another shared inverter control names every other writer of that control and when each runs, and updates the tables in `docs/EnergyOptimizer_Architecture.md` §5.2. Check the retry five minutes after a failed completion too.
 - Use `_schedule_*` methods for time-based or dynamically re-scheduled listeners.
 - For simple state-change listeners created with `async_track_state_change_event(...)`, registering them inline in scheduler `start()` is acceptable and preferred when no time recalculation is needed.
 - For diagnostic sensors, keep `native_value` light and put rich snapshots in `extra_state_attributes`.
