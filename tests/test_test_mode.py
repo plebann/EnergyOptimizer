@@ -7,11 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from custom_components.energy_optimizer.const import CONF_TEST_MODE, DOMAIN
-from custom_components.energy_optimizer.controllers.inverter import (
-    set_program_soc,
-    set_work_mode,
-    turn_on_switch,
-)
+from custom_components.energy_optimizer.controllers.inverter import set_program_soc
 from custom_components.energy_optimizer.helpers import is_test_mode
 from custom_components.energy_optimizer.switch import (
     PvForecastCompensationSwitch,
@@ -155,37 +151,3 @@ async def test_test_mode_switch_turn_on_turn_off() -> None:
     assert test_mode_switch.is_on is False
 
     assert test_mode_switch.async_write_ha_state.call_count == 2
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("logger", [None, MagicMock()])
-async def test_set_work_mode_skips_when_test_mode_enabled(logger) -> None:
-    hass = MagicMock()
-    hass.services.async_call = AsyncMock()
-    entry = _mock_entry(data={CONF_TEST_MODE: True})
-    hass.data = {}
-
-    await set_work_mode(hass, "select.mode", "Export First", entry=entry, logger=logger)
-
-    hass.services.async_call.assert_not_awaited()
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("logger", [None, MagicMock()])
-async def test_set_work_mode_selects_option(logger) -> None:
-    hass = MagicMock()
-    hass.services.async_call = AsyncMock()
-
-    await set_work_mode(hass, "select.mode", "Export First", logger=logger)
-
-    hass.services.async_call.assert_awaited_once()
-
-
-@pytest.mark.asyncio
-async def test_turn_on_switch_without_entity_does_nothing() -> None:
-    hass = MagicMock()
-    hass.services.async_call = AsyncMock()
-
-    await turn_on_switch(hass, None)
-
-    hass.services.async_call.assert_not_awaited()

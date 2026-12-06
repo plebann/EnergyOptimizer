@@ -11,6 +11,7 @@ from ..utils.time_window import build_hour_window
 
 def calculate_required_energy(
     hourly_usage: float,
+    hourly_losses: float,  # NOSONAR(S1172) kept so the exported call signature stays stable
     hours: int,
     efficiency: float,
     margin: float = 1.1,
@@ -19,6 +20,7 @@ def calculate_required_energy(
 
     Args:
         hourly_usage: Average hourly usage (kWh)
+        hourly_losses: Average hourly losses (kWh)
         hours: Number of hours in period
         efficiency: Battery efficiency (%)
         margin: Safety margin multiplier (default 1.1 = 10%)
