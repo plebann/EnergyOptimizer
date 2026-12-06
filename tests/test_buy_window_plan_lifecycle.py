@@ -43,7 +43,7 @@ def _hass_with_tariff(end_hour: int | None, start_hour: int | None) -> MagicMock
         "sensor.tariff_start": MagicMock(state=str(start_hour)) if start_hour is not None else None,
     }
     hass = MagicMock()
-    hass.states.get.side_effect = lambda entity_id: states.get(entity_id)
+    hass.states.get.side_effect = states.get
     return hass
 
 

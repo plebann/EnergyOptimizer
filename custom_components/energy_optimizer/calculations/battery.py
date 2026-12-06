@@ -253,7 +253,7 @@ def calculate_expected_charge_current(
     else:
         recommended_current = lvl1_current
 
-    return int(ceil(recommended_current))
+    return ceil(recommended_current)
 
 
 def calculate_soc_delta(

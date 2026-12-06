@@ -1,7 +1,20 @@
 """Calculation utilities for Energy Optimizer."""
 from __future__ import annotations
 
+import logging
 from typing import Any
+
+from ..const import (
+    CONF_DAILY_LOAD_SENSOR,
+    CONF_LOAD_USAGE_00_04,
+    CONF_LOAD_USAGE_04_08,
+    CONF_LOAD_USAGE_08_12,
+    CONF_LOAD_USAGE_12_16,
+    CONF_LOAD_USAGE_16_20,
+    CONF_LOAD_USAGE_20_24,
+)
+
+_LOGGER = logging.getLogger(__name__)
 
 
 def safe_float(value: Any, default: float = 0.0) -> float:
@@ -106,19 +119,6 @@ def build_hourly_usage_array(
         >>> array[18]  # Hour 18 (18:00-19:00)
         2.8  # From CONF_LOAD_USAGE_16_20 sensor
     """
-    import logging
-
-    from ..const import (
-        CONF_DAILY_LOAD_SENSOR,
-        CONF_LOAD_USAGE_00_04,
-        CONF_LOAD_USAGE_04_08,
-        CONF_LOAD_USAGE_08_12,
-        CONF_LOAD_USAGE_12_16,
-        CONF_LOAD_USAGE_16_20,
-        CONF_LOAD_USAGE_20_24,
-    )
-    
-    _LOGGER = logging.getLogger(__name__)
     
     # Define time window mapping
     windows = [

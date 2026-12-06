@@ -150,7 +150,7 @@ class NightBuyWindowPlanManager:
             if not isinstance(raw, dict):
                 continue
             try:
-                parsed = datetime.fromisoformat(str(raw["time"]).replace("Z", "+00:00"))
+                parsed = datetime.fromisoformat(str(raw["time"]))
                 parsed = (
                     parsed.replace(tzinfo=local_tz)
                     if parsed.tzinfo is None
@@ -363,16 +363,13 @@ class NightBuyWindowPlanManager:
             return
 
         try:
-            try:
-                await self._async_save_snapshot(
-                    candidate_current,
-                    candidate_upcoming,
-                    candidate_executed_start,
-                    candidate_day_current,
-                    candidate_day_upcoming,
-                )
-            except Exception:
-                raise
+            await self._async_save_snapshot(
+                candidate_current,
+                candidate_upcoming,
+                candidate_executed_start,
+                candidate_day_current,
+                candidate_day_upcoming,
+            )
             self._current, self._upcoming = candidate_current, candidate_upcoming
             self._day_current, self._day_upcoming = candidate_day_current, candidate_day_upcoming
             self._executed_start = candidate_executed_start

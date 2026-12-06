@@ -624,9 +624,8 @@ class ActionScheduler:
                     self._handle_morning_charge,
                     start,
                 )
-            else:
-                if self.coordinator.missed_morning_charge_is_eligible(now):
-                    self._create_task(self._handle_morning_charge(now))
+            elif self.coordinator.missed_morning_charge_is_eligible(now):
+                self._create_task(self._handle_morning_charge(now))
         self._publish_schedule_snapshot()
 
     def _schedule_evening_sell(self) -> None:

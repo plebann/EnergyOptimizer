@@ -27,7 +27,7 @@ def create_mock_hass(entity_states=None):
             state_obj.state = state_value
             states[entity_id] = state_obj
     
-    hass.states.get = lambda entity_id: states.get(entity_id)
+    hass.states.get = states.get
     return hass
 
 

@@ -815,7 +815,6 @@ class EveningSellStrategy(BaseSellStrategy):
             tomorrow_pv_kwh = tomorrow_sufficiency.pv_sufficiency_kwh
         else:
             tomorrow_required_kwh = tomorrow_sufficiency.required_kwh
-            tomorrow_pv_kwh = tomorrow_pv_kwh
 
         required_kwh = today_required_kwh + tomorrow_required_kwh
         pv_forecast_kwh = today_pv_kwh + tomorrow_pv_kwh

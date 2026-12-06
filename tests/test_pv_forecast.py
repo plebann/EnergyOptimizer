@@ -71,10 +71,10 @@ def test_morning_pv_forecast_uses_daylight_fallback_when_hourly_data_missing(
         "next_rising": "2026-08-14T06:40:00+00:00",
         "next_setting": "2026-08-14T20:15:00+00:00",
     }
-    hass.states.get.side_effect = lambda entity_id: {
+    hass.states.get.side_effect = {
         "sensor.pv_today": aggregate,
         "sun.sun": sun,
-    }.get(entity_id)
+    }.get
 
     forecast = get_morning_pv_forecast(
         hass,
@@ -330,10 +330,10 @@ def test_morning_pv_forecast_uses_todays_sunrise_after_dawn(
         "next_rising": "2026-08-15T06:41:00+00:00",
         "next_setting": "2026-08-14T20:15:00+00:00",
     }
-    hass.states.get.side_effect = lambda entity_id: {
+    hass.states.get.side_effect = {
         "sensor.pv_today": aggregate,
         "sun.sun": sun,
-    }.get(entity_id)
+    }.get
 
     forecast = get_morning_pv_forecast(
         hass,
@@ -516,7 +516,7 @@ def test_collect_pv_forecast_wrap_window_after_start_uses_today_and_tomorrow(
         "sensor.pv_today": today_state,
         "sensor.pv_tomorrow": tomorrow_state,
     }
-    hass.states.get.side_effect = lambda entity_id: sensor_states.get(entity_id)
+    hass.states.get.side_effect = sensor_states.get
 
     config = {
         CONF_PV_FORECAST_TODAY: "sensor.pv_today",

@@ -414,10 +414,10 @@ class AfternoonChargeStrategy(BaseChargeStrategy):
                     logger=_LOGGER,
                     context=self.integration_context,
                 )
-            except HomeAssistantError as err:
+            except HomeAssistantError:
                 rolled_back = False
                 _LOGGER.exception(
-                    "Afternoon charge failed to reset the charge current: %s", err
+                    "Afternoon charge failed to reset the charge current"
                 )
         if self.prog_soc_entity in written:
             try:
@@ -429,10 +429,10 @@ class AfternoonChargeStrategy(BaseChargeStrategy):
                     logger=_LOGGER,
                     context=self.integration_context,
                 )
-            except HomeAssistantError as err:
+            except HomeAssistantError:
                 rolled_back = False
                 _LOGGER.exception(
-                    "Afternoon charge failed to roll back Program 4: %s", err
+                    "Afternoon charge failed to roll back Program 4"
                 )
         return rolled_back
 

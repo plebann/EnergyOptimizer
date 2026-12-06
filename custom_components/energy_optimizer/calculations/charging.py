@@ -11,7 +11,7 @@ def get_expected_current_multi_phase(
     
     Battery charging has different phases with different currents:
     - Phase 1 (0-70% SOC): 32A charging current
-    - Phase 2 (70-90% SOC): 18A charging current  
+    - Phase 2 (70-90% SOC): 18A charging current
     - Phase 3 (90-100% SOC): 11A charging current
     
     Args:

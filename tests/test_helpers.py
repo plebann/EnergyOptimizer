@@ -69,11 +69,11 @@ class TestGetActiveProgramEntity:
         config = create_mock_config()
         
         # Setup: Program 1 starts at 08:00
-        hass.states.get.side_effect = lambda entity_id: {
+        hass.states.get.side_effect = {
             "time.prog1_start": create_time_state("08:00:00"),
             "time.prog2_start": create_time_state("unknown"),
             "time.prog3_start": create_time_state("unknown"),
-        }.get(entity_id)
+        }.get
         
         current_time = datetime(2024, 1, 1, 10, 0)  # 10:00 AM
         
@@ -87,11 +87,11 @@ class TestGetActiveProgramEntity:
         config = create_mock_config()
         
         # Setup: Prog1 at 06:00, Prog2 at 12:00, Prog3 at 18:00
-        hass.states.get.side_effect = lambda entity_id: {
+        hass.states.get.side_effect = {
             "time.prog1_start": create_time_state("06:00:00"),
             "time.prog2_start": create_time_state("12:00:00"),
             "time.prog3_start": create_time_state("18:00:00"),
-        }.get(entity_id)
+        }.get
         
         current_time = datetime(2024, 1, 1, 8, 0)  # 08:00 AM
         
@@ -104,11 +104,11 @@ class TestGetActiveProgramEntity:
         hass = create_mock_hass()
         config = create_mock_config()
         
-        hass.states.get.side_effect = lambda entity_id: {
+        hass.states.get.side_effect = {
             "time.prog1_start": create_time_state("06:00:00"),
             "time.prog2_start": create_time_state("12:00:00"),
             "time.prog3_start": create_time_state("18:00:00"),
-        }.get(entity_id)
+        }.get
         
         current_time = datetime(2024, 1, 1, 14, 30)  # 02:30 PM
         
@@ -121,11 +121,11 @@ class TestGetActiveProgramEntity:
         hass = create_mock_hass()
         config = create_mock_config()
         
-        hass.states.get.side_effect = lambda entity_id: {
+        hass.states.get.side_effect = {
             "time.prog1_start": create_time_state("06:00:00"),
             "time.prog2_start": create_time_state("12:00:00"),
             "time.prog3_start": create_time_state("18:00:00"),
-        }.get(entity_id)
+        }.get
         
         current_time = datetime(2024, 1, 1, 20, 0)  # 08:00 PM
         
@@ -138,11 +138,11 @@ class TestGetActiveProgramEntity:
         hass = create_mock_hass()
         config = create_mock_config()
         
-        hass.states.get.side_effect = lambda entity_id: {
+        hass.states.get.side_effect = {
             "time.prog1_start": create_time_state("06:00:00"),
             "time.prog2_start": create_time_state("12:00:00"),
             "time.prog3_start": create_time_state("22:00:00"),
-        }.get(entity_id)
+        }.get
         
         # Test at 02:00 AM (should match prog3 which runs 22:00-06:00)
         current_time = datetime(2024, 1, 1, 2, 0)
@@ -156,11 +156,11 @@ class TestGetActiveProgramEntity:
         hass = create_mock_hass()
         config = create_mock_config()
         
-        hass.states.get.side_effect = lambda entity_id: {
+        hass.states.get.side_effect = {
             "time.prog1_start": create_time_state("2024-01-01T08:00:00"),
             "time.prog2_start": create_time_state("unknown"),
             "time.prog3_start": create_time_state("unknown"),
-        }.get(entity_id)
+        }.get
         
         current_time = datetime(2024, 1, 1, 10, 0)
         
@@ -173,11 +173,11 @@ class TestGetActiveProgramEntity:
         hass = create_mock_hass()
         config = create_mock_config()
         
-        hass.states.get.side_effect = lambda entity_id: {
+        hass.states.get.side_effect = {
             "time.prog1_start": create_time_state("08:30"),
             "time.prog2_start": create_time_state("unknown"),
             "time.prog3_start": create_time_state("unknown"),
-        }.get(entity_id)
+        }.get
         
         current_time = datetime(2024, 1, 1, 10, 0)
         
@@ -190,11 +190,11 @@ class TestGetActiveProgramEntity:
         hass = create_mock_hass()
         config = create_mock_config()
         
-        hass.states.get.side_effect = lambda entity_id: {
+        hass.states.get.side_effect = {
             "time.prog1_start": create_time_state("unavailable"),
             "time.prog2_start": create_time_state("12:00:00"),
             "time.prog3_start": create_time_state("unknown"),
-        }.get(entity_id)
+        }.get
         
         current_time = datetime(2024, 1, 1, 14, 0)
         
@@ -221,11 +221,11 @@ class TestGetActiveProgramEntity:
         hass = create_mock_hass()
         config = create_mock_config()
         
-        hass.states.get.side_effect = lambda entity_id: {
+        hass.states.get.side_effect = {
             "time.prog1_start": create_time_state("invalid_time"),
             "time.prog2_start": create_time_state("12:00:00"),
             "time.prog3_start": create_time_state("unknown"),
-        }.get(entity_id)
+        }.get
         
         current_time = datetime(2024, 1, 1, 14, 0)
         
@@ -239,11 +239,11 @@ class TestGetActiveProgramEntity:
         hass = create_mock_hass()
         config = create_mock_config()
         
-        hass.states.get.side_effect = lambda entity_id: {
+        hass.states.get.side_effect = {
             "time.prog1_start": create_time_state("12:00:00"),
             "time.prog2_start": create_time_state("unknown"),
             "time.prog3_start": create_time_state("unknown"),
-        }.get(entity_id)
+        }.get
         
         current_time = datetime(2024, 1, 1, 12, 0)  # Exactly 12:00
         
@@ -257,11 +257,11 @@ class TestGetActiveProgramEntity:
         config = create_mock_config()
         
         # Configure programs in non-chronological order
-        hass.states.get.side_effect = lambda entity_id: {
+        hass.states.get.side_effect = {
             "time.prog1_start": create_time_state("18:00:00"),  # Evening
             "time.prog2_start": create_time_state("06:00:00"),  # Morning
             "time.prog3_start": create_time_state("12:00:00"),  # Afternoon
-        }.get(entity_id)
+        }.get
         
         current_time = datetime(2024, 1, 1, 8, 0)  # 08:00 AM
         
