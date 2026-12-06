@@ -458,7 +458,7 @@ class ActionScheduler:
         for callback in callbacks:
             getattr(self, callback)()
 
-    async def _handle_tariff_start_change(
+    async def _handle_tariff_start_change(  # NOSONAR(S7503) async state-change listener signature
         self, event: Event[EventStateChangedData]
     ) -> None:
         """Reschedule the actions of the windows a tariff start change moved."""
@@ -490,7 +490,7 @@ class ActionScheduler:
         self._schedule_morning_charge()
         self._publish_schedule_snapshot()
 
-    async def _handle_program4_start_time_change(
+    async def _handle_program4_start_time_change(  # NOSONAR(S7503) async state-change listener signature
         self, event: Event[EventStateChangedData]
     ) -> None:
         """Reschedule Program 4 solar reset when its start time changes."""

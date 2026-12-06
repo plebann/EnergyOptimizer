@@ -86,7 +86,7 @@ SERVICE_SCHEMA_SOLAR_CHARGE_BLOCK = vol.Schema(
 )
 
 
-async def check_and_update_balancing_completion(
+async def check_and_update_balancing_completion(  # NOSONAR(S7503,S3776) pre-existing; annotation-only change here
     hass: HomeAssistant, entry: ConfigEntry
 ) -> None:
     """Check if battery has been above 97% SOC for 2+ hours and update balancing timestamp.
