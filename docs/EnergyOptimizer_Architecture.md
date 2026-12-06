@@ -637,70 +637,62 @@ async def get_battery_state() -> BatteryState:
 
 ### 5.2. Scheduler
 
-Harmonogram zarządza akcjami czasowymi zgodnie ze specyfikacją algorytmu.
+Źródłem prawdy jest `custom_components/energy_optimizer/scheduler/action_scheduler.py`.
+Akcje zegarowe startują w sekundzie `:01`, zakończenia ładowania dokładnie o `:00`.
+Wszystkie okna pochodzą z migawki `MarketWindows`.
 
-#### 5.2.1. Stałe akcje czasowe
+#### 5.2.1. Akcje i ich wyzwalacze
 
-| Godzina | Moduł | Akcja |
-|---------|-------|-------|
-| 00:00 | DailyAnalysisModule | Analiza cen RCE, identyfikacja okien |
-| 04:00 | MorningChargeModule | Ładowanie poranne z sieci (taryfa niska) |
-| 13:00 / 15:00 | AfternoonChargeModule | Korekta prognozy i doładowanie (sezonowo) |
-| 22:00 | EveningBehaviorModule | Zachowanie wieczorne, balansowanie |
+| Kiedy | Akcja | Moduł |
+|-------|-------|-------|
+| 00:00:01 | Odświeżenie migawki harmonogramu | `action_scheduler.py` |
+| 06:01:00 | Rotacja Night Buy Window i ponowne zaplanowanie Morning Charge | `night_buy_window_manager.py` |
+| Start Night Buy Window (dokładny znacznik czasu, 22:00–06:00) | Morning Charge | `decision_engine/morning_charge.py` |
+| Koniec Night Buy Window; przy Running From Grid koniec Demand Window (start Day Buy Window, a dla rozszerzonego horyzontu 21:59:00) | Morning Charge Completion | `service_handlers/charge_completion.py` |
+| Godzina Morning Sell `:00:01` | Morning Sell | `decision_engine/morning_sell.py` |
+| Godzina Morning Sell + 1 h `:00:01` | Przywrócenie po Morning Sell | `service_handlers/sell_restore.py` |
+| Start Programu 4 `:MM:01`, tylko gdy wypada przed godziną Day Buy Window | Program 4 solar reset | `decision_engine/program4_solar_reset.py` |
+| Start Consume Window `:MM:01` | Daytime min price restore | `decision_engine/daytime_min_price_restore.py` |
+| Co godzinę `:01:00` między wschodem a zachodem słońca | Solar Charge Block, po 5 s Export Block Control | `decision_engine/solar_charge_block.py`, `export_block_control.py` |
+| Zachód słońca | Przywrócenie eksportu | `decision_engine/export_block_control.py` |
+| Godzina startu Day Buy Window `:00:01` | Afternoon Charge | `decision_engine/afternoon_charge.py` |
+| Koniec Day Buy Window; przy Running From Grid 22:00:00 | Afternoon Charge Completion | `service_handlers/charge_completion.py` |
+| Godzina Evening Sell `:00:01` (także druga godzina, jeśli jest) | Evening Sell | `decision_engine/evening_sell.py` |
+| Ostatnia godzina Evening Sell + 1 h `:00:01` | Przywrócenie po Evening Sell | `service_handlers/sell_restore.py` |
+| 21:59:01 | Evening Behavior | `decision_engine/evening_behavior.py` |
+| Zmiana stanu czujnika ładowania BEV | Export Block Control | `decision_engine/export_block_control.py` |
 
-#### 5.2.2. Dynamiczne akcje czasowe
+Nieudane zakończenie ładowania jest ponawiane po 5 minutach, więc może wypaść
+w trakcie kolejnej akcji.
 
-Akcje wykonywane w czasie wyznaczonym przez DailyAnalysisModule:
+#### 5.2.2. Współdzielone sterowania falownika
 
-- **Wschód słońca** - PVBlockingModule (decyzja o blokowaniu ładowania)
-- **valley_period.start** - ValleyChargeModule (włączenie ładowania z PV)
-- **morning_peak.peak_hour** - PeakSaleModule (sprzedaż poranna)
-- **evening_peak.peak_hour** - PeakSaleModule (sprzedaż wieczorna)
+| Sterowanie | Kto zapisuje | Kto przywraca |
+|------------|--------------|---------------|
+| SOC Programów 6, 1, 2 | Evening Behavior; Morning Charge (cel tymczasowy) | Morning Charge Completion → Normal SOC Target |
+| SOC Programu 3 | Morning Sell; Morning Charge przy Running From Grid | Przywrócenie po sprzedaży; Morning Charge Completion |
+| SOC Programu 4 | Afternoon Charge; Program 4 solar reset; Morning Charge przy Running From Grid, gdy Program 4 nachodzi na Demand Window | Afternoon Charge Completion; Morning Charge Completion |
+| SOC Programu 5 | Evening Sell; Afternoon Charge przy Running From Grid | Przywrócenie po sprzedaży; Afternoon Charge Completion |
+| Start Programu 4 | Afternoon Charge | Nikt |
+| Prąd ładowania z sieci (`grid_charge_current_entity`) | Morning Charge, Afternoon Charge | Zakończenie tego ładowania, które zapisało prąd jako ostatnie |
+| Maksymalny prąd ładowania (`charge_current_entity`) | Evening Behavior (balansowanie), Solar Charge Block, Daytime min price restore, ładowanie (podnosi, gdy niższy od prądu ładowania) | Solar Charge Block, Daytime min price restore |
+| Tryb pracy, moc eksportu, prąd rozładowania | Morning Sell, Evening Sell; tryb pracy także Daytime min price restore | Przywrócenie po sprzedaży |
+| Przełącznik blokady eksportu | Export Block Control | Export Block Control (zachód słońca) |
 
-#### 5.2.3. Implementacja schedulera
+#### 5.2.3. Zasady rozstrzygania kolizji
 
-Scheduler używa `async_track_time_change` z Home Assistant.
+- **Jedna blokada na wpis konfiguracji** (`morning_charge_lock`) szereguje Morning
+  Charge, Afternoon Charge, oba zakończenia i Evening Behavior.
+- **Prąd ładowania należy do ostatniego zapisującego** (`async_take_charge_current`):
+  zakończenie drugiego ładowania go nie zeruje.
+- **Program trzymany przez oczekujący plan zakończenia** wraca do wartości z planu:
+  sprzedaż go nie przywraca (`skip_prog_soc`), Program 4 solar reset go pomija,
+  a drugie ładowanie przejmuje zapisany Normal SOC Target.
+- **Nowy zapisujący** dostaje wiersz w obu tabelach, a jego godzina jest
+  porównywana co do sekundy z pozostałymi zapisującymi to samo sterowanie,
+  łącznie z ponowieniem po 5 minutach.
 
-```python
-class ActionScheduler:
-    def __init__(self, hass, coordinator):
-        self.hass = hass
-        self.coordinator = coordinator
-        self.scheduled_actions = {}
-        
-    async def schedule_action(self, action_time: datetime, action_callable):
-        """Zaplanuj akcję o określonej godzinie"""
-        listener = async_track_point_in_time(
-            self.hass, action_callable, action_time
-        )
-        self.scheduled_actions[action_time] = listener
-        
-    async def reschedule_daily(self):
-        """Po analizie o 00:00 zaplanuj akcje dynamiczne"""
-        self.cancel_all()
-        
-        # Pobierz wyniki analizy dziennej
-        valley_period = self.coordinator.data.get("valley_period")
-        morning_peak = self.coordinator.data.get("morning_peak")
-        evening_peak = self.coordinator.data.get("evening_peak")
-        
-        # Zaplanuj akcje dynamiczne
-        if valley_period:
-            await self.schedule_action(
-                valley_period["start"], 
-                self._valley_charge_action
-            )
-        if morning_peak:
-            await self.schedule_action(
-                morning_peak["peak_hour"], 
-                self._morning_sale_action
-            )
-        if evening_peak:
-            await self.schedule_action(
-                evening_peak["peak_hour"], 
-                self._evening_sale_action
-            )
-```
+Uzasadnienie: `docs/adr/0005-charge-for-consumption-is-gated-by-the-round-trip-price.md`.
 
 ---
 
