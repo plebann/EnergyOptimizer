@@ -905,10 +905,10 @@ async def test_execute_sell_leaves_a_held_program_to_the_charge_completion(
         "log_decision_unified",
     ):
         monkeypatch.setattr(f"{module}.{name}", AsyncMock())
-    _FakeStore.saved_data = None
-    _FakeStore.load_data = None
-    _FakeStore.removed = False
-    _FakeStore.save_calls = 0
+    monkeypatch.setattr(_FakeStore, "saved_data", None)
+    monkeypatch.setattr(_FakeStore, "load_data", None)
+    monkeypatch.setattr(_FakeStore, "removed", False)
+    monkeypatch.setattr(_FakeStore, "save_calls", 0)
 
     outcome = SimpleNamespace(details={}, entities_changed=[])
     strategy = _TestSellStrategy(hass, entry_id="entry-1", margin=1.0)
@@ -968,10 +968,10 @@ async def test_restore_callback_skips_a_held_program_soc(
     monkeypatch.setattr(f"{module}.set_work_mode", set_work_mode_mock)
     monkeypatch.setattr(f"{module}.set_program_soc", set_program_soc_mock)
     monkeypatch.setattr(f"{module}.set_export_power", AsyncMock())
-    _FakeStore.saved_data = None
-    _FakeStore.load_data = None
-    _FakeStore.removed = False
-    _FakeStore.save_calls = 0
+    monkeypatch.setattr(_FakeStore, "saved_data", None)
+    monkeypatch.setattr(_FakeStore, "load_data", None)
+    monkeypatch.setattr(_FakeStore, "removed", False)
+    monkeypatch.setattr(_FakeStore, "save_calls", 0)
 
     await ActionScheduler(hass, entry)._handle_evening_restore(
         datetime(2026, 2, 27, 22, 0, 0)
