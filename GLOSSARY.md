@@ -160,8 +160,8 @@ A program's SOC value from before Morning Charge changed it, such as `min_soc` o
 _Avoid_: Restored Program 2 SOC, Program 2 Normal SOC Target
 
 **Battery preservation**:
-The Evening Behavior mode that holds the battery's energy overnight, by raising Program 1's SOC target, when the night's reserve or the next day's PV would not cover the house.
-_Avoid_: Freeze mode, night hold
+The Evening Behavior mode that keeps a calculated morning reserve in the battery, by setting Program 1's SOC target to that reserve, when the night's reserve or the next day's PV would not cover the house. Energy above the reserve stays available.
+_Avoid_: Freeze mode, night hold, overnight freeze
 
 **Program SOC Update**:
 A decision outcome that records an actual write to a program's SOC control, rather than a no-action result.
@@ -191,9 +191,28 @@ A deliberate control action that lowers battery state of charge by selling or ot
 _Avoid_: Emptying the battery
 
 **Export Block Control**:
-The daytime action that stops the house exporting PV when the sell price is zero or negative and the forecast surplus is too large for the battery and house to absorb. It blocks export through the inverter's export switch, going off-grid when possible, and restores normal operation otherwise.
+The daytime action that, when the sell price is zero or negative, stops the house exporting PV. With enough forecast surplus it blocks export and goes off-grid when the inverter allows; otherwise it blocks export while keeping grid access. It restores normal operation when the price is positive, the energy balance is incomplete, or a charging vehicle absorbs the surplus.
 _Avoid_: Export block, curtailment
 
+**Maximum Charge Current**:
+The inverter setting that caps the current at which the battery charges from any source. Solar Charge Block sets it to zero to hold PV out of the battery, and Balancing and Daytime Min Price Restore return it to its default.
+_Avoid_: Charge current (alone, ambiguous with Grid Charge Current), charge limit
+
+**Work Mode**:
+The inverter setting that decides whether the house exports, such as Selling First or Export First, or only covers its own load, as in Zero Export to Load. Sells switch it to an export mode and Sell restore returns it.
+_Avoid_: Inverter mode, operating mode
+
+**Export Power**:
+The inverter setting that limits the power exported to the grid, in watts. Morning Sell and Evening Sell raise it for a sell and Sell restore returns it.
+_Avoid_: Export limit, grid power
+
+**Discharge Current**:
+The inverter setting that limits the current at which the battery discharges, in amperes. Morning Sell and Evening Sell set it for a sell and Sell restore returns it.
+_Avoid_: Discharge limit, maximum discharge
+
+**Export Block Switch**:
+The inverter switch that Export Block Control turns off to stop export and turns back on at sunset or when the block is no longer needed.
+_Avoid_: Export surplus switch, export toggle
 
 ## Charging
 
@@ -244,7 +263,7 @@ The instant at the end of the resolved Day Buy Window when Program 4 is set to t
 _Avoid_: Program 4 solar reset
 
 **Charge completion plan**:
-The stored record of a charge that is still waiting for its completion, naming the programs it holds and the Normal SOC Target each returns to. It survives restarts and tells later actions which programs are not theirs to restore.
+The stored record of a charge that is still waiting for its completion. A plan that holds programs names them with the Normal SOC Target each returns to, which tells later actions those programs are not theirs to restore; a plan without held programs only says when the charge ends.
 _Avoid_: Restore plan, completion state
 
 **Morning Charge Schedule Log**:
@@ -255,7 +274,7 @@ _Avoid_: Forecast and energy diagnostic log
 ## Selling
 
 **Morning Sell**:
-The action that sells battery energy above the demand reserve in the Morning Sell Window, through Program 3, when the morning price beats the price for buying the energy back.
+The action that sells battery energy above the demand reserve in the Morning Sell Window, through Program 3. It sells when the morning price beats the price of buying the energy back, when PV is sufficient, or when forecast PV surplus exceeds the battery's free space.
 _Avoid_: Peak sale, morning peak sell
 
 **Evening Sell**:
@@ -282,11 +301,11 @@ The action at 22:00 that decides how the battery is held overnight: Balancing, B
 _Avoid_: Evening action, 22:00 behavior
 
 **Balancing**:
-A full charge to 100% SOC overnight, run at an interval of days when the next day's PV is too low to complete it. It is decided by Evening Behavior, sets Programs 6, 1 and 2 to full and raises the maximum charge current.
+A full charge of the battery to the configured maximum SOC overnight, run at an interval of days when the next day's PV is too low to complete it. It is decided by Evening Behavior, sets Programs 6, 1 and 2 to that target and raises the maximum charge current.
 _Avoid_: Full charge, calibration charge
 
 **Program 4 solar reset**:
-The action at Program 4's start, when that start is before the Day Buy Window, that lowers Program 4's SOC to the current SOC if the PV forecast will charge the battery before then without help from the grid.
+The action at Program 4's start, when that start is before the Day Buy Window and PV is forecast to charge the battery meanwhile, that lowers Program 4's SOC target to the lower of the current SOC and `min_soc_pv`.
 _Avoid_: Program 4 restore, PV reset
 
 **Daytime Min Price Restore**:
