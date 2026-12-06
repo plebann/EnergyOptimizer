@@ -28,4 +28,8 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 # Relative imports are the norm inside a custom integration.
 "custom_components/**" = ["TID252"]
-"tests/**" = ["SLF001", "PLR2004", "S101"]
+# Lazy imports in tests run after patches or fixtures are in place.
+"tests/**" = ["SLF001", "PLR2004", "S101", "PLC0415"]
+# Vendored skill helper scripts are CLI tools that print to the terminal and
+# report failures with broad handlers; they are not part of the integration.
+".github/skills/**" = ["T201", "BLE001", "TRY300", "N806", "W292"]
