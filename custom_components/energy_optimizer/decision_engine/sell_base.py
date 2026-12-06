@@ -274,7 +274,7 @@ class BaseSellStrategy(MarketWindowReader, ABC):
         if isinstance(existing_restore, dict):
             return existing_restore
 
-        store = Store(
+        store: Store[dict[str, Any]] = Store(
             self.hass,
             STORAGE_VERSION_SELL_RESTORE,
             f"{STORAGE_KEY_SELL_RESTORE}.{self.entry.entry_id}",
@@ -295,7 +295,7 @@ class BaseSellStrategy(MarketWindowReader, ABC):
         if entry is None:
             return
         self.entry = entry
-        self.config = entry.data
+        self.config = dict(entry.data)
 
         current_soc_state = get_required_current_soc_state(self.hass, self.config)
         if current_soc_state is None:
@@ -546,7 +546,7 @@ class BaseSellStrategy(MarketWindowReader, ABC):
                             "value": regulator.previous_value,
                         }
                     self.hass.data[DOMAIN][self.entry.entry_id]["sell_restore"] = restore_data
-                    store = Store(
+                    store: Store[dict[str, Any]] = Store(
                         self.hass,
                         STORAGE_VERSION_SELL_RESTORE,
                         f"{STORAGE_KEY_SELL_RESTORE}.{self.entry.entry_id}",

@@ -37,7 +37,7 @@ async def _async_run_solar_charge_block(
     entry = resolve_entry(hass, entry_id)
     if entry is None:
         return
-    config = entry.data
+    config = dict(entry.data)
     bc = get_battery_config(config)
 
     charge_current_entity = config.get(CONF_CHARGE_CURRENT_ENTITY)
