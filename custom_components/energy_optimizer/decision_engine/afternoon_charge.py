@@ -379,7 +379,12 @@ class AfternoonChargeStrategy(BaseChargeStrategy):
         complete_at = dt_util.parse_datetime(str(plan["complete_at"])) if plan else None
         window_start = dt_util.parse_datetime(str(plan["window_start"])) if plan else None
         window_end = dt_util.parse_datetime(str(plan["window_end"])) if plan else None
-        if plan is None or None in (complete_at, window_start, window_end):
+        if (
+            plan is None
+            or complete_at is None
+            or window_start is None
+            or window_end is None
+        ):
             await async_clear_charge_completion(self.hass, self.entry, "afternoon")
             return
         await async_schedule_charge_completion(
@@ -1024,7 +1029,7 @@ def _max_uniform_rate(
 
 
 def _build_afternoon_plan(
-    config: dict[str, object],
+    config: dict[str, Any],
     *,
     windows: MarketWindows,
     forecasts: ForecastData,
