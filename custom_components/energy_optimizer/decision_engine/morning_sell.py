@@ -488,11 +488,10 @@ class MorningSellStrategy(BaseSellStrategy):
         def _resolve_sufficiency(
             forecasts: ForecastData,
         ) -> object:
-            suff = compute_sufficiency(
+            return compute_sufficiency(
                 forecasts,
                 calculator=calculate_sufficiency_window,
             )
-            return suff
 
         base_forecasts = ForecastData(
             start_hour=start_hour,

@@ -472,12 +472,11 @@ class MorningChargeStrategy(BaseChargeStrategy):
                     logger=_LOGGER,
                     context=self.integration_context,
                 )
-            except HomeAssistantError as err:
+            except HomeAssistantError:
                 rolled_back = False
                 _LOGGER.exception(
-                    "Morning charge failed to roll back %s: %s",
+                    "Morning charge failed to roll back %s",
                     program.soc_entity,
-                    err,
                 )
         self._written_programs = ()
         if rolled_back and self._baselines_persisted:

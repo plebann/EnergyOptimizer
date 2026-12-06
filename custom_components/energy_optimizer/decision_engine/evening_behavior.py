@@ -603,9 +603,9 @@ async def _calculate_preservation_context(
 
     reserve_insufficient = reserve_kwh < needed_reserve_sufficiency_kwh
 
-    MORNING_START_HOUR = 6
+    morning_start_hour = 6
     morning_end_hour = sufficiency_hour if sufficiency_reached else tariff_end_hour
-    if morning_end_hour > MORNING_START_HOUR:
+    if morning_end_hour > morning_start_hour:
         (
             _morning_required_kwh,
             morning_req_suff_kwh,
@@ -613,7 +613,7 @@ async def _calculate_preservation_context(
             _morning_suff_hour,
             _morning_suff_reached,
         ) = calculate_sufficiency_window(
-            start_hour=MORNING_START_HOUR,
+            start_hour=morning_start_hour,
             end_hour=morning_end_hour,
             hourly_usage=hourly_usage,
             heat_pump_hourly=heat_pump_hourly,
@@ -673,7 +673,7 @@ async def _calculate_preservation_context(
         "Morning reserve target: morning_window=%02d:00-%02d:00, "
         "morning_needed_reserve=%.2f kWh, morning_target_soc=%.1f%% "
         "(clamped from %.1f%%)",
-        MORNING_START_HOUR,
+        morning_start_hour,
         morning_end_hour,
         morning_needed_reserve_kwh,
         morning_target_soc,

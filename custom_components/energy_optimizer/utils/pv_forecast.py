@@ -244,7 +244,7 @@ def get_morning_pv_forecast(
         }
     else:
         fallback_method = "half_aggregate"
-        hourly_kwh = {hour: 0.0 for hour in hour_window}
+        hourly_kwh = dict.fromkeys(hour_window, 0.0)
         if hourly_kwh:
             hourly_kwh[next(iter(hourly_kwh))] = aggregate_kwh * 0.5
 
@@ -658,7 +658,7 @@ def _collect_pv_forecast_hourly_kwh(
 ) -> dict[int, float]:
     """Collect PV forecast energy per hour without efficiency adjustments."""
     hour_window = build_hour_window(start_hour, end_hour)
-    hourly_kwh: dict[int, float] = {hour: 0.0 for hour in hour_window}
+    hourly_kwh: dict[int, float] = dict.fromkeys(hour_window, 0.0)
     if not hour_window:
         return hourly_kwh
 

@@ -4,12 +4,38 @@ target-version = "py312"
 extend-exclude = ["old"]
 
 [tool.ruff.lint]
-select = ["F", "I", "UP", "B"]
+# Profile modelled on Home Assistant core, same as the energy_prices repository.
+select = [
+    "E", "F", "W", "I", "UP", "B", "SIM", "RUF",
+    "ASYNC", "BLE", "C4", "DTZ003", "DTZ004", "DTZ011", "FURB", "G", "LOG",
+    "N804", "N805", "N806", "N815", "PERF", "PIE", "PL", "PT", "PTH", "PYI",
+    "RET", "SLF", "T20", "TID", "TRY",
+    "S102", "S307", "S608",
+]
 ignore = [
     # PEP 695 syntax needs Python 3.12; hacs.json still allows HA 2024.1.0 (Python 3.11).
     "UP046",
     "UP047",
+    # Line length is left to the formatting ticket.
+    "E501",
+    # Blank-line whitespace is left to the formatting ticket.
+    "W293",
+    "PLR0911", "PLR0912", "PLR0913", "PLR0915", "PLR0917", "PLR2004",
+    "PT011", "PT018", "RUF012", "SIM102", "SIM103", "SIM108", "SIM115",
+    "TRY003", "TRY400", "B008", "ASYNC109", "ASYNC110",
 ]
+
+[tool.ruff.lint.per-file-ignores]
+# Relative imports are the norm inside a custom integration.
+"custom_components/**" = ["TID252"]
+# Lazy imports in tests run after patches or fixtures are in place.
+"tests/**" = ["SLF001", "PLR2004", "S101", "PLC0415"]
+# Vendored skill helper scripts are CLI tools that print to the terminal and
+# report failures with broad handlers; they are not part of the integration.
+".github/skills/**" = ["T201", "BLE001", "TRY300", "N806", "W292"]
+# Balancing helpers write the sensor's attribute dict directly; the entity has
+# no public setter for it.
+"custom_components/energy_optimizer/services.py" = ["SLF001"]
 
 [tool.mypy]
 python_version = "3.12"

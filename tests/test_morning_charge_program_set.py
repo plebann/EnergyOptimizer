@@ -122,7 +122,7 @@ def _outcome(hass: MagicMock) -> tuple[str, dict[str, object]]:
 
 
 @pytest.fixture(autouse=True)
-def _clear_completion(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+def clear_completion(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
     clear = AsyncMock()
     monkeypatch.setattr(
         "custom_components.energy_optimizer.decision_engine.morning_charge.async_clear_charge_completion",
@@ -132,7 +132,7 @@ def _clear_completion(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
 
 
 @pytest.fixture(autouse=True)
-def _schedule_completion(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+def schedule_completion(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
     schedule = AsyncMock()
     monkeypatch.setattr(
         "custom_components.energy_optimizer.decision_engine.morning_charge.async_schedule_charge_completion",
@@ -155,7 +155,7 @@ async def test_window_across_midnight_writes_the_same_target_to_programs_6_and_1
     soc_writes = [w for w in _writes(hass) if w[1].endswith("_soc")]
     assert [w[1] for w in soc_writes] == ["number.prog6_soc", "number.prog1_soc"]
     assert soc_writes[0][2] == soc_writes[1][2] > 10
-    scenario, details = _outcome(hass)
+    _scenario, details = _outcome(hass)
     assert details["programs"] == [6, 1]
 
 
@@ -182,7 +182,7 @@ async def test_no_program_start_time_is_ever_written() -> None:
 async def test_program_already_holding_the_target_is_not_written() -> None:
     hass = _hass(STATES, market_windows(night_buy=window(23, 4, 0.4)))
     await async_run_morning_charge(hass, entry_id="entry-1", margin=1.0)
-    target = [w for w in _writes(hass) if w[1] == "number.prog6_soc"][0][2]
+    target = next(w for w in _writes(hass) if w[1] == "number.prog6_soc")[2]
 
     states = {**STATES, "number.prog6_soc": str(target)}
     hass = _hass(states, market_windows(night_buy=window(23, 4, 0.4)))
@@ -284,7 +284,7 @@ async def test_overlapping_runs_for_one_entry_are_serialized(
 
 @pytest.mark.asyncio
 async def test_baselines_are_persisted_before_the_first_soc_write(
-    _schedule_completion: AsyncMock,
+    schedule_completion: AsyncMock,
 ) -> None:
     """A run cancelled mid-write must already have its restore targets stored."""
     hass = _hass(STATES, market_windows(night_buy=window(23, 4, 0.4)))
@@ -292,7 +292,7 @@ async def test_baselines_are_persisted_before_the_first_soc_write(
 
     async def _call(domain: str, service: str, data: dict, **_kwargs: object) -> None:
         if data.get("entity_id") == "number.prog6_soc" and not seen:
-            seen.append(dict(_schedule_completion.await_args.kwargs["restore_targets"]))
+            seen.append(dict(schedule_completion.await_args.kwargs["restore_targets"]))
 
     hass.services.async_call = AsyncMock(side_effect=_call)
 
@@ -303,7 +303,7 @@ async def test_baselines_are_persisted_before_the_first_soc_write(
 
 @pytest.mark.asyncio
 async def test_baselines_are_dropped_once_a_failed_run_is_rolled_back(
-    _clear_completion: AsyncMock,
+    clear_completion: AsyncMock,
 ) -> None:
     hass = _hass(STATES, market_windows(night_buy=window(23, 4, 0.4)))
 
@@ -315,4 +315,4 @@ async def test_baselines_are_dropped_once_a_failed_run_is_rolled_back(
 
     await async_run_morning_charge(hass, entry_id="entry-1", margin=1.0)
 
-    _clear_completion.assert_awaited_once()
+    clear_completion.assert_awaited_once()

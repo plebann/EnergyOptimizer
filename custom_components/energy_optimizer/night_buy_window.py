@@ -129,7 +129,7 @@ def build_night_buy_window_plan(
             if isinstance(raw_time, datetime):
                 parsed = raw_time
             else:
-                parsed = datetime.fromisoformat(str(raw_time).replace("Z", "+00:00"))
+                parsed = datetime.fromisoformat(str(raw_time))
         except (TypeError, ValueError):
             continue
         if parsed.tzinfo is None:

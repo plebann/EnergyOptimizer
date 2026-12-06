@@ -123,7 +123,7 @@ def _parse_entry_time(raw_time: Any, local_tz: tzinfo) -> datetime | None:
         parsed = raw_time
     elif isinstance(raw_time, str):
         try:
-            parsed = datetime.fromisoformat(raw_time.replace("Z", "+00:00"))
+            parsed = datetime.fromisoformat(raw_time)
         except ValueError:
             return None
     else:

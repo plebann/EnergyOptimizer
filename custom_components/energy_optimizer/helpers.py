@@ -8,6 +8,26 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from homeassistant.util import dt as dt_util
 
+from .const import (
+    CONF_BUY_PRICE_SENSOR,
+    CONF_HIGH_TARIFF_END_HOUR_SENSOR,
+    CONF_HIGH_TARIFF_START_HOUR_SENSOR,
+    CONF_PROG1_SOC_ENTITY,
+    CONF_PROG1_TIME_START_ENTITY,
+    CONF_PROG2_SOC_ENTITY,
+    CONF_PROG2_TIME_START_ENTITY,
+    CONF_PROG3_SOC_ENTITY,
+    CONF_PROG3_TIME_START_ENTITY,
+    CONF_PROG4_SOC_ENTITY,
+    CONF_PROG4_TIME_START_ENTITY,
+    CONF_PROG5_SOC_ENTITY,
+    CONF_PROG5_TIME_START_ENTITY,
+    CONF_PROG6_SOC_ENTITY,
+    CONF_PROG6_TIME_START_ENTITY,
+    CONF_TEST_MODE,
+    CONF_USE_PV_FORECAST_COMPENSATION,
+    DOMAIN,
+)
 from .utils.decision_dump import record_input
 
 if TYPE_CHECKING:
@@ -19,8 +39,6 @@ _LOGGER = logging.getLogger(__name__)
 
 def is_test_mode(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Return True when test mode is enabled for the config entry."""
-    from .const import CONF_TEST_MODE, DOMAIN
-
     entry_data = hass.data.get(DOMAIN, {}).get(entry.entry_id)
     if isinstance(entry_data, dict):
         test_mode_switch = entry_data.get("test_mode_switch")
@@ -36,8 +54,6 @@ def is_pv_forecast_compensation_enabled(
     hass: HomeAssistant, entry: ConfigEntry
 ) -> bool:
     """Return True when PV forecast compensation sensor usage is enabled."""
-    from .const import CONF_USE_PV_FORECAST_COMPENSATION, DOMAIN
-
     entry_data = hass.data.get(DOMAIN, {}).get(entry.entry_id)
     if isinstance(entry_data, dict):
         pv_comp_switch = entry_data.get("pv_forecast_compensation_switch")
@@ -51,8 +67,6 @@ def is_pv_forecast_compensation_enabled(
 
 def is_balancing_ongoing(hass: HomeAssistant, entry_id: str) -> bool:
     """Return True when balancing ongoing binary sensor is on."""
-    from .const import DOMAIN
-
     entry_data = hass.data.get(DOMAIN, {}).get(entry_id)
     if not isinstance(entry_data, dict):
         return False
@@ -65,8 +79,6 @@ def set_balancing_ongoing(
     hass: HomeAssistant, entry_id: str, *, ongoing: bool
 ) -> None:
     """Set balancing ongoing flag when sensor is available."""
-    from .const import DOMAIN
-
     entry_data = hass.data.get(DOMAIN, {}).get(entry_id)
     if not isinstance(entry_data, dict):
         return
@@ -88,23 +100,8 @@ def get_active_program_entity(
     Returns:
         Entity ID of the active program, or None if no programs configured or no match
     """
-    from datetime import time as dt_time
 
-    from .const import (
-        CONF_PROG1_SOC_ENTITY,
-        CONF_PROG1_TIME_START_ENTITY,
-        CONF_PROG2_SOC_ENTITY,
-        CONF_PROG2_TIME_START_ENTITY,
-        CONF_PROG3_SOC_ENTITY,
-        CONF_PROG3_TIME_START_ENTITY,
-        CONF_PROG4_SOC_ENTITY,
-        CONF_PROG4_TIME_START_ENTITY,
-        CONF_PROG5_SOC_ENTITY,
-        CONF_PROG5_TIME_START_ENTITY,
-        CONF_PROG6_SOC_ENTITY,
-        CONF_PROG6_TIME_START_ENTITY,
-    )
-    
+
     programs = [
         (CONF_PROG1_SOC_ENTITY, CONF_PROG1_TIME_START_ENTITY),
         (CONF_PROG2_SOC_ENTITY, CONF_PROG2_TIME_START_ENTITY),
@@ -164,15 +161,15 @@ def get_active_program_entity(
             
             time_parts = time_value.split(":")
             if len(time_parts) >= 2:
-                start_dt = dt_time(int(time_parts[0]), int(time_parts[1]))
+                start_dt = time(int(time_parts[0]), int(time_parts[1]))
                 _LOGGER.debug("Successfully parsed time for %s: %s -> %s", soc_key, time_value, start_dt)
             else:
                 _LOGGER.warning("Invalid time format for %s: %s (expected HH:MM or HH:MM:SS)", start_time_entity_id, time_value)
                 continue
                 
             configured_programs.append((soc_entity, start_dt))
-        except (ValueError, AttributeError, IndexError) as err:
-            _LOGGER.exception("Error parsing time from entity %s (state: %s): %s", start_time_entity_id, time_value, err)
+        except (ValueError, AttributeError, IndexError):
+            _LOGGER.exception("Error parsing time from entity %s (state: %s)", start_time_entity_id, time_value)
             continue
     
     if not configured_programs:
@@ -205,14 +202,13 @@ def get_active_program_entity(
                     current_time_only, start_dt, next_start
                 )
                 return soc_entity
-        else:
-            # Window crosses midnight
-            if current_time_only >= start_dt or current_time_only < next_start:
-                _LOGGER.debug(
-                    "Current time %s matches program starting at %s (until %s, crosses midnight)",
-                    current_time_only, start_dt, next_start
-                )
-                return soc_entity
+        # Window crosses midnight
+        elif current_time_only >= start_dt or current_time_only < next_start:
+            _LOGGER.debug(
+                "Current time %s matches program starting at %s (until %s, crosses midnight)",
+                current_time_only, start_dt, next_start
+            )
+            return soc_entity
     
     _LOGGER.debug("No active program found for current time %s", current_time_only)
     return None
@@ -362,8 +358,6 @@ def get_buy_price_payload(
     entry_id: str,
 ) -> list[dict[str, object]] | None:
     """Return the coordinator's immutable snapshot of future buy-price points."""
-    from .const import CONF_BUY_PRICE_SENSOR, DOMAIN
-
     buy_price_entity = config.get(CONF_BUY_PRICE_SENSOR)
     if not buy_price_entity:
         return None
@@ -451,7 +445,7 @@ def _parse_time_from_state_value(state_value: object) -> time | None:
         return time(parsed_time.hour, parsed_time.minute)
 
     try:
-        native_dt = datetime.fromisoformat(raw_value.replace("Z", "+00:00"))
+        native_dt = datetime.fromisoformat(raw_value)
         return time(native_dt.hour, native_dt.minute)
     except ValueError:
         return None
@@ -488,8 +482,6 @@ def resolve_prog4_start_time(
     config: dict[str, object],
 ) -> time | None:
     """Resolve the configured Program 4 start time without a fallback."""
-    from .const import CONF_PROG4_TIME_START_ENTITY
-
     entity_id = config.get(CONF_PROG4_TIME_START_ENTITY)
     resolved_time = _resolve_time_from_state_or_attribute(
         hass,
@@ -507,8 +499,6 @@ def resolve_tariff_end_hour(
     default_hour: int = 13,
 ) -> int:
     """Resolve high tariff end hour from configured sensor with fallback."""
-    from .const import CONF_HIGH_TARIFF_END_HOUR_SENSOR
-
     tariff_end_hour = default_hour
     tariff_end_entity = config.get(CONF_HIGH_TARIFF_END_HOUR_SENSOR)
     if tariff_end_entity:
@@ -555,8 +545,6 @@ def resolve_tariff_start_hour(
     default_hour: int = 15,
 ) -> int:
     """Resolve high tariff start hour from configured sensor with fallback."""
-    from .const import CONF_HIGH_TARIFF_START_HOUR_SENSOR
-
     tariff_start_hour = default_hour
     tariff_start_entity = config.get(CONF_HIGH_TARIFF_START_HOUR_SENSOR)
     if tariff_start_entity:

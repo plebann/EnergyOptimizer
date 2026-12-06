@@ -59,10 +59,10 @@ def test_pv_forecast_wraps_midnight(monkeypatch: pytest.MonkeyPatch) -> None:
             {"period_start": "2026-02-07T05:00:00+01:00", "pv_estimate": 3.0},
         ]
     }
-    hass.states.get.side_effect = lambda entity_id: {
+    hass.states.get.side_effect = {
         "sensor.pv_today": pv_today_state,
         "sensor.pv_tomorrow": pv_tomorrow_state,
-    }.get(entity_id)
+    }.get
 
     config = {
         CONF_PV_FORECAST_TODAY: "sensor.pv_today",

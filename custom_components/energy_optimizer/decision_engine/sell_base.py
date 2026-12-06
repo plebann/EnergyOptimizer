@@ -584,7 +584,7 @@ class BaseSellStrategy(MarketWindowReader, ABC):
                     context=self.integration_context,
                 )
         except HomeAssistantError as err:
-            _LOGGER.exception("%s sell write failed: %s", self.sell_type, err)
+            _LOGGER.exception("%s sell write failed", self.sell_type)
             await self._rollback_sell_write(
                 original_work_mode=original_work_mode,
                 original_prog_soc=self.original_prog_soc,
@@ -639,8 +639,8 @@ class BaseSellStrategy(MarketWindowReader, ABC):
                     logger=_LOGGER,
                     context=self.integration_context,
                 )
-            except HomeAssistantError as err:
-                _LOGGER.exception("Failed to roll back work mode after sell error: %s", err)
+            except HomeAssistantError:
+                _LOGGER.exception("Failed to roll back work mode after sell error")
         try:
             await set_program_soc(
                 self.hass,
@@ -650,8 +650,8 @@ class BaseSellStrategy(MarketWindowReader, ABC):
                 logger=_LOGGER,
                 context=self.integration_context,
             )
-        except HomeAssistantError as err:
-            _LOGGER.exception("Failed to roll back program SOC after sell error: %s", err)
+        except HomeAssistantError:
+            _LOGGER.exception("Failed to roll back program SOC after sell error")
         if regulator.previous_value is None:
             return
         try:
@@ -673,5 +673,5 @@ class BaseSellStrategy(MarketWindowReader, ABC):
                     logger=_LOGGER,
                     context=self.integration_context,
                 )
-        except HomeAssistantError as err:
-            _LOGGER.exception("Failed to roll back sell regulator after sell error: %s", err)
+        except HomeAssistantError:
+            _LOGGER.exception("Failed to roll back sell regulator after sell error")

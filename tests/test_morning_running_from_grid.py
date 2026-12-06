@@ -98,7 +98,7 @@ def _action_type(hass: MagicMock) -> str:
 
 
 @pytest.fixture(autouse=True)
-def _schedule_completion(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+def schedule_completion(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
     module = "custom_components.energy_optimizer.decision_engine.morning_charge"
     schedule = AsyncMock()
     monkeypatch.setattr(f"{module}.async_schedule_charge_completion", schedule)
@@ -111,7 +111,7 @@ def _schedule_completion(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
 
 @pytest.mark.asyncio
 async def test_flat_price_freezes_every_program_up_to_the_demand_window_end(
-    _schedule_completion: AsyncMock,
+    schedule_completion: AsyncMock,
 ) -> None:
     """Night 0.60 and demand 0.60: no purchase, programs 6, 1, 2 and 3 hold SOC 20."""
     hass = _setup(_prices(0.6))
@@ -127,7 +127,7 @@ async def test_flat_price_freezes_every_program_up_to_the_demand_window_end(
     # A grid charge started by an earlier run today is stopped.
     assert [w[2] for w in _writes(hass) if w[1] == "number.grid_charge_current"] == [0]
     assert _action_type(hass) == "running_from_grid"
-    plan = _schedule_completion.call_args.kwargs
+    plan = schedule_completion.call_args.kwargs
     assert plan["complete_at"] == DEMAND_END
     assert plan["restore_targets"] == {
         "number.prog6_soc": 10.0,
@@ -224,7 +224,7 @@ async def test_flat_price_charges_when_a_program_start_cannot_be_read() -> None:
 
 @pytest.mark.asyncio
 async def test_held_program_already_at_the_target_keeps_its_value(
-    _schedule_completion: AsyncMock,
+    schedule_completion: AsyncMock,
 ) -> None:
     """Program 3 already holds 20 %: completion must not lower it to min_soc."""
     hass = _setup(_prices(0.6), states={"number.prog3_soc": "20"})
@@ -232,7 +232,7 @@ async def test_held_program_already_at_the_target_keeps_its_value(
     await async_run_morning_charge(hass, entry_id="entry-1", margin=1.0)
 
     assert _action_type(hass) == "running_from_grid"
-    assert _schedule_completion.call_args.kwargs["restore_targets"] == {
+    assert schedule_completion.call_args.kwargs["restore_targets"] == {
         "number.prog6_soc": 10.0,
         "number.prog1_soc": 10.0,
         "number.prog2_soc": 10.0,
@@ -279,7 +279,7 @@ def test_average_buy_price_rejects_an_hour_with_missing_quarter_hours() -> None:
 
 @pytest.mark.asyncio
 async def test_extended_horizon_hold_ends_before_evening_behavior(
-    _schedule_completion: AsyncMock, monkeypatch: pytest.MonkeyPatch
+    schedule_completion: AsyncMock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Evening Behavior writes Programs 6, 1 and 2 at 21:59:01.
 
@@ -315,7 +315,7 @@ async def test_extended_horizon_hold_ends_before_evening_behavior(
     await async_run_morning_charge(hass, entry_id="entry-1", margin=1.0)
 
     assert _action_type(hass) == "running_from_grid"
-    plan = _schedule_completion.call_args.kwargs
+    plan = schedule_completion.call_args.kwargs
     assert plan["complete_at"] == datetime.combine(TOMORROW, time(21, 59), tzinfo=TZ)
     assert plan["restore_targets"]["number.prog5_soc"] == 12.0
     assert plan["restore_targets"]["number.prog4_soc"] == 10.0
@@ -358,7 +358,7 @@ def test_demand_price_gate(
 
 @pytest.mark.asyncio
 async def test_blocked_purchase_still_buys_arbitrage_and_holds_it(
-    monkeypatch: pytest.MonkeyPatch, _schedule_completion: AsyncMock
+    monkeypatch: pytest.MonkeyPatch, schedule_completion: AsyncMock
 ) -> None:
     """Arbitrage energy is charged and kept in programs 6, 1, 2 and 3 until 13:00."""
     monkeypatch.setattr(
@@ -379,20 +379,20 @@ async def test_blocked_purchase_still_buys_arbitrage_and_holds_it(
     ]
     assert len({value for _, value in writes}) == 1
     assert writes[0][1] > 20
-    assert [w[2] for w in _writes(hass) if w[1] == "number.grid_charge_current"][0] > 0
+    assert next(w[2] for w in _writes(hass) if w[1] == "number.grid_charge_current") > 0
     assert _action_type(hass) == "charge"
-    assert _schedule_completion.call_args.kwargs["complete_at"] == DEMAND_END
+    assert schedule_completion.call_args.kwargs["complete_at"] == DEMAND_END
 
     # Every held program already at the target: the completion still has to
     # zero the charge current this run turns on.
     target = str(writes[0][1])
-    _schedule_completion.reset_mock()
+    schedule_completion.reset_mock()
     held = {f"number.prog{number}_soc": target for number in (6, 1, 2, 3)}
     hass = _setup(_prices(0.6), states={**RFG_STATES, **held})
 
     await async_run_morning_charge(hass, entry_id="entry-1", margin=1.0)
 
     assert _soc_writes(hass) == []
-    plan = _schedule_completion.call_args.kwargs
+    plan = schedule_completion.call_args.kwargs
     assert plan["restore_targets"] == {}
     assert plan["complete_at"] == DEMAND_END
