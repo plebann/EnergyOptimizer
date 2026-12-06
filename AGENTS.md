@@ -39,6 +39,16 @@ From PowerShell or Git Bash prefix each command with `wsl --cd <repo path>`:
 ./.venv-wsl/bin/python -m pytest tests/test_decision_engine_morning.py tests/test_decision_engine_evening_sell.py tests/test_decision_engine_evening.py -q
 ```
 
+Git hooks (`.pre-commit-config.yaml`) run `ruff check --fix` and `ruff format` on
+commit and the full test suite on push. They use the tools pinned in
+`requirements-dev.txt` from the active environment, so activate `.venv-wsl`
+(`source .venv-wsl/bin/activate`) before committing. Install them once per clone, in WSL:
+
+```bash
+pre-commit install --hook-type pre-commit --hook-type pre-push
+pre-commit run --all-files   # check every file without committing
+```
+
 ## Architecture Notes
 
 - Service handlers: `custom_components/energy_optimizer/service_handlers/`
