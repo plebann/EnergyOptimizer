@@ -5,3 +5,4 @@ pytest-socket==0.7.0
 pytest-aiohttp==1.0.5
 pytest-freezer==0.4.8
 ruff==0.17.6
+mypy==2.3.1
