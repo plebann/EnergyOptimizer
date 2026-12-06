@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Morning Charge and Afternoon Charge no longer buy energy for consumption when it does not pay after the round-trip loss (ADR 0005). A decision with an energy gap compares its Buy Window price with the Demand Window Price, the plain average of the hourly buy prices over the decision's forecast horizon (Afternoon Charge: up to 22:00). When `buy price / η² >= Demand Window Price` (`battery_efficiency` is one-way; a 0.60 buy price at 90 % is blocked up to a demand price of 0.74), the purchase is skipped and the decision becomes `running_from_grid`: every program up to the end of the Demand Window holds the current battery SOC, so the house draws from the grid and the battery keeps its energy, and one completion at the end of the Demand Window returns the programs to their previous values. This covers a flat weekend tariff without detecting weekends. Arbitrage energy is still bought and held the same way, reported as `charge`. The gate is not applied when a price is missing or a program of the hold cannot be read. Morning Charge writes Program 3 and Afternoon Charge writes Program 5 for the hold, so their SOC entities must be configured for it to apply. A sell during the hold leaves its program at the sell target instead of restoring it. The Optimization History action code for the new decision type is `g`, and decision details gain `buy_window_price`, `demand_window_price`, `delivered_price` and `demand_price_gate`.
+
 ### Removed
 
 - The hidden `price_sensor` fallback for Export Block Control is gone (#107). The config flow stopped offering `price_sensor`, but a value saved by an older version still enabled the action and fed it a price. Export Block Control now runs only when `sell_price_sensor` is configured; the config entry migration (version 8) deletes the stored `price_sensor` and logs a warning when no `sell_price_sensor` is set.

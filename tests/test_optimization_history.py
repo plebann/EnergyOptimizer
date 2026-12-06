@@ -77,11 +77,11 @@ def test_history_action_codes_for_charge_decision_types() -> None:
     """Charge, secure-energy and no-action decisions get distinct history codes."""
     sensor = _history_sensor()
 
-    for action_type in ("charge", "secure_energy", "no_action"):
+    for action_type in ("charge", "secure_energy", "no_action", "running_from_grid"):
         sensor.add_entry("Morning Grid Charge", {"result": "x"}, action_type=action_type)
 
     codes = [entry["a"] for entry in sensor.extra_state_attributes["history"]]
-    assert sorted(codes) == ["c", "e", "n"]
+    assert sorted(codes) == ["c", "e", "g", "n"]
 
 
 def test_history_stores_export_power_in_kw() -> None:

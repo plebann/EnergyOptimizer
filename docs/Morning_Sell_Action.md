@@ -186,6 +186,10 @@ bez zaniżania metryk sprzedażowych pełnego horyzontu.
 - Ustawienie trybu pracy falownika na `Export First`
 - Zapis danych przywrócenia (`sell_restore`) do pamięci runtime i trwałego storage HA:
   - Oryginalny tryb pracy, encja i wartość Prog3 SOC, `restore_hour`, `sell_type = "morning"`
+- Jeśli program sprzedaży jest objęty oczekującym planem zakończenia ładowania
+  (Running From Grid, ADR 0005), dane przywrócenia dostają `skip_prog_soc` i
+  `sell_restore` nie zapisuje SOC tego programu — zostaje on na celu sprzedaży
+  do zakończenia ładowania, które ustawia Normal SOC Target
 - Ustawienie docelowego SOC programu 3
 - Ustawienie limitu mocy eksportu
 - W trybie testowym (`test_sell_mode`) wyłącznie logowanie decyzji bez zapisu do falownika

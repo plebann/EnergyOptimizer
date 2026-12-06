@@ -63,6 +63,10 @@ ustawiany na maksymalną bezpieczną wartość.
 - Cena i granice następnego nocnego okna — wymagane do pełnego horyzontu w
   przypadku tańszej nocy
 - Ustawienie włączenia Pompy Ciepła (jeśli wyłączone, zużycie PC = 0)
+- Godzinowe ceny zakupu z `buy_price_sensor` w horyzoncie zapotrzebowania
+  oraz cena `night_buy_next_window` — do bramki ceny (patrz „Praca z sieci”)
+- Encje SOC i startu Programów 3 i 4 — opcjonalne; potrzebne do zamrożenia
+  programów w trybie pracy z sieci
 
 ## Przebieg decyzji (wysoki poziom)
 
@@ -90,6 +94,12 @@ ustawiany na maksymalną bezpieczną wartość.
    Gdy pełnej prognozy lub granicy następnego okna nie można wiarygodnie
    ustalić, bezpieczny fallback ustawia target Programu 2 na `max_soc`.
 
+8. **Bramka ceny okna zapotrzebowania** (tylko przy deficycie): jeśli
+   `cena_okna_nocnego / η² >= Demand Window Price`, energia na zużycie nie
+   jest kupowana, a programy SOC do końca horyzontu trzymają bieżący SOC —
+   wynik `running_from_grid` (patrz „Praca z sieci”). Arbitraż z kroku 7
+   nie podlega tej bramce.
+
 ## Diagram (Mermaid)
 
 ```mermaid
@@ -99,7 +109,14 @@ flowchart TD
    MC_balancing -->|no| MC_inputs[Compute inputs]
    MC_inputs --> MC_deficit{Deficit > 0?}
    MC_deficit -->|no| MC_no_action[No action]
-   MC_deficit -->|yes| MC_charge[Charge scheduled]
+   MC_deficit -->|yes| MC_gate{"Buy price / η² below Demand Window Price?"}
+   MC_gate -->|yes, price missing or hold unavailable| MC_charge[Charge scheduled]
+   MC_gate -->|no| MC_arb{Arbitrage energy?}
+   MC_arb -->|yes| MC_charge_hold[Charge scheduled, programs held]
+   MC_arb -->|no| MC_rfg[Running from grid]
+   MC_gate -.-> MC_gate_note[Note: Demand Window Price is the average hourly buy price over the demand horizon]
+   MC_charge_hold -.-> MC_charge_hold_note[Note: only arbitrage energy is bought, programs hold the target to Demand Window end]
+   MC_rfg -.-> MC_rfg_note[Note: programs up to Demand Window end hold current SOC, restored at Demand Window end]
    MC_exit_balancing -.-> MC_exit_balancing_note[Note: log no-action, balancing ongoing]
    MC_inputs -.-> MC_inputs_note[Note: reserve, forecasts till sufficiency window or tarrif end]
    MC_deficit -.-> MC_deficit_note[Note: deficit is max of full vs sufficiency]
@@ -155,6 +172,59 @@ Ten algorytm zapewnia:
 - Możliwość dopasowania prądu do rzeczywistej długości nocnego okna zakupu
 
 **Uwaga**: wynik prądu może się różnić od prostego wzoru $(kWh/czas\_okna \times 1000)/V$ ze względu na ograniczenia prądu w poszczególnych fazach SOC.
+
+## Praca z sieci (Running From Grid)
+
+Gdy cena zakupu jest płaska (np. taryfa weekendowa od piątku 22:00 do
+poniedziałku 06:00), ładowanie magazynu na potrzeby zużycia przynosi stratę:
+z 1 kWh kupionej do magazynu dom odbiera tylko η² kWh (`battery_efficiency`
+jest sprawnością w jedną stronę). Decyzja i jej uzasadnienie:
+`docs/adr/0005-charge-for-consumption-is-gated-by-the-round-trip-price.md`;
+pojęcia **Demand Window**, **Demand Window Price** i **Running From Grid**
+definiuje `CONTEXT.md`.
+
+**Bramka ceny.** Uruchamia się tylko wtedy, gdy decyzja ma deficyt na zużycie
+(albo działa awaryjny rozszerzony horyzont):
+
+- **Demand Window** = horyzont prognozy tej decyzji: od końca
+  `night_buy_next_window` do końca horyzontu zapotrzebowania.
+- **Demand Window Price** = zwykła średnia godzinowych cen zakupu
+  (`buy_price_sensor`) z tego okresu; cena każdej godziny jest najpierw
+  uśredniana z jej punktów.
+- Zakup jest zablokowany, gdy `cena_okna_nocnego / η² >= Demand Window Price`.
+  Przykład: cena 0,60 i η = 0,9 dają koszt energii oddanej 0,741 — zakup jest
+  blokowany dla średniej ceny zapotrzebowania do 0,74, a dozwolony od 0,741.
+- Bramka nie jest stosowana (ładowanie jak dotąd), gdy brakuje ceny okna
+  nocnego albo ceny choć jednej godziny Demand Window (`demand_price_gate:
+  unavailable`) oraz gdy któregoś programu z zakresu zamrożenia nie da się
+  odczytać (`demand_price_gate: hold_unavailable`).
+
+**Zamrożenie programów.** Po zablokowaniu zakupu każdy program, którego
+przedział czasu nachodzi na okres od decyzji do końca Demand Window, dostaje
+bieżący SOC baterii zaokrąglony w górę (nie niżej niż podłoga SOC, nie wyżej
+niż `max_soc`). Przy udokumentowanych godzinach programów są to Programy 6, 1,
+2 i 3. Magazyn zachowuje energię, dom pobiera ją z sieci, a PV nadal może
+ładować magazyn. Godziny startu programów nie są zmieniane.
+
+**Arbitraż mimo blokady.** Bramka dotyczy tylko energii na zużycie. Gdy
+arbitraż jest aktywny, jego energia jest nadal kupowana: prąd ładowania jest
+liczony na okno nocne i ustawiany jak zwykle, a programy trzymają cel
+ładowania do końca Demand Window. Typ decyzji to wtedy `charge`;
+`running_from_grid` oznacza, że nic nie zostało kupione.
+
+**Zakończenie.** Na końcu Demand Window (a nie na końcu okna nocnego) jedno
+zakończenie przywraca każdemu programowi jego **Normal SOC Target** i zeruje
+prąd ładowania. Nie dochodzi żadna dodatkowa akcja w ciągu dnia.
+
+**Sprzedaż w trakcie zamrożenia.** Morning Sell może sprzedawać; jeśli jego
+program jest objęty oczekującym planem zakończenia, po sprzedaży SOC tego
+programu nie jest przywracany — zostaje na celu sprzedaży do czasu
+zakończenia, które ustawi Normal SOC Target.
+
+**Diagnostyka.** Szczegóły decyzji zawierają `buy_window_price`,
+`demand_window_price`, `delivered_price` (`cena / η²`) i `demand_price_gate`
+(`passed`, `blocked`, `unavailable`, `hold_unavailable`). W historii
+optymalizacji `running_from_grid` ma kod akcji `g`.
 
 ## Wpływ na maszynę stanów
 
@@ -229,7 +299,8 @@ Możliwe strategie:
 
 ## Logowanie i powiadomienia
 
-- Zaloguj typ decyzji: brak akcji / ładowanie zaplanowane
+- Zaloguj typ decyzji: brak akcji / ładowanie zaplanowane / praca z sieci
+  (`running_from_grid`)
 - Zapisz kluczowe wejścia (rezerwa, zapotrzebowanie, deficyt, prognoza PV, docelowy SOC, prąd ładowania)
 - Logi zawierają także: zużycie Pompy Ciepła i prognozę PV (jeśli dostępne)
 - Podaj krótkie uzasadnienie widoczne dla użytkownika

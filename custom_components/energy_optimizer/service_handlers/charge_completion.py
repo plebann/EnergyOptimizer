@@ -106,6 +106,17 @@ def plan_restore_targets(plan: dict[str, Any]) -> dict[str, float]:
     }
 
 
+def program_held_by_charge_completion(
+    hass: HomeAssistant, entry: ConfigEntry, prog_soc_entity: str
+) -> bool:
+    """Return whether a pending completion plan will restore this program's SOC."""
+    return any(
+        prog_soc_entity in plan_restore_targets(plan)
+        for plan in _plans(hass, entry).values()
+        if isinstance(plan, dict)
+    )
+
+
 def _publish_schedule_snapshot(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Refresh the schedule snapshot after a completion plan changes."""
     entry_data = hass.data.get(DOMAIN, {}).get(entry.entry_id, {})
@@ -208,10 +219,10 @@ async def _async_handle_charge_completion(
         if charge_type == "morning"
         else "Afternoon Charge Completion"
     )
-    restore_targets = plan_restore_targets(plan) if charge_type == "morning" else {}
+    restore_targets = plan_restore_targets(plan)
     if restore_targets:
         await _async_complete_program_set(
-            hass, entry, store, plan, restore_targets, context, scenario
+            hass, entry, store, plan, restore_targets, context, scenario, charge_type
         )
         return
     prog_entity = config.get(
@@ -468,6 +479,7 @@ async def _async_complete_program_set(
     restore_targets: dict[str, float],
     context: Context,
     scenario: str,
+    charge_type: ChargeType,
 ) -> None:
     """Return each recorded program to its Normal SOC Target, independently.
 
@@ -487,7 +499,7 @@ async def _async_complete_program_set(
         "window_end": plan.get("window_end"),
     }
     async with active_decision_audit(
-        hass, entry, trigger="scheduler:morning_charge_completion"
+        hass, entry, trigger=f"scheduler:{charge_type}_charge_completion"
     ):
         outcome = _program_set_outcome(
             scenario, details, bool(failures), reasons, entities_changed
@@ -502,7 +514,7 @@ async def _async_complete_program_set(
             await async_schedule_charge_completion(
                 hass,
                 entry,
-                charge_type="morning",
+                charge_type=charge_type,
                 complete_at=dt_util.now() + timedelta(minutes=5),
                 window_start=dt_util.as_local(window_start),
                 window_end=dt_util.as_local(window_end),
@@ -512,11 +524,12 @@ async def _async_complete_program_set(
             return
         if failures:
             _LOGGER.error(
-                "Cannot retry morning charge completion with invalid window data"
+                "Cannot retry %s charge completion with invalid window data",
+                charge_type,
             )
 
         await store.async_remove()
-        _plans(hass, entry).pop("morning", None)
+        _plans(hass, entry).pop(charge_type, None)
         _publish_schedule_snapshot(hass, entry)
 
 

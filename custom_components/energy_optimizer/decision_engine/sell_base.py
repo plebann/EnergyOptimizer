@@ -33,6 +33,7 @@ from ..controllers.inverter import (
 )
 from ..helpers import get_float_state_info
 from ..market_windows import MarketWindowResolver, ResolvedMarketWindow
+from ..service_handlers.charge_completion import program_held_by_charge_completion
 from ..utils.decision_dump import record_input, record_step
 from ..utils.logging import DecisionOutcome, log_decision_unified
 from ..utils.time_window import build_hour_window
@@ -532,6 +533,12 @@ class BaseSellStrategy(MarketWindowReader, ABC):
                         "sell_type": self.sell_type,
                         "timestamp": dt_util.utcnow().isoformat(),
                     }
+                    if program_held_by_charge_completion(
+                        self.hass, self.entry, self.prog_soc_entity
+                    ):
+                        # Running From Grid returns this program to its Normal
+                        # SOC Target; restoring the held value would undo that.
+                        restore_data["skip_prog_soc"] = True
                     if regulator.entity_id and regulator.previous_value is not None:
                         restore_data["regulator"] = {
                             "kind": regulator.kind,

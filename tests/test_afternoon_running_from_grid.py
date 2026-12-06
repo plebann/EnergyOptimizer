@@ -1,0 +1,307 @@
+"""Afternoon Charge holds Programs 4 and 5 when buying does not pay (ADR 0005)."""
+from __future__ import annotations
+
+from datetime import datetime, time
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+
+from homeassistant.exceptions import HomeAssistantError
+
+from custom_components.energy_optimizer.const import (
+    CONF_BUY_PRICE_SENSOR,
+    CONF_PROG5_SOC_ENTITY,
+    DEFAULT_MIN_SOC_PV,
+    DOMAIN,
+)
+from custom_components.energy_optimizer.decision_engine.afternoon_charge import (
+    async_run_afternoon_charge,
+)
+from custom_components.energy_optimizer.market_windows import (
+    MarketWindowSource,
+    RankedMarketWindow,
+    ResolvedHour,
+    StaticMarketWindowResolver,
+)
+from custom_components.energy_optimizer.service_handlers import charge_completion
+from tests.conftest import MARKET_WINDOWS_NOW, market_windows, window
+from tests.test_afternoon_charge import (
+    _AFTERNOON_MODULE,
+    _CHARGE_BASE_MODULE,
+    _forecast,
+    _hass,
+)
+from tests.test_charge_completion import _Store, _audit, _entry
+from tests.test_charge_completion import _hass as _completion_hass
+
+pytestmark = pytest.mark.enable_socket
+
+BUY_SENSOR = "sensor.buy_price"
+TODAY = MARKET_WINDOWS_NOW.date()
+TZ = MARKET_WINDOWS_NOW.tzinfo
+HOLD_END = datetime.combine(TODAY, time(22), tzinfo=TZ)
+# 3 kWh of evening load against 1 kWh above the floor: protection is needed.
+USAGE = {hour: 0.3 for hour in range(12, 22)}
+
+
+async def _run(
+    demand_price: float,
+    *,
+    arbitrage_enabled: bool = False,
+    usage: dict[int, float] = USAGE,
+    prog5_state: str = "12",
+    pending_plan: dict | None = None,
+    prog5_write_fails: bool = False,
+) -> tuple[MagicMock, AsyncMock]:
+    """Run Afternoon Charge at SOC 40 with a 0.30 Day Buy Window, 12:00-14:00."""
+    hass, _assist = _hass(current_soc=40.0)
+    if prog5_write_fails:
+
+        async def _call(_domain: str, _service: str, data: dict, **_kwargs) -> None:
+            if data.get("entity_id") == "number.program5_soc":
+                raise HomeAssistantError("program 5 write failed")
+
+        hass.services.async_call = AsyncMock(side_effect=_call)
+    config = hass.config_entries.async_get_entry.return_value.data
+    config[CONF_BUY_PRICE_SENSOR] = BUY_SENSOR
+    config[CONF_PROG5_SOC_ENTITY] = "number.program5_soc"
+    base_state = hass.states.get.side_effect
+    hass.states.get.side_effect = lambda entity_id: (
+        MagicMock(state=prog5_state, attributes={})
+        if entity_id == "number.program5_soc"
+        else base_state(entity_id)
+    )
+    coordinator = MagicMock()
+    coordinator.data = {
+        "price_payloads": {
+            BUY_SENSOR: {
+                "prices": [
+                    {
+                        "time": datetime.combine(
+                            TODAY, time(hour), tzinfo=TZ
+                        ).isoformat(),
+                        "price": demand_price,
+                    }
+                    for hour in range(12, 22)
+                ]
+            }
+        }
+    }
+    entry_data = hass.data[DOMAIN]["entry-1"]
+    entry_data["coordinator"] = coordinator
+    entry_data["market_windows"] = StaticMarketWindowResolver(
+        market_windows(
+            day_buy=window(12, 14, 0.3),
+            night_buy=window(4, 6, 0.3, next_day=True),
+            evening_sell=RankedMarketWindow(primary=window(18, 19, 1.0), secondary=None),
+            high_tariff_start=ResolvedHour(14, MarketWindowSource.PRICES),
+        )
+    )
+    schedule = AsyncMock()
+    gate = (arbitrage_enabled, {"arbitrage_reason": "test"})
+    with (
+        patch(
+            f"{_CHARGE_BASE_MODULE}.gather_forecasts",
+            AsyncMock(return_value=_forecast(usage=usage)),
+        ),
+        patch(f"{_AFTERNOON_MODULE}.resolve_arbitrage_margin_gate", return_value=gate),
+        patch(f"{_AFTERNOON_MODULE}.async_schedule_charge_completion", schedule),
+        patch(
+            f"{_AFTERNOON_MODULE}.async_load_charge_completion_plan",
+            AsyncMock(return_value=pending_plan),
+        ),
+        patch(
+            f"{_AFTERNOON_MODULE}.get_charge_completion_plan",
+            return_value=pending_plan,
+        ),
+    ):
+        await async_run_afternoon_charge(hass, entry_id="entry-1", margin=1.0)
+    return hass, schedule
+
+
+def _number_writes(hass: MagicMock) -> dict[str, float]:
+    return {
+        call.args[2]["entity_id"]: call.args[2]["value"]
+        for call in hass.services.async_call.call_args_list
+        if call.args[:2] == ("number", "set_value")
+    }
+
+
+def _action_type(hass: MagicMock) -> str:
+    history = hass.data[DOMAIN]["entry-1"]["optimization_history_sensor"]
+    return history.add_entry.call_args.kwargs["action_type"]
+
+
+@pytest.mark.asyncio
+async def test_flat_price_holds_programs_4_and_5_until_22() -> None:
+    hass, schedule = await _run(0.3)
+
+    writes = _number_writes(hass)
+    assert writes["number.program4_soc"] == writes["number.program5_soc"] >= 40
+    assert writes.get("number.charge_current", 0) == 0
+    assert _action_type(hass) == "running_from_grid"
+    plan = schedule.call_args.kwargs
+    assert plan["complete_at"] == HOLD_END
+    assert plan["restore_targets"] == {
+        "number.program4_soc": 40.0,
+        "number.program5_soc": 12.0,
+    }
+
+
+@pytest.mark.asyncio
+async def test_higher_demand_price_charges_program_4_only() -> None:
+    hass, schedule = await _run(0.9)
+
+    writes = _number_writes(hass)
+    assert "number.program5_soc" not in writes
+    assert writes["number.charge_current"] > 0
+    assert _action_type(hass) == "charge"
+    assert schedule.call_args.kwargs.get("restore_targets") is None
+
+
+@pytest.mark.asyncio
+async def test_blocked_purchase_still_buys_arbitrage_and_holds_it() -> None:
+    hass, schedule = await _run(0.3, arbitrage_enabled=True)
+
+    writes = _number_writes(hass)
+    assert writes["number.charge_current"] > 0
+    assert writes["number.program4_soc"] == writes["number.program5_soc"] > 40
+    assert _action_type(hass) == "charge"
+    assert schedule.call_args.kwargs["complete_at"] == HOLD_END
+
+
+@pytest.mark.asyncio
+async def test_flat_price_without_an_energy_gap_leaves_program_5_alone() -> None:
+    hass, _schedule = await _run(0.3, usage={})
+
+    assert "number.program5_soc" not in _number_writes(hass)
+    assert _action_type(hass) != "running_from_grid"
+
+
+@pytest.mark.asyncio
+async def test_flat_price_charges_when_program_5_cannot_be_held() -> None:
+    """Without Program 5 the battery would drain after Program 4: charge as before."""
+    hass, schedule = await _run(0.3, prog5_state="unavailable")
+
+    writes = _number_writes(hass)
+    assert "number.program5_soc" not in writes
+    assert writes["number.charge_current"] > 0
+    assert _action_type(hass) == "charge"
+    assert schedule.call_args.kwargs.get("restore_targets") is None
+
+
+@pytest.mark.asyncio
+async def test_program_5_write_failure_undoes_the_hold_and_reports_it() -> None:
+    hass, schedule = await _run(0.3, arbitrage_enabled=True, prog5_write_fails=True)
+
+    writes = _number_writes(hass)
+    assert writes["number.program4_soc"] == 40.0
+    assert writes["number.charge_current"] == 0
+    assert _action_type(hass) == "charge_failed"
+    schedule.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_charge_after_a_hold_today_still_releases_the_held_programs() -> None:
+    """An earlier, blocked run held Programs 4 and 5; this run buys instead."""
+    held = {
+        "programs": [
+            {"entity_id": "number.program4_soc", "soc": 20},
+            {"entity_id": "number.program5_soc", "soc": 12},
+        ]
+    }
+
+    _hass_, schedule = await _run(0.9, pending_plan=held)
+
+    assert schedule.call_args.kwargs["restore_targets"] == {
+        "number.program4_soc": 20.0,
+        "number.program5_soc": 12.0,
+    }
+
+
+@pytest.mark.asyncio
+async def test_hold_after_a_charge_today_does_not_keep_the_charge_target() -> None:
+    """Program 4 still holds the earlier charge's target, not its normal value."""
+    _hass_, schedule = await _run(0.3, pending_plan={"charge_type": "afternoon"})
+
+    assert schedule.call_args.kwargs["restore_targets"] == {
+        "number.program4_soc": min(40.0, DEFAULT_MIN_SOC_PV),
+        "number.program5_soc": 12.0,
+    }
+
+
+@pytest.mark.asyncio
+async def test_afternoon_completion_failure_is_retried_as_afternoon(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = _Store(
+        {
+            "charge_type": "afternoon",
+            "complete_at": HOLD_END.isoformat(),
+            "window_start": HOLD_END.isoformat(),
+            "window_end": HOLD_END.isoformat(),
+            "programs": [{"entity_id": "number.p4_soc", "soc": 20}],
+        }
+    )
+    reschedule = AsyncMock()
+    audit_triggers: list[str] = []
+
+    def _recording_audit(*args, trigger: str, **kwargs):
+        audit_triggers.append(trigger)
+        return _audit(*args, trigger=trigger, **kwargs)
+
+    monkeypatch.setattr(charge_completion, "_store", lambda *_args: store)
+    monkeypatch.setattr(
+        charge_completion,
+        "set_program_soc",
+        AsyncMock(side_effect=HomeAssistantError("inverter unavailable")),
+    )
+    monkeypatch.setattr(charge_completion, "set_charge_current", AsyncMock())
+    monkeypatch.setattr(charge_completion, "log_decision_unified", AsyncMock())
+    monkeypatch.setattr(charge_completion, "active_decision_audit", _recording_audit)
+    monkeypatch.setattr(
+        charge_completion, "async_schedule_charge_completion", reschedule
+    )
+
+    await charge_completion.async_handle_charge_completion(
+        _completion_hass({"number.p4_soc": "50"}), _entry({}), "afternoon"
+    )
+
+    assert reschedule.await_args.kwargs["charge_type"] == "afternoon"
+    assert reschedule.await_args.kwargs["restore_targets"] == {"number.p4_soc": 20.0}
+    assert audit_triggers == ["scheduler:afternoon_charge_completion"]
+
+
+@pytest.mark.asyncio
+async def test_afternoon_completion_returns_held_programs_to_normal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = _Store(
+        {
+            "charge_type": "afternoon",
+            "complete_at": HOLD_END.isoformat(),
+            "window_start": HOLD_END.isoformat(),
+            "window_end": HOLD_END.isoformat(),
+            "programs": [
+                {"entity_id": "number.p4_soc", "soc": 20},
+                {"entity_id": "number.p5_soc", "soc": 12},
+            ],
+        }
+    )
+    set_soc = AsyncMock()
+    monkeypatch.setattr(charge_completion, "_store", lambda *_args: store)
+    monkeypatch.setattr(charge_completion, "set_program_soc", set_soc)
+    monkeypatch.setattr(charge_completion, "set_charge_current", AsyncMock())
+    monkeypatch.setattr(charge_completion, "log_decision_unified", AsyncMock())
+    monkeypatch.setattr(charge_completion, "active_decision_audit", _audit)
+    # Evening Sell left Program 5 at its sell target, which is its normal value.
+    hass = _completion_hass({"number.p4_soc": "50", "number.p5_soc": "12"})
+
+    await charge_completion.async_handle_charge_completion(
+        hass, _entry({}), "afternoon"
+    )
+
+    assert [(c.args[1], c.args[2]) for c in set_soc.await_args_list] == [
+        ("number.p4_soc", 20.0)
+    ]
+    assert store.removed is True

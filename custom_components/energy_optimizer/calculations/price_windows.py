@@ -719,6 +719,45 @@ def build_average_buy_price_result(
     )
 
 
+def average_buy_price_between(
+    prices: list[dict[str, Any]],
+    *,
+    start_local: datetime,
+    end_local: datetime,
+) -> float | None:
+    """Average the buy prices of the whole hours in [start_local, end_local).
+
+    Hourly and quarter-hour points are averaged per hour first. An hour of the
+    span without a price point makes the average unavailable.
+    """
+    prices_by_hour: dict[datetime, list[float]] = {}
+    for entry in prices:
+        if not isinstance(entry, dict):
+            continue
+        point_local = _parse_entry_time(entry.get("time"), start_local.tzinfo)
+        if point_local is None or not start_local <= point_local < end_local:
+            continue
+        try:
+            price = float(entry.get("price"))
+        except (TypeError, ValueError):
+            continue
+        hour_utc = _as_utc(point_local).replace(minute=0, second=0, microsecond=0)
+        prices_by_hour.setdefault(hour_utc, []).append(price)
+
+    hourly_averages: list[float] = []
+    hour_utc = _as_utc(start_local)
+    end_utc = _as_utc(end_local)
+    while hour_utc < end_utc:
+        samples = prices_by_hour.get(hour_utc)
+        if not samples:
+            return None
+        hourly_averages.append(sum(samples) / len(samples))
+        hour_utc += HOUR_DURATION
+    if not hourly_averages:
+        return None
+    return sum(hourly_averages) / len(hourly_averages)
+
+
 def build_ranked_sell_window_result(
     prices: list[dict[str, Any]],
     entity_id: str,

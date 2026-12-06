@@ -89,7 +89,11 @@ async def async_handle_sell_restore(
         else:
             prog_soc_value = 11
 
-        if prog_soc_entity is not None and prog_soc_value is not None:
+        if (
+            prog_soc_entity is not None
+            and prog_soc_value is not None
+            and not restore.get("skip_prog_soc")
+        ):
             await set_program_soc(
                 hass,
                 str(prog_soc_entity),
