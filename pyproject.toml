@@ -47,8 +47,6 @@ explicit_package_bases = true
 # Remove an entry once its module is clean; do not add new ones.
 [[tool.mypy.overrides]]
 module = [
-    "custom_components.energy_optimizer",
-    "custom_components.energy_optimizer.config_flow",
     "custom_components.energy_optimizer.decision_engine.afternoon_charge",
     "custom_components.energy_optimizer.decision_engine.charge_base",
     "custom_components.energy_optimizer.decision_engine.common",
@@ -61,13 +59,5 @@ module = [
     "custom_components.energy_optimizer.decision_engine.program4_solar_reset",
     "custom_components.energy_optimizer.decision_engine.sell_base",
     "custom_components.energy_optimizer.decision_engine.solar_charge_block",
-    "custom_components.energy_optimizer.entities.sensors.tracking",
-    "custom_components.energy_optimizer.market_windows",
-    "custom_components.energy_optimizer.night_buy_window",
-    "custom_components.energy_optimizer.night_buy_window_manager",
-    "custom_components.energy_optimizer.scheduler.action_scheduler",
-    "custom_components.energy_optimizer.sensor",
-    "custom_components.energy_optimizer.service_handlers.charge_completion",
-    "custom_components.energy_optimizer.service_handlers.sell_restore",
 ]
 ignore_errors = true

@@ -61,7 +61,7 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up Energy Optimizer sensors from a config entry."""
-    config = config_entry.data
+    config = dict(config_entry.data)
     coordinator = hass.data[DOMAIN][config_entry.entry_id].get("coordinator")
     if coordinator is None:
         _LOGGER.error("Coordinator not available for entry %s", config_entry.entry_id)
