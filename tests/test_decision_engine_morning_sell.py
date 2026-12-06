@@ -195,7 +195,7 @@ def _patch_common(monkeypatch: pytest.MonkeyPatch, outcomes: list) -> None:
         f"{MORNING}.get_morning_pv_forecast",
         lambda *_args, **_kwargs: MorningPVForecast(
             total_kwh=2.0,
-            hourly_kwh={hour: 0.0 for hour in range(24)},
+            hourly_kwh=dict.fromkeys(range(24), 0.0),
             status="valid_hourly",
             method="hourly",
             source_entity="sensor.pv_forecast_today",
@@ -725,7 +725,7 @@ async def test_morning_sell_skips_when_required_reserve_exceeds_current_soc(
         f"{MORNING}.get_morning_pv_forecast",
         lambda *_args, **_kwargs: MorningPVForecast(
             total_kwh=2.0,
-            hourly_kwh={hour: 0.0 for hour in range(24)},
+            hourly_kwh=dict.fromkeys(range(24), 0.0),
             status="valid_hourly",
             method="hourly",
             source_entity="sensor.pv_forecast_today",
@@ -820,7 +820,7 @@ async def test_morning_sell_no_action_when_battery_energy_below_floor(
         f"{MORNING}.get_morning_pv_forecast",
         lambda *_args, **_kwargs: MorningPVForecast(
             total_kwh=2.0,
-            hourly_kwh={hour: 0.0 for hour in range(24)},
+            hourly_kwh=dict.fromkeys(range(24), 0.0),
             status="valid_hourly",
             method="hourly",
             source_entity="sensor.pv_forecast_today",
@@ -1056,7 +1056,7 @@ async def test_morning_sell_skips_when_forecast_omits_sell_hour(
         f"{MORNING}.get_morning_pv_forecast",
         lambda *_args, **_kwargs: MorningPVForecast(
             total_kwh=2.0,
-            hourly_kwh={hour: 0.0 for hour in range(24)},
+            hourly_kwh=dict.fromkeys(range(24), 0.0),
             status="valid_hourly",
             method="hourly",
             source_entity="sensor.pv_forecast_today",
@@ -1095,7 +1095,7 @@ async def test_morning_sell_skips_without_discharge_current_baseline(
         f"{MORNING}.get_morning_pv_forecast",
         lambda *_args, **_kwargs: MorningPVForecast(
             total_kwh=10.0,
-            hourly_kwh={hour: 10.0 for hour in range(24)},
+            hourly_kwh=dict.fromkeys(range(24), 10.0),
             status="valid_hourly",
             method="hourly",
             source_entity="sensor.pv_forecast_today",
@@ -1152,7 +1152,7 @@ async def test_morning_sell_skips_when_pv_floor_required_reserve_exceeds_current
         f"{MORNING}.get_morning_pv_forecast",
         lambda *_args, **_kwargs: MorningPVForecast(
             total_kwh=2.0,
-            hourly_kwh={hour: 0.0 for hour in range(24)},
+            hourly_kwh=dict.fromkeys(range(24), 0.0),
             status="valid_hourly",
             method="hourly",
             source_entity="sensor.pv_forecast_today",

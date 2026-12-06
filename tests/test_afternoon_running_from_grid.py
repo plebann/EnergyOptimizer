@@ -42,7 +42,7 @@ TODAY = MARKET_WINDOWS_NOW.date()
 TZ = MARKET_WINDOWS_NOW.tzinfo
 HOLD_END = datetime.combine(TODAY, time(22), tzinfo=TZ)
 # 3 kWh of evening load against 1 kWh above the floor: protection is needed.
-USAGE = {hour: 0.3 for hour in range(12, 22)}
+USAGE = dict.fromkeys(range(12, 22), 0.3)
 
 
 async def _run(
@@ -354,7 +354,7 @@ async def test_hold_keeps_the_baselines_morning_charge_recorded() -> None:
 
 @pytest.mark.asyncio
 async def test_pv_stored_above_the_held_level_supplies_the_load() -> None:
-    usage = {hour: 0.3 for hour in range(12, 22)}
+    usage = dict.fromkeys(range(12, 22), 0.3)
 
     hass, _schedule = await _run(0.3, usage=usage, pv={15: 1.0})
 
@@ -377,7 +377,7 @@ def test_charge_and_completion_share_one_lock_for_both_charges() -> None:
 @pytest.mark.asyncio
 async def test_hold_ends_at_22_in_the_simulation() -> None:
     """After 22:00 the battery supplies the load again, as it will in reality."""
-    usage = {hour: 0.3 for hour in range(12, 24)}
+    usage = dict.fromkeys(range(12, 24), 0.3)
 
     hass, _schedule = await _run(0.3, usage=usage)
 

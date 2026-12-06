@@ -339,7 +339,7 @@ async def test_morning_charge_gathers_forecast_through_shared_morning_parser(
     """Use the same validated morning parser as Morning Peak Sell."""
     parser_forecast = MorningPVForecast(
         total_kwh=2.0,
-        hourly_kwh={hour: 0.0 for hour in range(5, 12)},
+        hourly_kwh=dict.fromkeys(range(5, 12), 0.0),
         status="valid_hourly",
         method="detailed_hourly",
         source_entity="sensor.pv_today",

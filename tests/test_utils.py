@@ -129,7 +129,7 @@ def test_build_hourly_usage_array_all_sensors():
     assert len(result) == 24
     
     # Check values for each window
-    assert all(result[i] == 1.0 for i in range(0, 4))  # 00-04
+    assert all(result[i] == 1.0 for i in range(4))  # 00-04
     assert all(result[i] == 1.5 for i in range(4, 8))  # 04-08
     assert all(result[i] == 2.0 for i in range(8, 12))  # 08-12
     assert all(result[i] == 2.5 for i in range(12, 16))  # 12-16
@@ -162,7 +162,7 @@ def test_build_hourly_usage_array_partial_sensors():
     result = build_hourly_usage_array(config, mock_get_state)
     
     # Check that configured windows have correct values
-    assert all(result[i] == 1.0 for i in range(0, 4))
+    assert all(result[i] == 1.0 for i in range(4))
     assert all(result[i] == 2.0 for i in range(8, 12))
     
     # Check that other hours use daily average (48/24 = 2.0)
@@ -213,4 +213,4 @@ def test_build_hourly_usage_array_invalid_state():
     result = build_hourly_usage_array(config, mock_get_state)
     
     # Should fall back to daily average for invalid window
-    assert all(result[i] == 2.0 for i in range(0, 4))
+    assert all(result[i] == 2.0 for i in range(4))

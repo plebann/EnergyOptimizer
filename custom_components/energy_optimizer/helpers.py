@@ -202,14 +202,13 @@ def get_active_program_entity(
                     current_time_only, start_dt, next_start
                 )
                 return soc_entity
-        else:
-            # Window crosses midnight
-            if current_time_only >= start_dt or current_time_only < next_start:
-                _LOGGER.debug(
-                    "Current time %s matches program starting at %s (until %s, crosses midnight)",
-                    current_time_only, start_dt, next_start
-                )
-                return soc_entity
+        # Window crosses midnight
+        elif current_time_only >= start_dt or current_time_only < next_start:
+            _LOGGER.debug(
+                "Current time %s matches program starting at %s (until %s, crosses midnight)",
+                current_time_only, start_dt, next_start
+            )
+            return soc_entity
     
     _LOGGER.debug("No active program found for current time %s", current_time_only)
     return None

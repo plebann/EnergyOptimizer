@@ -569,7 +569,7 @@ class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         entity_id: str | None,
         field: str,
         errors: dict[str, str],
-        value_type: type[float] | type[int] | None = None,
+        value_type: type[float | int] | None = None,
         expected_domain: str | None = None,
         domain_error: str = "not_number_entity",
     ) -> Any | None:
@@ -754,9 +754,7 @@ class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     field=start_key,
                     errors=errors,
                 )
-                if state is not None and state.domain not in ("input_datetime", "time"):
-                    errors[start_key] = "not_time_entity"
-                elif (
+                if (state is not None and state.domain not in ("input_datetime", "time")) or (
                     state is not None
                     and state.domain == "input_datetime"
                     and not state.attributes.get("has_time", False)
@@ -1067,9 +1065,7 @@ class EnergyOptimizerOptionsFlow(config_entries.OptionsFlow):
                 state = self.hass.states.get(start_entity)
                 if state is None:
                     errors[start_key] = "entity_not_found"
-                elif state.domain not in ("input_datetime", "time"):
-                    errors[start_key] = "not_time_entity"
-                elif (
+                elif state.domain not in ("input_datetime", "time") or (
                     state.domain == "input_datetime"
                     and not state.attributes.get("has_time", False)
                 ):
