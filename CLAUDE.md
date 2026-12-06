@@ -66,7 +66,7 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 ## Commands
 
-Home Assistant 2026.10+ imports `fcntl` and needs Python 3.14, so the test suite does not run on native Windows. CI runs on `ubuntu-latest` with Python 3.14 (`.github/workflows/test.yml`); locally use Linux or WSL with the `.venv-wsl` environment (git-ignored). From PowerShell or Git Bash prefix each command with `wsl --cd <repo path>`.
+Home Assistant 2026.10+ imports `fcntl` and needs Python 3.14, so the test suite does not run on native Windows. CI runs on `ubuntu-latest` with Python 3.14 (`.github/workflows/test.yml`); locally use Linux or WSL with the `.venv-wsl` environment (git-ignored). From PowerShell or Git Bash open one WSL shell with `wsl --cd <repo path>`, activate the environment in it and run the commands there; a separate `wsl --cd ...` call per command does not inherit the activation (use `./.venv-wsl/bin/python -m ...` paths in that case).
 
 ```bash
 # First-time setup, inside WSL (needs uv)
