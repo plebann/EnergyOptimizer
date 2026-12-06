@@ -490,7 +490,7 @@ def build_best_buy_window_result(
         prices,
         entity_id,
         reference_now.date(),
-        reference_now.tzinfo,
+        reference_now.tzinfo or dt_util.DEFAULT_TIME_ZONE,
     )
     if len(entries) < 2:
         return None
@@ -697,7 +697,7 @@ def build_average_buy_price_result(
         prices,
         entity_id,
         reference_now.date(),
-        reference_now.tzinfo,
+        reference_now.tzinfo or dt_util.DEFAULT_TIME_ZONE,
     )
     if not entries:
         return None
@@ -735,13 +735,18 @@ def average_buy_price_between(
     for entry in prices:
         if not isinstance(entry, dict):
             continue
-        point_local = _parse_entry_time(entry.get("time"), start_local.tzinfo)
+        point_local = _parse_entry_time(
+            entry.get("time"), start_local.tzinfo or dt_util.DEFAULT_TIME_ZONE
+        )
         if point_local is None or not start_local <= point_local < end_local:
             continue
         if point_local.minute not in (0, 15, 30, 45):
             continue
+        raw_price = entry.get("price")
+        if raw_price is None:
+            continue
         try:
-            price = float(entry.get("price"))
+            price = float(raw_price)
         except (TypeError, ValueError):
             continue
         hour_utc = _as_utc(point_local).replace(minute=0, second=0, microsecond=0)
@@ -778,7 +783,7 @@ def build_ranked_sell_window_result(
         prices,
         entity_id,
         reference_now.date(),
-        reference_now.tzinfo,
+        reference_now.tzinfo or dt_util.DEFAULT_TIME_ZONE,
         range_start_hour,
         range_end_hour,
     )
@@ -950,7 +955,7 @@ def build_consume_window_result(
         prices_today,
         entity_id,
         reference_now.date(),
-        reference_now.tzinfo,
+        reference_now.tzinfo or dt_util.DEFAULT_TIME_ZONE,
     )
     return select_consume_window(points)
 

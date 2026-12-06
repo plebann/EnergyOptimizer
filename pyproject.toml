@@ -48,8 +48,6 @@ explicit_package_bases = true
 [[tool.mypy.overrides]]
 module = [
     "custom_components.energy_optimizer",
-    "custom_components.energy_optimizer.calculations.energy",
-    "custom_components.energy_optimizer.calculations.price_windows",
     "custom_components.energy_optimizer.config_flow",
     "custom_components.energy_optimizer.decision_engine.afternoon_charge",
     "custom_components.energy_optimizer.decision_engine.charge_base",
@@ -71,7 +69,5 @@ module = [
     "custom_components.energy_optimizer.sensor",
     "custom_components.energy_optimizer.service_handlers.charge_completion",
     "custom_components.energy_optimizer.service_handlers.sell_restore",
-    "custom_components.energy_optimizer.utils.forecast",
-    "custom_components.energy_optimizer.utils.pv_forecast",
 ]
 ignore_errors = true

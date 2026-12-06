@@ -103,7 +103,7 @@ def calculate_losses(
     """Calculate hourly and total losses for a given window."""
     losses_hourly = 0.0
     losses_entity = config.get(CONF_DAILY_LOSSES_SENSOR)
-    if losses_entity:
+    if isinstance(losses_entity, str) and losses_entity:
         daily_losses = get_float_value(hass, losses_entity, default=0.0)
         if daily_losses:
             losses_hourly = daily_losses / 24.0
