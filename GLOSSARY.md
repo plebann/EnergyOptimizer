@@ -292,4 +292,3 @@ _Avoid_: Program 4 restore, PV reset
 **Daytime Min Price Restore**:
 The action at the Consume Window's start that restores the maximum charge current and Zero Export to Load work mode after Solar Charge Block, so PV can charge the battery again.
 _Avoid_: Midday restore, Min price restore
-
