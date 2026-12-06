@@ -13,22 +13,30 @@ optimization with programmable SOC targets.
 
 ## Essential Commands
 
-Run tests with the repo's `.venv-win` Python environment, from the repo root. It
-matches CI (`.github/workflows/test.yml`); `python` is not on PATH, and `.venv-wsl`
-lacks `pytest-asyncio`. The commands work in PowerShell and Git Bash.
+Home Assistant 2026.10+ imports `fcntl` and needs Python 3.14, so it does not run
+on Windows. Run the tests in WSL, from the repo root, with the `.venv-wsl`
+environment CI mirrors (`.github/workflows/test.yml`, `requirements-dev.txt`):
+
+```bash
+# First-time setup, inside WSL (needs uv)
+uv venv --python 3.14 .venv-wsl
+uv pip install --link-mode=copy --python .venv-wsl/bin/python -r requirements-dev.txt
+```
+
+From PowerShell or Git Bash prefix each command with `wsl --cd <repo path>`:
 
 ```bash
 # Run full test suite
-./.venv-win/Scripts/python.exe -m pytest tests/ -q
+./.venv-wsl/bin/python -m pytest tests/ -q
 
 # Run a single test file
-./.venv-win/Scripts/python.exe -m pytest tests/test_helpers.py -v
+./.venv-wsl/bin/python -m pytest tests/test_helpers.py -v
 
 # Run tests matching keyword
-./.venv-win/Scripts/python.exe -m pytest tests/ -k "test_name" -v
+./.venv-wsl/bin/python -m pytest tests/ -k "test_name" -v
 
 # Fast smoke set (decision engine refactors)
-./.venv-win/Scripts/python.exe -m pytest tests/test_decision_engine_morning.py tests/test_decision_engine_evening_sell.py tests/test_decision_engine_evening.py -q
+./.venv-wsl/bin/python -m pytest tests/test_decision_engine_morning.py tests/test_decision_engine_evening_sell.py tests/test_decision_engine_evening.py -q
 ```
 
 ## Architecture Notes

@@ -163,31 +163,28 @@ Ensure:
 ## Useful Commands
 
 ```bash
-# Run tests with the repo's .venv-win, from the repo root (PowerShell or Git Bash).
-# `python` is not on PATH, and .venv-wsl lacks pytest-asyncio.
-./.venv-win/Scripts/python.exe -m pytest tests/ -q
-
-# First-time setup: create .venv-win with Python 3.12, then install what CI installs
-# (.github/workflows/test.yml)
-./.venv-win/Scripts/python.exe -m pip install homeassistant==2025.1.4 pytest pytest-asyncio==0.24.0 pytest-socket pytest-aiohttp pytest-freezer
+# Run tests in WSL with the repo's .venv-wsl (Home Assistant 2026.x needs Linux and
+# Python 3.14; see AGENTS.md for the first-time setup). From PowerShell or Git Bash
+# prefix with `wsl --cd <repo path>`.
+./.venv-wsl/bin/python -m pytest tests/ -q
 
 # Run tests (full suite), verbose
-./.venv-win/Scripts/python.exe -m pytest tests/ -v
+./.venv-wsl/bin/python -m pytest tests/ -v
 
 # Run a single test file (adjust path)
-./.venv-win/Scripts/python.exe -m pytest tests/test_helpers.py -v
+./.venv-wsl/bin/python -m pytest tests/test_helpers.py -v
 
 # Run matching tests by keyword
-./.venv-win/Scripts/python.exe -m pytest tests/ -k "test_name" -v
+./.venv-wsl/bin/python -m pytest tests/ -k "test_name" -v
 
 # Run with coverage
-./.venv-win/Scripts/python.exe -m pytest tests/ --cov=custom_components.energy_optimizer --cov-report=term-missing
+./.venv-wsl/bin/python -m pytest tests/ --cov=custom_components.energy_optimizer --cov-report=term-missing
 
 # Update snapshots (syrupy, if configured in repo)
-./.venv-win/Scripts/python.exe -m pytest tests/ --snapshot-update
+./.venv-wsl/bin/python -m pytest tests/ --snapshot-update
 
 # Fast smoke set used during decision engine refactors
-./.venv-win/Scripts/python.exe -m pytest tests/test_decision_engine_morning.py tests/test_decision_engine_evening_sell.py tests/test_decision_engine_evening.py -q
+./.venv-wsl/bin/python -m pytest tests/test_decision_engine_morning.py tests/test_decision_engine_evening_sell.py tests/test_decision_engine_evening.py -q
 
 # Note: Tests may emit DEBUG/WARNING/INFO logs from the integration; this is normal if tests still pass.
 # Note: Full test run can take several seconds; allow it to complete before interrupting.
