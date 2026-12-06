@@ -139,8 +139,11 @@ def build_night_buy_window_plan(
         parsed_utc = parsed.astimezone(UTC)
         if parsed_utc not in expected_starts:
             continue
+        raw_price = raw_entry.get("price")
+        if raw_price is None:
+            return None
         try:
-            price = float(raw_entry.get("price"))
+            price = float(raw_price)
         except (TypeError, ValueError):
             return None
         if not isfinite(price) or parsed_utc in seen_starts:

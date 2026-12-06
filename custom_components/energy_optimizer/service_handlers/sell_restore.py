@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import Context
 from homeassistant.helpers.storage import Store
@@ -43,7 +43,7 @@ async def async_handle_sell_restore(
     """Restore inverter state after a sell window."""
     entry_data = hass.data.get(DOMAIN, {}).get(entry.entry_id, {})
     restore = entry_data.get("sell_restore")
-    store = Store(
+    store: Store[dict[str, Any]] = Store(
         hass,
         STORAGE_VERSION_SELL_RESTORE,
         f"{STORAGE_KEY_SELL_RESTORE}.{entry.entry_id}",
@@ -77,6 +77,7 @@ async def async_handle_sell_restore(
         )
 
         restore_prog_soc_entity = restore.get("prog_soc_entity")
+        prog_soc_entity: str | None
         if restore_prog_soc_entity:
             prog_soc_entity = str(restore_prog_soc_entity)
         elif sell_type == "evening":
@@ -115,6 +116,7 @@ async def async_handle_sell_restore(
                 result="requested",
             )
             if kind == "discharge_current":
+                assert value is not None
                 await set_discharge_current(
                     hass,
                     str(entity_id) if entity_id else None,
@@ -124,6 +126,7 @@ async def async_handle_sell_restore(
                     context=integration_context,
                 )
             elif kind == "export_power":
+                assert value is not None
                 await set_export_power(
                     hass,
                     str(entity_id) if entity_id else None,
@@ -169,7 +172,7 @@ async def async_check_pending_sell_restore(
     entry: ConfigEntry,
 ) -> None:
     """Check pending restore data after startup and run overdue restore."""
-    store = Store(
+    store: Store[dict[str, Any]] = Store(
         hass,
         STORAGE_VERSION_SELL_RESTORE,
         f"{STORAGE_KEY_SELL_RESTORE}.{entry.entry_id}",
