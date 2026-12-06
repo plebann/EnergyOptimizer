@@ -29,6 +29,7 @@ from .decision_engine.solar_charge_block import async_run_solar_charge_block
 from .helpers import get_float_state_info
 
 if TYPE_CHECKING:
+    from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
 
 _LOGGER = logging.getLogger(__name__)
@@ -85,7 +86,9 @@ SERVICE_SCHEMA_SOLAR_CHARGE_BLOCK = vol.Schema(
 )
 
 
-async def check_and_update_balancing_completion(hass: HomeAssistant, entry) -> None:
+async def check_and_update_balancing_completion(
+    hass: HomeAssistant, entry: ConfigEntry
+) -> None:
     """Check if battery has been above 97% SOC for 2+ hours and update balancing timestamp.
 
     This function should be called periodically (e.g., every 5 minutes) to monitor

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from typing import Any
@@ -144,7 +145,7 @@ def _as_utc(value: datetime) -> datetime:
 
 
 def find_first_arbitrage_buy_hour(
-    prices: list[dict[str, Any]],
+    prices: Sequence[object],
     entity_id: str,
     *,
     start_local: datetime,
@@ -258,7 +259,7 @@ def _is_window_within_range(
 
 
 def _extract_ranked_hourly_candidates(
-    prices: list[dict[str, Any]],
+    prices: Sequence[object],
     entity_id: str,
     current_day: date,
     local_tz: tzinfo,
@@ -328,7 +329,7 @@ def _extract_ranked_hourly_candidates(
 
 
 def _extract_buy_hourly_entries(
-    prices: list[dict[str, Any]],
+    prices: Sequence[object],
     entity_id: str,
     current_day: date,
     local_tz: tzinfo,
@@ -477,7 +478,7 @@ def _build_adjacent_buy_window_candidates(
 
 
 def build_best_buy_window_result(
-    prices: list[dict[str, Any]],
+    prices: Sequence[object],
     entity_id: str,
     *,
     range_key: str,
@@ -552,7 +553,7 @@ def build_best_buy_window_result(
 
 
 def build_best_buy_window_result_for_period(
-    prices: list[dict[str, Any]],
+    prices: Sequence[object],
     entity_id: str,
     *,
     range_start: datetime,
@@ -727,7 +728,7 @@ def build_average_buy_price_result(
 
 
 def average_buy_price_between(
-    prices: list[dict[str, Any]],
+    prices: Sequence[object],
     *,
     start_local: datetime,
     end_local: datetime,
@@ -818,7 +819,7 @@ def build_ranked_sell_window_result(
 
 
 def expand_hourly_sell_prices(
-    prices_today: list[dict[str, Any]],
+    prices_today: Sequence[object],
     entity_id: str,
     current_day: date,
     local_tz: tzinfo,

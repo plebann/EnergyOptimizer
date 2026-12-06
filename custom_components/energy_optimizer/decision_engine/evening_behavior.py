@@ -35,6 +35,7 @@ from ..const import (
 )
 from ..controllers.inverter import set_max_charge_current, set_program_soc
 from ..decision_engine.common import (
+    BatteryConfig,
     get_battery_config,
     get_entry_data,
     get_required_current_soc_state,
@@ -55,6 +56,12 @@ from ..utils.time_window import build_hour_window
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
+
+    from ..binary_sensor import (
+        AfternoonGridAssistBinarySensor,
+        BalancingOngoingBinarySensor,
+    )
+    from ..entities.sensors.tracking import LastBalancingTimestampSensor
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -170,7 +177,7 @@ async def _handle_balancing(
     entry: ConfigEntry,
     *,
     integration_context: Context,
-    balancing_ongoing_sensor,
+    balancing_ongoing_sensor: BalancingOngoingBinarySensor | None,
     balancing_due: bool,
     pv_with_efficiency: float,
     balancing_pv_threshold: float,
@@ -478,7 +485,7 @@ def _collect_balancing_data(
     config: dict[str, Any],
     *,
     entry_id: str,
-    last_balancing_sensor,
+    last_balancing_sensor: LastBalancingTimestampSensor | None,
 ) -> BalancingData:
     """Collect balancing timing and forecast inputs."""
     balancing_interval_days = config.get(
@@ -545,10 +552,10 @@ async def _calculate_preservation_context(
     entry_id: str,
     windows: MarketWindows,
     current_soc: float,
-    battery_config,
+    battery_config: BatteryConfig,
     margin: float,
     pv_with_efficiency: float,
-    afternoon_grid_assist_sensor,
+    afternoon_grid_assist_sensor: AfternoonGridAssistBinarySensor | None,
 ) -> PreservationContext:
     """Calculate energy context for preservation/restoration scenarios."""
     reserve_kwh = calculate_battery_reserve(
@@ -710,13 +717,13 @@ async def _run_non_balancing_flow(
     config: dict[str, Any],
     integration_context: Context,
     margin: float,
-    battery_config,
+    battery_config: BatteryConfig,
     prog1_soc: str | None,
     prog2_soc: str | None,
     prog6_soc: str | None,
     balancing_data: BalancingData,
     pv_compensation_details: dict[str, float | None],
-    afternoon_grid_assist_sensor,
+    afternoon_grid_assist_sensor: AfternoonGridAssistBinarySensor | None,
     windows: MarketWindows,
 ) -> None:
     """Handle preservation, restoration and no-action branches."""

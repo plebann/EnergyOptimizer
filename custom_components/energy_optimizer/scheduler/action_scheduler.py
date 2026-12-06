@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from homeassistant.helpers.event import (
     async_track_point_in_time,
@@ -66,7 +66,8 @@ from ..service_handlers.sell_restore import (
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
-    from homeassistant.core import HomeAssistant
+    from homeassistant.core import Event, HomeAssistant
+    from homeassistant.helpers.event import EventStateChangedData
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -132,9 +133,9 @@ class ActionScheduler:
     def _windows(self, windows: MarketWindows) -> None:
         self._current_windows = windows
 
-    def _create_task(self, coro) -> asyncio.Task[Any] | None:
+    def _create_task(self, coro: Coroutine[Any, Any, Any]) -> asyncio.Task[Any] | None:
         """Create and own a scheduler background task until it finishes."""
-        task = self.hass.async_create_task(coro)
+        task = cast("asyncio.Task[Any] | None", self.hass.async_create_task(coro))
         if task is None:
             coro.close()
             return None
@@ -457,7 +458,9 @@ class ActionScheduler:
         for callback in callbacks:
             getattr(self, callback)()
 
-    async def _handle_tariff_start_change(self, event) -> None:
+    async def _handle_tariff_start_change(
+        self, event: Event[EventStateChangedData]
+    ) -> None:
         """Reschedule the actions of the windows a tariff start change moved."""
         if self._completion_restore_pending():
             return
@@ -487,7 +490,9 @@ class ActionScheduler:
         self._schedule_morning_charge()
         self._publish_schedule_snapshot()
 
-    async def _handle_program4_start_time_change(self, event) -> None:
+    async def _handle_program4_start_time_change(
+        self, event: Event[EventStateChangedData]
+    ) -> None:
         """Reschedule Program 4 solar reset when its start time changes."""
         self._schedule_program4_solar_reset()
 
@@ -550,7 +555,9 @@ class ActionScheduler:
             self._store_export_block_decision(decision)
         self._publish_schedule_snapshot()
 
-    async def _handle_bev_charging_change(self, event) -> None:
+    async def _handle_bev_charging_change(
+        self, event: Event[EventStateChangedData]
+    ) -> None:
         """Re-evaluate export control immediately when BEV charging changes."""
         if self._skip_if_automation_disabled(AUTOMATION_EXPORT_BLOCK_CONTROL):
             return

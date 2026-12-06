@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Sequence
 from datetime import UTC, date, datetime, time, timedelta
 from math import isfinite
 from typing import TYPE_CHECKING, Any
@@ -54,7 +55,7 @@ class NightBuyWindowPlanManager:
         self._lock = asyncio.Lock()
 
     @property
-    def _store(self) -> Store:
+    def _store(self) -> Store[dict[str, Any]]:
         return Store(
             self.hass,
             STORAGE_VERSION_BUY_WINDOW,
@@ -129,7 +130,7 @@ class NightBuyWindowPlanManager:
 
     def _day_plan(
         self,
-        prices: list[dict[str, Any]],
+        prices: Sequence[object],
         entity_id: str,
         *,
         plan_date: date,

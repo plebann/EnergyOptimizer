@@ -696,12 +696,9 @@ class MarketWindowReader:
 
 def get_entry_data(hass: HomeAssistant, entry_id: str) -> dict[str, Any] | None:
     """Return runtime integration data dict for an entry, when available."""
-    if (
-        DOMAIN in hass.data
-        and entry_id in hass.data[DOMAIN]
-        and isinstance(hass.data[DOMAIN][entry_id], dict)
-    ):
-        return hass.data[DOMAIN][entry_id]
+    entry_data: object = hass.data.get(DOMAIN, {}).get(entry_id)
+    if isinstance(entry_data, dict):
+        return entry_data
     return None
 
 

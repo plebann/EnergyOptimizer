@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from datetime import datetime
 from math import copysign
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.sensor import SensorStateClass
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.util import dt as dt_util
 
 from ...const import (
@@ -16,6 +18,15 @@ from ...const import (
     PRICE_UNIT_PLN_PER_KWH,
 )
 from ..base import EnergyOptimizerSensor
+
+if TYPE_CHECKING:
+    from ...coordinator import EnergyOptimizerCoordinator
+    from ...market_windows import (
+        MarketWindowResolver,
+        MarketWindows,
+        RankedMarketWindow,
+        ResolvedMarketWindow,
+    )
 
 
 class _PriceValueSensor(EnergyOptimizerSensor):
@@ -95,15 +106,20 @@ class SnapshotCache:
     changed, so one refresh of every window sensor reads the resolver once.
     """
 
-    def __init__(self, coordinator, resolver) -> None:
+    def __init__(
+        self,
+        coordinator: EnergyOptimizerCoordinator,
+        resolver: MarketWindowResolver,
+    ) -> None:
         self._coordinator = coordinator
         self._resolver = resolver
         self._data: object = None
         self._minute: datetime | None = None
-        self._snapshot = None
+        self._snapshot: MarketWindows | None = None
 
-    def windows(self, now: datetime):
+    def windows(self, now: datetime | None = None) -> MarketWindows:
         """Return the cached snapshot, resolving it when stale."""
+        now = _local_now() if now is None else now
         minute = now.replace(second=0, microsecond=0)
         data = self._coordinator.data
         if self._snapshot is None or data is not self._data or minute != self._minute:
@@ -118,12 +134,18 @@ class _SnapshotSensor(EnergyOptimizerSensor):
 
     _snapshot_field: str
 
-    def __init__(self, coordinator, config_entry, config, resolver) -> None:
+    def __init__(
+        self,
+        coordinator: EnergyOptimizerCoordinator,
+        config_entry: ConfigEntry,
+        config: dict[str, Any],
+        resolver: MarketWindowResolver,
+    ) -> None:
         """Initialize the sensor with the resolver handed over by the platform."""
         self._resolver = resolver
         super().__init__(coordinator, config_entry, config)
 
-    def _snapshot_window(self):
+    def _snapshot_window(self) -> Any:
         """Return this sensor's field of the snapshot resolved now."""
         return getattr(self._resolver.windows(_local_now()), self._snapshot_field)
 
@@ -137,18 +159,24 @@ class _BuyWindowBaseSensor(_SnapshotSensor):
     _include_plan_date: bool = False
     _include_is_active: bool = False
 
-    def __init__(self, coordinator, config_entry, config, resolver) -> None:
+    def __init__(
+        self,
+        coordinator: EnergyOptimizerCoordinator,
+        config_entry: ConfigEntry,
+        config: dict[str, Any],
+        resolver: MarketWindowResolver,
+    ) -> None:
         """Initialize the sensor with the current snapshot."""
         super().__init__(coordinator, config_entry, config, resolver)
         self._attr_available = False
         self._apply_result(self._get_result())
 
-    def _get_result(self):
+    def _get_result(self) -> ResolvedMarketWindow | None:
         """Return the projected window, or None for a Default Market Window."""
         window = self._snapshot_window()
         return None if window.is_fallback else window
 
-    def _apply_result(self, result) -> None:
+    def _apply_result(self, result: ResolvedMarketWindow | None) -> None:
         """Update cached state and attributes from the projected buy window."""
         if result is None:
             self._attr_available = False
@@ -165,9 +193,9 @@ class _BuyWindowBaseSensor(_SnapshotSensor):
         self._attr_extra_state_attributes = {
             "end": result.end.strftime("%H:%M"),
             "duration_hours": int(result.duration_hours),
-            "price": round(result.price, 3),
+            "price": None if result.price is None else round(result.price, 3),
             # The resolver rounds -0.0004 to -0.0: the sign bit keeps it negative, a true 0.0 is not.
-            "is_negative": copysign(1.0, result.price) < 0,
+            "is_negative": result.price is not None and copysign(1.0, result.price) < 0,
         }
         if self._include_plan_date:
             self._attr_extra_state_attributes["plan_date"] = (
@@ -263,17 +291,23 @@ class _ConsumeWindowBaseSensor(_SnapshotSensor):
     _attr_icon = "mdi:clock-time-eight-outline"
     _include_is_active: bool = False
 
-    def __init__(self, coordinator, config_entry, config, resolver) -> None:
+    def __init__(
+        self,
+        coordinator: EnergyOptimizerCoordinator,
+        config_entry: ConfigEntry,
+        config: dict[str, Any],
+        resolver: MarketWindowResolver,
+    ) -> None:
         """Initialize the sensor with the current snapshot."""
         super().__init__(coordinator, config_entry, config, resolver)
         self._apply_result(self._get_result())
 
-    def _get_result(self):
+    def _get_result(self) -> ResolvedMarketWindow | None:
         """Return the projected window, or None for a Default Market Window."""
         window = self._snapshot_window()
         return None if window.is_fallback else window
 
-    def _apply_result(self, result) -> None:
+    def _apply_result(self, result: ResolvedMarketWindow | None) -> None:
         """Update cached state and attributes from the projected window."""
         if result is None:
             self._attr_native_value = None
@@ -329,18 +363,24 @@ class _RankedSellWindowBaseSensor(_SnapshotSensor):
 
     _attr_icon = "mdi:clock-time-four-outline"
 
-    def __init__(self, coordinator, config_entry, config, resolver) -> None:
+    def __init__(
+        self,
+        coordinator: EnergyOptimizerCoordinator,
+        config_entry: ConfigEntry,
+        config: dict[str, Any],
+        resolver: MarketWindowResolver,
+    ) -> None:
         """Initialize the sensor with the current snapshot."""
         super().__init__(coordinator, config_entry, config, resolver)
         self._attr_available = False
         self._apply_result(self._get_result())
 
-    def _get_result(self):
+    def _get_result(self) -> RankedMarketWindow | None:
         """Return the projected ranking, or None for a Default Market Window."""
         ranked = self._snapshot_window()
         return None if ranked.primary.is_fallback else ranked
 
-    def _apply_result(self, result) -> None:
+    def _apply_result(self, result: RankedMarketWindow | None) -> None:
         """Update cached state and attributes from the projected ranking."""
         if result is None:
             self._attr_available = False

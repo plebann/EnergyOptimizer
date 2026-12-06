@@ -996,7 +996,7 @@ def _calculate_morning_arbitrage_kwh(
 
 
 def _calculate_morning_balance(
-    bc,
+    bc: BatteryConfig,
     *,
     current_soc: float,
     forecasts: ForecastData,

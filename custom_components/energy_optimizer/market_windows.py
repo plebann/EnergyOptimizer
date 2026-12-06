@@ -959,4 +959,5 @@ class CoordinatorMarketWindowResolver:
 
 def market_window_resolver(hass: HomeAssistant, entry_id: str) -> MarketWindowResolver:
     """Return the entry's Market Window Resolver: the only ``hass.data`` lookup for it."""
-    return hass.data[DOMAIN][entry_id]["market_windows"]
+    resolver: MarketWindowResolver = hass.data[DOMAIN][entry_id]["market_windows"]
+    return resolver

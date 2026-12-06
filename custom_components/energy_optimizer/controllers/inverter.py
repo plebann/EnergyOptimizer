@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from datetime import time
 from math import ceil
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from custom_components.energy_optimizer.helpers import is_test_mode
 from custom_components.energy_optimizer.utils.decision_dump import record_action
@@ -21,7 +21,7 @@ async def _call_service(
     hass: HomeAssistant,
     domain: str,
     service: str,
-    service_data: dict,
+    service_data: dict[str, Any],
     *,
     blocking: bool = True,
     context: Context | None = None,

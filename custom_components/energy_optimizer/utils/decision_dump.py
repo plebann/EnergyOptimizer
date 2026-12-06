@@ -6,7 +6,7 @@ import inspect
 import json
 import logging
 import re
-from collections.abc import Mapping
+from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from contextvars import ContextVar, Token
 from dataclasses import dataclass, field
@@ -137,7 +137,9 @@ async def _get_algorithm_revision(hass: HomeAssistant, module_name: str) -> str:
     """Return the cached revision without blocking the event loop."""
     if revision := _ALGORITHM_REVISIONS.get(module_name):
         return revision
-    executor_job = hass.async_add_executor_job(_compute_algorithm_revision, module_name)
+    executor_job: Any = hass.async_add_executor_job(
+        _compute_algorithm_revision, module_name
+    )
     if inspect.isawaitable(executor_job):
         revision = await executor_job
     else:
@@ -166,7 +168,7 @@ class DecisionAudit:
                 "entity_aliases"
             ].items():
                 if entity_id == source:
-                    return alias
+                    return str(alias)
         return key.removeprefix("float_state:").replace(":", "_")
 
     def record_input(
@@ -238,7 +240,7 @@ async def active_decision_audit(
     entry: ConfigEntry,
     *,
     trigger: str,
-):
+) -> AsyncIterator[DecisionAudit]:
     """Activate and reliably clear an audit for one public decision run."""
     module_name = _calling_decision_module()
     audit = DecisionAudit(

@@ -128,7 +128,9 @@ class BatteryCapacityAhSensor(EnergyOptimizerSensor):
     @property
     def native_value(self) -> float:
         """Return the configured battery capacity in Ah."""
-        return self.config.get(CONF_BATTERY_CAPACITY_AH, DEFAULT_BATTERY_CAPACITY_AH)
+        return float(
+            self.config.get(CONF_BATTERY_CAPACITY_AH, DEFAULT_BATTERY_CAPACITY_AH)
+        )
 
 
 class BatteryVoltageSensor(EnergyOptimizerSensor):
@@ -144,7 +146,7 @@ class BatteryVoltageSensor(EnergyOptimizerSensor):
     @property
     def native_value(self) -> float:
         """Return the configured battery voltage."""
-        return self.config.get(CONF_BATTERY_VOLTAGE, DEFAULT_BATTERY_VOLTAGE)
+        return float(self.config.get(CONF_BATTERY_VOLTAGE, DEFAULT_BATTERY_VOLTAGE))
 
 
 class BatteryEfficiencySensor(EnergyOptimizerSensor):
@@ -159,7 +161,9 @@ class BatteryEfficiencySensor(EnergyOptimizerSensor):
     @property
     def native_value(self) -> float:
         """Return the configured battery efficiency."""
-        return self.config.get(CONF_BATTERY_EFFICIENCY, DEFAULT_BATTERY_EFFICIENCY)
+        return float(
+            self.config.get(CONF_BATTERY_EFFICIENCY, DEFAULT_BATTERY_EFFICIENCY)
+        )
 
 
 class MinSocSensor(EnergyOptimizerSensor):
@@ -174,7 +178,7 @@ class MinSocSensor(EnergyOptimizerSensor):
     @property
     def native_value(self) -> int:
         """Return the configured minimum SOC."""
-        return self.config.get(CONF_MIN_SOC, DEFAULT_MIN_SOC)
+        return int(self.config.get(CONF_MIN_SOC, DEFAULT_MIN_SOC))
 
 
 class MaxSocSensor(EnergyOptimizerSensor):
@@ -189,4 +193,4 @@ class MaxSocSensor(EnergyOptimizerSensor):
     @property
     def native_value(self) -> int:
         """Return the configured maximum SOC."""
-        return self.config.get(CONF_MAX_SOC, DEFAULT_MAX_SOC)
+        return int(self.config.get(CONF_MAX_SOC, DEFAULT_MAX_SOC))

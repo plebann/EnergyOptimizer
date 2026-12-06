@@ -15,6 +15,13 @@ repos:
         language: system
         types_or: [python, pyi]
         require_serial: true
+      - id: mypy
+        name: mypy
+        entry: mypy
+        language: system
+        files: '\.pyi?$|^pyproject\.toml$'
+        pass_filenames: false
+        require_serial: true
       - id: pytest
         name: pytest
         entry: python -m pytest -q
