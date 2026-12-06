@@ -64,6 +64,62 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 **These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.
 
+## Commands
+
+Home Assistant 2026.10+ imports `fcntl` and needs Python 3.14, so the test suite does not run on native Windows. CI runs on `ubuntu-latest` with Python 3.14 (`.github/workflows/test.yml`); locally use Linux or WSL with the `.venv-wsl` environment (git-ignored). From PowerShell or Git Bash prefix each command with `wsl --cd <repo path>`.
+
+```bash
+# First-time setup, inside WSL (needs uv)
+uv venv --python 3.14 .venv-wsl
+uv pip install --link-mode=copy --python .venv-wsl/bin/python -r requirements-dev.txt
+source .venv-wsl/bin/activate
+```
+
+The checks CI runs, in its order, exactly as written in `.github/workflows/test.yml`; every one must pass before a PR:
+
+```bash
+pip install -r requirements-dev.txt
+git diff --check "origin/<base branch>...HEAD"   # whitespace errors
+ruff format --check .
+ruff check .
+mypy
+python -m compileall -q custom_components tests
+python -m pytest -q --cov=custom_components --cov-branch --cov-report=xml
+```
+
+Tools (ruff, mypy, pre-commit, pytest) are pinned in `requirements-dev.txt`; ruff and mypy settings live in `pyproject.toml`, pytest settings in `pytest.ini` (asyncio auto mode).
+
+Narrower test runs while iterating:
+
+```bash
+python -m pytest tests/test_helpers.py -v        # one file
+python -m pytest tests/ -k "test_name" -v        # by keyword
+```
+
+### Git hooks
+
+`.pre-commit-config.yaml` runs `ruff check --fix` and `ruff format` on commit and `python -m pytest -q` (the full suite) on push. The hooks use the tools from the active environment, so activate `.venv-wsl` before committing. Install once per clone, inside WSL:
+
+```bash
+pre-commit install --hook-type pre-commit --hook-type pre-push
+pre-commit run --all-files   # check every file without committing
+```
+
+`.claude/settings.json` also registers a Claude Code Stop hook (`.claude/hooks/stop-tests.sh`) that runs the suite through WSL when Python files changed.
+
+## Coding standards
+
+Standards, patterns and code examples are in `.github/copilot-instructions.md`; these are the rules that must not be broken:
+
+- **Entity naming (HACS validation fails otherwise):** every entity sets `_attr_has_entity_name = True` (`EnergyOptimizerEntity` in `entities/base.py` does it for its subclasses). New entities name themselves through `translation_key` and `translations/`, not hard-coded English names.
+- **Config flow only:** setup is UI-based through the async config flow, no YAML.
+- **Async everywhere:** never block the event loop with synchronous I/O.
+- **Guards live in the decision engine:** business safety guards belong in `decision_engine/`, not only in the scheduler, so scheduled triggers and manual service calls are both protected.
+- **Optional sensors degrade gracefully:** missing or invalid optional sensor data disables only the dependent branch of a decision. Read them with `get_float_state_info()` (`helpers.py`).
+- **Public entry points keep their signature:** decision engines expose `async_run_*()` module-level wrappers (e.g. `async_run_morning_charge`); keep their signatures unless a migration is explicit.
+- **Tests:** prefer a real `hass` (`async_setup_component()` or `hass.config_entries.async_setup()`) over mocking Home Assistant, as the `*_real_hass.py` tests do; unit tests may import integration modules directly.
+- Use the vocabulary of `GLOSSARY.md`; do not use the terms it lists under _Avoid_.
+
 ## Agent skills
 
 ### Issue tracker
@@ -83,7 +139,7 @@ This repo uses a single-context domain docs layout: root `GLOSSARY.md` plus root
 Pointers into this repo's own docs, reached when a task touches them.
 
 - **Architecture** — `docs/EnergyOptimizer_Architecture.md` maps the HACS integration (data / decision-engine / control layers, scheduler). Read it before exploring structure or decision-engine actions, starting from its model instead of re-deriving the architecture.
-- **Research inventory** — `.copilot-tracking/research/` holds dated inventories of questions already investigated; `.copilot-tracking/README.md` indexes the folder and its retention rules. Check it before researching a question that may already be answered there.
+- **Research notes** — `docs/research/` holds investigated questions; `.copilot-tracking/wayfinder/market-window-module/map.md` maps the Market Window module work and its research and tickets. Check them before researching a question that may already be answered there.
 
 ## SonarCloud
 
