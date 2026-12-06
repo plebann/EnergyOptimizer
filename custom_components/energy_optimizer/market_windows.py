@@ -7,7 +7,7 @@ from dataclasses import dataclass, fields
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from enum import StrEnum
 from math import isfinite
-from typing import TYPE_CHECKING, Final, Literal, Protocol, TypeVar
+from typing import TYPE_CHECKING, Final, Literal, Protocol
 
 from homeassistant.util import dt as dt_util
 
@@ -395,20 +395,18 @@ _UNAVAILABLE_STATES: Final = frozenset({"unknown", "unavailable"})
 
 _Span = tuple[datetime, datetime, float | None]
 _RankedSpans = tuple[_Span, _Span | None, float | None]
-_T = TypeVar("_T")
-_R = TypeVar("_R")
 # A Market Window Source chain: sources in priority order, each answering None
 # when it has nothing to supply and raising when its data is invalid.
-_Chain = Iterable[tuple[MarketWindowSource, Callable[[], _T | None]]]
+type _Chain[T] = Iterable[tuple[MarketWindowSource, Callable[[], T | None]]]
 
 
-def _resolve(
-    chain: _Chain[_T],
+def _resolve[T, R](
+    chain: _Chain[T],
     *,
-    build: Callable[[_T, MarketWindowSource], _R],
-    default: Callable[[DefaultReason], _R],
+    build: Callable[[T, MarketWindowSource], R],
+    default: Callable[[DefaultReason], R],
     name: str,
-) -> _R:
+) -> R:
     """Resolve a value from the first Market Window Source that supplies one.
 
     A source that raises had data but could not make a valid value of it, so

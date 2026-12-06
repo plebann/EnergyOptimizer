@@ -819,7 +819,7 @@ def _simulate_afternoon(
     pv_stored_by_hour: list[float] = []
     trace: list[dict[str, float | int]] = []
 
-    for index, hour in enumerate(horizon_hours):
+    for hour in horizon_hours:
         start_energy_kwh = energy_kwh
         sale_delivered_kwh = 0.0
         if hour == sell_start_hour and not sell_applied and virtual_sale_kwh > 0:

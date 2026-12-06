@@ -529,7 +529,7 @@ def test_window_sensors_of_one_platform_share_one_snapshot() -> None:
     ]
 
     for sensor in sensors:
-        sensor.native_value
-        sensor.extra_state_attributes
+        _ = sensor.native_value
+        _ = sensor.extra_state_attributes
 
     assert resolver.windows.call_count == 1

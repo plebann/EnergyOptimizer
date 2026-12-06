@@ -840,7 +840,7 @@ async def test_startup_recovery_restores_immediately_when_overdue(
     entry.entry_id = "entry-1"
     entry.data = {}
 
-    scheduler = ActionScheduler(hass, entry)
+    ActionScheduler(hass, entry)
     restore_mock = AsyncMock()
 
     monkeypatch.setattr(

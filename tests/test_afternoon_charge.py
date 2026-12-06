@@ -463,7 +463,6 @@ async def test_forecast_horizon_falls_back_to_night_window_start() -> None:
 async def test_afternoon_charge_is_skipped_without_a_day_buy_window() -> None:
     """A Default Day Buy Window (no plan for today) forecasts and charges nothing."""
     hass, _assist = _hass(current_soc=50.0)
-    entry = hass.config_entries.async_get_entry.return_value
     default_day_buy = market_windows().day_buy
     assert default_day_buy.source is MarketWindowSource.DEFAULT
     hass.data[DOMAIN]["entry-1"]["market_windows"] = StaticMarketWindowResolver(
