@@ -338,9 +338,14 @@ class AfternoonChargeStrategy(BaseChargeStrategy):
         if self._purchase_blocked:
             await self._schedule_hold_completion()
         entities_changed = await super()._apply_charge_action(action)
-        if entities_changed is not None:
-            await async_take_charge_current(self.hass, self.entry, "afternoon")
-        if entities_changed is None or self._prog5_before is None:
+        if entities_changed is None:
+            if self._hold_plan_persisted and not self._program_soc_rollback_failed:
+                # The charge current write failed and Program 4 is back:
+                # nothing of the hold is left.
+                await self._reinstate_previous_plan()
+            return None
+        await async_take_charge_current(self.hass, self.entry, "afternoon")
+        if self._prog5_before is None:
             return entities_changed
         prog5_entity, prog5_soc = self._prog5_before
         if abs(action.target_soc - prog5_soc) <= 0.01:

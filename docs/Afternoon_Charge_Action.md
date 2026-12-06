@@ -246,7 +246,8 @@ niezależnie od kolejności przywrócenia sprzedaży i zakończenia.
   wcześniejszego ładowania.
 - Program nadal objęty oczekującym zakończeniem Morning Charge zachowuje
   Normal SOC Target zapisany przez Morning Charge.
-- Nieudane zamrożenie po czystym wycofaniu zapisów przywraca plan
+- Nieudane zamrożenie (błąd zapisu Programu 5 albo prądu ładowania) po
+  czystym wycofaniu zapisów przywraca plan
   zakończenia sprzed zamrożenia (wcześniejsze ładowanie zachowuje swoje
   zakończenie na końcu `day_buy_window`); gdy planu nie było, plan jest usuwany.
 

@@ -55,6 +55,7 @@ async def _run(
     pending_plan: dict | None = None,
     prog5_write_fails: bool = False,
     prog4_rollback_fails: bool = False,
+    current_write_fails: bool = False,
     morning_plan: dict | None = None,
     pv: dict[int, float] | None = None,
 ) -> tuple[MagicMock, AsyncMock]:
@@ -72,6 +73,8 @@ async def _run(
         events.append((entity_id, lock.locked()))
         if prog5_write_fails and entity_id == "number.program5_soc":
             raise HomeAssistantError("program 5 write failed")
+        if current_write_fails and entity_id == "number.charge_current":
+            raise HomeAssistantError("charge current write failed")
         if (
             prog4_rollback_fails
             and entity_id == "number.program4_soc"
@@ -285,6 +288,50 @@ async def test_failed_hold_after_a_charge_today_reinstates_the_charge_plan() -> 
     reinstated = schedule.await_args.kwargs
     assert reinstated["complete_at"] == day_buy_end
     assert reinstated["restore_targets"] is None
+    schedule.clear_plan.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_failed_current_write_after_a_charge_today_reinstates_the_charge_plan() -> (
+    None
+):
+    """Program 4 is back, so the earlier charge keeps its own completion."""
+    day_buy_end = datetime.combine(TODAY, time(14), tzinfo=TZ)
+    earlier = {
+        "charge_type": "afternoon",
+        "complete_at": day_buy_end.isoformat(),
+        "window_start": datetime.combine(TODAY, time(12), tzinfo=TZ).isoformat(),
+        "window_end": day_buy_end.isoformat(),
+    }
+
+    hass, schedule = await _run(
+        0.3, arbitrage_enabled=True, current_write_fails=True, pending_plan=earlier
+    )
+
+    assert _action_type(hass) == "charge_failed"
+    assert schedule.await_count == 2
+    assert schedule.await_args.kwargs["complete_at"] == day_buy_end
+
+
+@pytest.mark.asyncio
+async def test_failed_current_write_drops_a_hold_plan_with_nothing_before_it() -> None:
+    _hass_, schedule = await _run(0.3, arbitrage_enabled=True, current_write_fails=True)
+
+    schedule.assert_awaited_once()
+    schedule.clear_plan.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_failed_current_write_keeps_the_plan_when_program_4_stays_held() -> None:
+    """The Program 4 rollback failed too: the plan still has to return it."""
+    _hass_, schedule = await _run(
+        0.3,
+        arbitrage_enabled=True,
+        current_write_fails=True,
+        prog4_rollback_fails=True,
+    )
+
+    schedule.assert_awaited_once()
     schedule.clear_plan.assert_not_awaited()
 
 

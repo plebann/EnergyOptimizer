@@ -15,6 +15,7 @@ from ..const import (
 from ..controllers.inverter import set_program_soc
 from ..helpers import get_required_float_state, resolve_prog4_start_time
 from ..market_windows import MarketWindows, market_window_resolver
+from ..service_handlers.charge_completion import program_held_by_charge_completion
 from ..utils.decision_dump import active_decision_audit, emit_decision_dump
 from ..utils.forecast import get_heat_pump_forecast_window, get_pv_forecast_window
 from .common import (
@@ -132,6 +133,10 @@ async def _async_run_program4_solar_reset(
     target_soc = min(battery_soc, get_battery_config(config).min_soc_pv)
     if abs(target_soc - current_prog4_soc) <= 0.01:
         _LOGGER.debug("Program 4 SOC already matches solar reset target %.0f%%", target_soc)
+        return
+    if program_held_by_charge_completion(hass, entry, prog4_entity):
+        # Running From Grid holds Program 4; its completion returns it.
+        _LOGGER.debug("Skipping Program 4 solar reset: Program 4 is held by a charge")
         return
 
     await set_program_soc(

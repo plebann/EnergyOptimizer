@@ -137,6 +137,23 @@ async def test_resets_program4_to_min_of_battery_soc_and_min_soc_pv(
 
 
 @pytest.mark.asyncio
+async def test_does_not_reset_a_program_4_held_by_a_charge(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Running From Grid holds Program 4 until its completion returns it."""
+    entry = _entry()
+    set_soc = _patch_common_dependencies(monkeypatch, entry=entry)
+    hass = _hass()
+    hass.data["energy_optimizer"]["entry-1"]["charge_completion_plans"] = {
+        "morning": {"programs": [{"entity_id": "number.program4_soc", "soc": 20}]}
+    }
+
+    await async_run_program4_solar_reset(hass, entry_id="entry-1")
+
+    set_soc.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_does_not_reset_when_start_and_afternoon_charge_share_hour(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

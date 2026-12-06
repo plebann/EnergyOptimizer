@@ -228,6 +228,8 @@ Prąd ładowania należy do ładowania, które zapisało go jako ostatnie: jeśl
 po Morning Charge prąd ustawił Afternoon Charge, zakończenie Morning Charge
 (także ponawiane po błędzie) już go nie zeruje. Program nadal trzymany
 przez Afternoon Charge wraca do wartości zapisanej przez Afternoon Charge.
+Program 4 solar reset nie zapisuje Programu 4, dopóki trzyma go oczekujące
+zakończenie.
 
 **Sprzedaż w trakcie zamrożenia.** Morning Sell może sprzedawać; jeśli jego
 program jest objęty oczekującym planem zakończenia, po sprzedaży SOC tego
