@@ -138,17 +138,17 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             new_unique_id = f"{entry.entry_id}_{new_suffix}"
             default_old = f"sensor.energy_optimizer_{old_suffix}"
             default_new = f"sensor.energy_optimizer_{new_suffix}"
-            new_entity_id = (
+            renamed_entity_id = (
                 registry.async_generate_entity_id(
                     "sensor", default_new.removeprefix("sensor.")
                 )
                 if entity_id == default_old
                 else None
             )
-            if new_entity_id is not None:
+            if renamed_entity_id is not None:
                 registry.async_update_entity(
                     entity_id,
-                    new_entity_id=new_entity_id,
+                    new_entity_id=renamed_entity_id,
                     new_unique_id=new_unique_id,
                 )
             else:

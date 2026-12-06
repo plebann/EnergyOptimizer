@@ -116,7 +116,7 @@ class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.FlowResult:
+    ) -> config_entries.ConfigFlowResult:
         """Handle the initial step."""
         if user_input is not None:
             return await self.async_step_price_entities()
@@ -135,7 +135,7 @@ class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_price_entities(
         self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.FlowResult:
+    ) -> config_entries.ConfigFlowResult:
         """Handle price entity configuration."""
         errors: dict[str, str] = {}
 
@@ -167,7 +167,7 @@ class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_battery_sensors(
         self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.FlowResult:
+    ) -> config_entries.ConfigFlowResult:
         """Handle battery sensor configuration."""
         errors: dict[str, str] = {}
 
@@ -212,7 +212,7 @@ class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_battery_params(
         self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.FlowResult:
+    ) -> config_entries.ConfigFlowResult:
         """Handle battery parameter configuration."""
         errors: dict[str, str] = {}
 
@@ -274,7 +274,7 @@ class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_control_entities(
         self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.FlowResult:
+    ) -> config_entries.ConfigFlowResult:
         """Handle control entity configuration."""
         errors: dict[str, str] = {}
 
@@ -325,7 +325,7 @@ class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_time_programs(
         self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.FlowResult:
+    ) -> config_entries.ConfigFlowResult:
         """Handle time-based program configuration (optional)."""
         errors: dict[str, str] = {}
 
@@ -382,7 +382,7 @@ class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_pv_load_config(
         self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.FlowResult:
+    ) -> config_entries.ConfigFlowResult:
         """Handle PV forecast and load sensor configuration."""
         if user_input is not None:
             self._data.update(user_input)
@@ -435,7 +435,7 @@ class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_load_windows(
         self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.FlowResult:
+    ) -> config_entries.ConfigFlowResult:
         """Handle time-windowed load sensor configuration."""
         if user_input is not None:
             self._data.update(user_input)
@@ -476,7 +476,7 @@ class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_heat_pump(
         self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.FlowResult:
+    ) -> config_entries.ConfigFlowResult:
         """Handle heat pump configuration."""
         if user_input is not None:
             self._data.update(user_input)
@@ -500,7 +500,7 @@ class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_review(
         self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.FlowResult:
+    ) -> config_entries.ConfigFlowResult:
         """Review and create entry."""
         if user_input is not None:
             # Create config entry
@@ -610,7 +610,7 @@ class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any]
     ) -> dict[str, str]:
         """Validate battery sensor configuration."""
-        errors = {}
+        errors: dict[str, str] = {}
 
         self._validate_entity(
             entity_id=user_input.get(CONF_BATTERY_SOC_SENSOR),
@@ -648,7 +648,7 @@ class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any]
     ) -> dict[str, str]:
         """Validate control entity configuration."""
-        errors = {}
+        errors: dict[str, str] = {}
 
         # Validate max charge current entity if provided
         charge_current_entity = user_input.get(CONF_CHARGE_CURRENT_ENTITY)
@@ -706,7 +706,7 @@ class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any]
     ) -> dict[str, str]:
         """Validate time-based program entity configuration."""
-        errors = {}
+        errors: dict[str, str] = {}
 
         # Check that at least one targeting method is configured
         has_programs = False
@@ -794,14 +794,14 @@ class EnergyOptimizerOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.FlowResult:
+    ) -> config_entries.ConfigFlowResult:
         """Manage the options."""
         self._data = {}
         return await self.async_step_price_entities()
 
     async def async_step_price_entities(
         self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.FlowResult:
+    ) -> config_entries.ConfigFlowResult:
         """Handle price entity options."""
         if user_input is not None:
             self._data.update(user_input)
@@ -834,7 +834,7 @@ class EnergyOptimizerOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_battery_sensors(
         self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.FlowResult:
+    ) -> config_entries.ConfigFlowResult:
         """Handle battery sensor options."""
         if user_input is not None:
             self._data.update(user_input)
@@ -873,7 +873,7 @@ class EnergyOptimizerOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_battery_params(
         self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.FlowResult:
+    ) -> config_entries.ConfigFlowResult:
         """Handle battery parameter options."""
         errors: dict[str, str] = {}
 
@@ -972,7 +972,7 @@ class EnergyOptimizerOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_control_entities(
         self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.FlowResult:
+    ) -> config_entries.ConfigFlowResult:
         """Handle control entity options."""
         if user_input is not None:
             self._data.update(user_input)
@@ -1047,7 +1047,7 @@ class EnergyOptimizerOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_time_programs(
         self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.FlowResult:
+    ) -> config_entries.ConfigFlowResult:
         """Handle time program options."""
         if user_input is not None:
             errors = {}
@@ -1159,7 +1159,7 @@ class EnergyOptimizerOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_pv_load_config(
         self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.FlowResult:
+    ) -> config_entries.ConfigFlowResult:
         """Handle PV and load options."""
         if user_input is not None:
             self._data.update(user_input)
@@ -1247,7 +1247,7 @@ class EnergyOptimizerOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_load_windows(
         self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.FlowResult:
+    ) -> config_entries.ConfigFlowResult:
         """Handle load window options."""
         if user_input is not None:
             self._data.update(user_input)
@@ -1298,7 +1298,7 @@ class EnergyOptimizerOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_heat_pump(
         self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.FlowResult:
+    ) -> config_entries.ConfigFlowResult:
         """Handle heat pump options."""
         if user_input is not None:
             self._data.update(user_input)
@@ -1329,7 +1329,7 @@ class EnergyOptimizerOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_review(
         self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.FlowResult:
+    ) -> config_entries.ConfigFlowResult:
         """Finalize options."""
         if user_input is not None:
             updated_data = {**self._config_entry.data, **self._data}
