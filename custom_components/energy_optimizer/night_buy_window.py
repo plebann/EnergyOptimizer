@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from math import isfinite
@@ -100,7 +101,7 @@ def night_window_bounds(end_date: date, local_tz: tzinfo) -> tuple[datetime, dat
 
 
 def build_night_buy_window_plan(
-    prices: list[dict[str, Any]],
+    prices: Sequence[object],
     entity_id: str,
     *,
     end_date: date,
@@ -164,7 +165,7 @@ def build_night_buy_window_plan(
     )
 
 
-def night_buy_window_store(hass: HomeAssistant, entry_id: str) -> Store:
+def night_buy_window_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
     """Return the versioned persistent store for an entry's night plans."""
     return Store(
         hass,

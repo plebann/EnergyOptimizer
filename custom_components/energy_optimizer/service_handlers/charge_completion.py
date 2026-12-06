@@ -42,7 +42,9 @@ _MORNING_LOCK_KEY = "morning_charge_lock"
 _CURRENT_RELEASED = "charge_current_released"
 
 
-def _store(hass: HomeAssistant, entry: ConfigEntry, charge_type: ChargeType) -> Store:
+def _store(
+    hass: HomeAssistant, entry: ConfigEntry, charge_type: ChargeType
+) -> Store[dict[str, Any]]:
     """Return the versioned store for one charge completion."""
     return Store(
         hass,
@@ -54,13 +56,15 @@ def _store(hass: HomeAssistant, entry: ConfigEntry, charge_type: ChargeType) -> 
 def _listeners(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
     """Return the runtime listener registry."""
     entry_data = hass.data.setdefault(DOMAIN, {}).setdefault(entry.entry_id, {})
-    return entry_data.setdefault(_RUNTIME_KEY, {})
+    listeners: dict[str, Any] = entry_data.setdefault(_RUNTIME_KEY, {})
+    return listeners
 
 
 def _plans(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
     """Return the runtime completion-plan registry."""
     entry_data = hass.data.setdefault(DOMAIN, {}).setdefault(entry.entry_id, {})
-    return entry_data.setdefault(_PLANS_KEY, {})
+    plans: dict[str, Any] = entry_data.setdefault(_PLANS_KEY, {})
+    return plans
 
 
 def morning_charge_lock(hass: HomeAssistant, entry: ConfigEntry) -> asyncio.Lock:
@@ -84,7 +88,7 @@ def afternoon_charge_lock(hass: HomeAssistant, entry: ConfigEntry) -> asyncio.Lo
 
 def _charge_lock(hass: HomeAssistant, entry: ConfigEntry, key: str) -> asyncio.Lock:
     entry_data = hass.data.setdefault(DOMAIN, {}).setdefault(entry.entry_id, {})
-    lock = entry_data.get(key)
+    lock: asyncio.Lock | None = entry_data.get(key)
     if lock is None:
         lock = entry_data[key] = asyncio.Lock()
     return lock
@@ -539,7 +543,7 @@ def _program_set_outcome(
 async def _async_complete_program_set(
     hass: HomeAssistant,
     entry: ConfigEntry,
-    store: Store,
+    store: Store[dict[str, Any]],
     plan: dict[str, Any],
     restore_targets: dict[str, float],
     context: Context,

@@ -111,7 +111,7 @@ def get_active_program_entity(
     ]
 
     # Build list of configured programs with their start times
-    configured_programs = []
+    configured_programs: list[tuple[str, time]] = []
     for soc_key, start_key in programs:
         soc_entity = config.get(soc_key)
         start_time_entity_id = config.get(start_key)

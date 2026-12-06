@@ -5,18 +5,22 @@ from __future__ import annotations
 import json
 import logging
 from datetime import datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.sensor import (
     RestoreSensor,
     SensorDeviceClass,
     SensorStateClass,
 )
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.helpers.restore_state import ExtraStoredData
 from homeassistant.util import dt as dt_util
 
 from ..base import EnergyOptimizerSensor
+
+if TYPE_CHECKING:
+    from ...coordinator import EnergyOptimizerCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -239,8 +243,8 @@ class ScheduledActionsSensor(EnergyOptimizerSensor):
 
     def __init__(
         self,
-        coordinator,
-        config_entry,
+        coordinator: EnergyOptimizerCoordinator,
+        config_entry: ConfigEntry,
         config: dict[str, Any],
     ) -> None:
         """Initialize the sensor."""
@@ -404,8 +408,8 @@ class OptimizationHistorySensor(EnergyOptimizerSensor, RestoreSensor):
 
     def __init__(
         self,
-        coordinator,
-        config_entry,
+        coordinator: EnergyOptimizerCoordinator,
+        config_entry: ConfigEntry,
         config: dict[str, Any],
     ) -> None:
         """Initialize the sensor."""

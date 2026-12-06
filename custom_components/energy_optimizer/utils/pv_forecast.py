@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
@@ -689,7 +690,7 @@ def _collect_pv_forecast_hourly_kwh(
     now_hour = dt_util.now().hour
     today_sensor = _config_entity_id(config, CONF_PV_FORECAST_TODAY)
     tomorrow_sensor = _config_entity_id(config, CONF_PV_FORECAST_TOMORROW)
-    segments: list[tuple[list[dict], int, int]] = []
+    segments: list[tuple[Sequence[object], int, int]] = []
 
     if end_hour < start_hour:
         detailed_today = _get_detailed_forecast(hass, today_sensor, "today")
@@ -710,8 +711,8 @@ def _collect_pv_forecast_hourly_kwh(
     if not segments:
         return hourly_kwh
 
-    for detailed, window_start, window_end in segments:
-        for item in detailed:
+    for segment_items, window_start, window_end in segments:
+        for item in segment_items:
             if not isinstance(item, dict):
                 continue
             period_start = item.get("period_start")
@@ -733,7 +734,7 @@ def _collect_pv_forecast_hourly_kwh(
 
 def _get_detailed_forecast(
     hass: HomeAssistant, sensor: str | None, label: str
-) -> list[dict] | None:
+) -> list[dict[str, Any]] | None:
     if not sensor:
         _LOGGER.warning("PV forecast %s sensor not configured", label)
         return None

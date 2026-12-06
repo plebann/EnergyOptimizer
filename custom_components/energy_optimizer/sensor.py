@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import (
+    EventStateChangedData,
     async_track_state_change_event,
     async_track_time_interval,
 )
@@ -153,7 +154,7 @@ async def async_setup_entry(
     if refresh_entities:
 
         @callback
-        def _async_sensor_changed(event):
+        def _async_sensor_changed(event: Event[EventStateChangedData]) -> None:
             """Handle sensor state change."""
             hass.async_create_task(coordinator.async_request_refresh())
 
@@ -162,7 +163,7 @@ async def async_setup_entry(
         )
         hass.data[DOMAIN][config_entry.entry_id]["listeners"].append(remove_listener)
 
-    async def _check_balancing(_now):
+    async def _check_balancing(_now: datetime) -> None:
         """Periodic check for balancing completion."""
         await check_and_update_balancing_completion(hass, config_entry)
 

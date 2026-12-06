@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.config_entries import ConfigEntry
@@ -10,8 +10,11 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from ..const import DOMAIN
 
+if TYPE_CHECKING:
+    from ..coordinator import EnergyOptimizerCoordinator
 
-class EnergyOptimizerEntity(CoordinatorEntity):
+
+class EnergyOptimizerEntity(CoordinatorEntity["EnergyOptimizerCoordinator"]):
     """Base coordinator entity for Energy Optimizer."""
 
     _attr_has_entity_name = True
@@ -19,7 +22,7 @@ class EnergyOptimizerEntity(CoordinatorEntity):
 
     def __init__(
         self,
-        coordinator,
+        coordinator: EnergyOptimizerCoordinator,
         config_entry: ConfigEntry,
         config: dict[str, Any],
     ) -> None:
