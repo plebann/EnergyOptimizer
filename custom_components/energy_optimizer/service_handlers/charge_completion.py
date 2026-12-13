@@ -648,10 +648,9 @@ async def _async_complete_program_set(
             hass, entry, outcome, context=context, logger=_LOGGER
         )
 
-        if not failed:
-            await _record_sell_restore_completion_ownership(
-                hass, entry, set(restore_targets)
-            )
+        await _record_sell_restore_completion_ownership(
+            hass, entry, set(restore_targets) - set(failures)
+        )
 
         window_start = dt_util.parse_datetime(str(plan["window_start"]))
         window_end = dt_util.parse_datetime(str(plan["window_end"]))

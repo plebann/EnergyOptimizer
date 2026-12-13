@@ -752,6 +752,62 @@ async def test_completed_charge_persists_soc_ownership_before_plan_removal(
 
 
 @pytest.mark.asyncio
+async def test_partial_program_completion_preserves_successful_sell_ownership(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Successful Program 5 stays owned when Program 4 is retried."""
+    entry = _entry({})
+    hass = _hass({"number.program5": "60", "number.program4": "60"})
+    hass.data[DOMAIN][entry.entry_id]["sell_restore"] = {
+        "sell_type": "evening",
+        "prog_soc_entity": "number.program5",
+        "prog_soc_value": 60,
+    }
+    now = dt_util.now()
+    plan = {
+        "charge_type": "morning",
+        "complete_at": now.isoformat(),
+        "window_start": (now - timedelta(hours=2)).isoformat(),
+        "window_end": now.isoformat(),
+        "programs": [
+            {"entity_id": "number.program5", "soc": 15},
+            {"entity_id": "number.program4", "soc": 20},
+        ],
+    }
+    store = _Store(plan)
+    reschedule = AsyncMock()
+    saved: list[dict] = []
+
+    class _OwnershipStore:
+        def __init__(self, *_args, **_kwargs) -> None:
+            pass
+
+        async def async_save(self, data: dict) -> None:
+            saved.append(data)
+
+    set_soc = AsyncMock(
+        side_effect=[None, HomeAssistantError("Program 4 write failed")]
+    )
+    monkeypatch.setattr(charge_completion, "_store", lambda *_args: store)
+    monkeypatch.setattr(charge_completion, "Store", _OwnershipStore)
+    monkeypatch.setattr(charge_completion, "set_program_soc", set_soc)
+    monkeypatch.setattr(charge_completion, "log_decision_unified", AsyncMock())
+    monkeypatch.setattr(charge_completion, "active_decision_audit", _audit)
+    monkeypatch.setattr(charge_completion.dt_util, "now", lambda: now)
+    monkeypatch.setattr(
+        charge_completion, "async_schedule_charge_completion", reschedule
+    )
+
+    await charge_completion.async_handle_charge_completion(hass, entry, "morning")
+
+    assert saved[-1]["completion_owns_prog_soc"] is True
+    assert hass.data[DOMAIN][entry.entry_id]["sell_restore"] == saved[-1]
+    reschedule.assert_awaited_once()
+    assert reschedule.await_args.kwargs["restore_targets"] == {"number.program4": 20.0}
+    assert reschedule.await_args.kwargs["complete_at"] == now + timedelta(minutes=5)
+
+
+@pytest.mark.asyncio
 async def test_morning_completion_skips_soc_already_at_minimum(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
