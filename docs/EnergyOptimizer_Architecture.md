@@ -676,13 +676,26 @@ Wszystkie okna pochodzą z migawki `MarketWindows`.
 | Zachód słońca | Przywrócenie eksportu | `decision_engine/export_block_control.py` |
 | Godzina startu Day Buy Window `:00:01` | Afternoon Charge | `decision_engine/afternoon_charge.py` |
 | Koniec Day Buy Window; przy Running From Grid 22:00:00 | Afternoon Charge Completion | `service_handlers/charge_completion.py` |
-| Godzina Evening Sell `:00:01` (także druga godzina, jeśli jest) | Evening Sell | `decision_engine/evening_sell.py` |
-| Ostatnia godzina Evening Sell + 1 h `:00:01` | Przywrócenie po Evening Sell | `service_handlers/sell_restore.py` |
+| Godziny wybrane dla Evening Sell `:00:01` | Evening Sell; ranking wybiera pełne lokalne godziny z cenami w `[12:00, 22:00)`, z wykluczeniem godzin nachodzących na Day Buy Window; zero kandydatów nie daje sprzedaży, jeden daje Primary, a co najmniej dwa dają dwa najwyższe ceny jako Primary i Secondary | `decision_engine/evening_sell.py` |
+| Koniec każdego ciągłego bloku wybranych godzin Evening Sell `:00:01` | Przywrócenie po Evening Sell; blokada sesji pozostaje aktywna przy odświeżeniu rankingu, a po bieżącej godzinie kontynuuje się tylko przy przyległej godzinie wybranej w nowym rankingu | `service_handlers/sell_restore.py` |
 | 21:59:01 | Evening Behavior | `decision_engine/evening_behavior.py` |
 | Zmiana stanu czujnika ładowania BEV | Export Block Control | `decision_engine/export_block_control.py` |
 
 Nieudane zakończenie ładowania jest ponawiane po 5 minutach, więc może wypaść
 w trakcie kolejnej akcji.
+
+Evening Sell zapisuje przywrócenie ustawień i punkt kontrolny końca sesji dla
+każdego ciągłego bloku godzin sprzedaży. Nieprzylegające wybrane godziny tworzą
+oddzielne sesje i powodują przywrócenie pomiędzy nimi. Oczekujący punkt kontrolny
+jest odzyskiwany po uruchomieniu integracji, aby zaplanowane przywrócenie nie
+zostało utracone po restarcie Home Assistant.
+
+Jeśli plan zakończenia ładowania oznacza aktywne Running From Grid, Evening Sell
+dodatkowo przelicza z bieżących cen średnią zakupu w zakresie od końca
+wybranego okna sprzedaży do 22:00. Wymaga ścisłego warunku
+`sell_price > average_future_buy_price * 1.2`; pusty zakres lub brak ceny którejkolwiek
+godziny blokuje sesję. Średnia nie jest persystowana. Brak rankingu kandydata
+również blokuje sprzedaż — domyślne okno 17:00 nie stanowi autoryzacji.
 
 #### 5.2.2. Współdzielone sterowania falownika
 
