@@ -3,8 +3,9 @@
 Home Assistant custom integration (HACS-compatible) for price-aware battery
 optimization with programmable SOC targets.
 
-Commands (tests, lint, format, type check, git hooks) and coding standards are in
-`CLAUDE.md`; this file only describes the layout and architecture.
+Tests, lint and type checks need Linux or WSL (`.venv-wsl`), not native Windows:
+`./scripts/check.sh` runs the CI checks. Other commands, git hooks and coding standards
+are in `CLAUDE.md`; this file describes the layout and architecture.
 
 ## Layout
 
@@ -12,6 +13,12 @@ Commands (tests, lint, format, type check, git hooks) and coding standards are i
 - Domain name: `energy_optimizer`
 - Tests: `tests/` (pytest, asyncio auto mode)
 - Docs: `docs/` (architecture, one page per action), decision records in `docs/adr/`
+- Specs: `specs/NNN-<name>/spec.md`, next number = highest + 1
+- A user-visible change ships with a `CHANGELOG.md` entry under `[Unreleased]`; a new
+  option also goes into the README option list and a new domain term into
+  `GLOSSARY.md`. An ADR records a decision that is hard to reverse.
+- Language: English for code, commits, PRs and docs; Polish for the per-action docs
+  (`docs/*_Action.md`), the architecture doc and `docs/zasady_*.md`.
 
 ## Architecture Notes
 
@@ -35,6 +42,8 @@ Afternoon Charge Completion.
 
 - `.github/copilot-instructions.md` — Full standards, patterns, pitfalls, and
   code examples
+- `docs/agents/pr-checks.md` — requesting the Copilot review of a PR and reading its
+  SonarCloud result
 - `GLOSSARY.md` — Domain glossary and terminology
 - `README.md` — Feature overview and installation
 - HA docs: https://developers.home-assistant.io/

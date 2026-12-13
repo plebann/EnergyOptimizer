@@ -211,6 +211,9 @@ __marimo__/
 .venv-win/
 .cache-uv/
 
+# Agent scratch space (plans, reports, brainstorm sessions); never committed
+.superpowers/
+
 # Workspace / OS
 .DS_Store
 Thumbs.db

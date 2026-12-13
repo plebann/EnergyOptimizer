@@ -87,7 +87,9 @@ python -m compileall -q custom_components tests
 python -m pytest -q --cov=custom_components --cov-branch --cov-report=xml
 ```
 
-Tools (ruff, mypy, pre-commit, pytest) are pinned in `requirements-dev.txt`; ruff and mypy settings live in `pyproject.toml`, pytest settings in `pytest.ini` (asyncio auto mode).
+`scripts/check.sh` runs those checks in one go and stops at the first failure. It adds the glossary check and, once the tests have run, `scripts/new-code-coverage.sh`, which lists the changed lines the tests did not cover (the lines SonarCloud flags; it counts lines, not branches, against SonarCloud's 80% threshold). `--fast` skips the tests and that coverage check. From PowerShell: `wsl --cd $PWD --exec ./scripts/check.sh`. A worktree without its own `.venv-wsl` uses the first complete one from another worktree of the repo (it names the ones it skips); `VENV_DIR=<path>` overrides that. `scripts/on-ref.sh <ref> <command>` runs a command against a throwaway copy of a git ref, e.g. the test count on `origin/main`: `scripts/on-ref.sh origin/main python -m pytest --collect-only -q`.
+
+Tools (ruff, mypy, pre-commit, pytest, diff-cover) are pinned in `requirements-dev.txt`; ruff and mypy settings live in `pyproject.toml`, pytest settings in `pytest.ini` (asyncio auto mode).
 
 Narrower test runs while iterating:
 
@@ -118,7 +120,7 @@ Standards, patterns and code examples are in `.github/copilot-instructions.md`; 
 - **Optional sensors degrade gracefully:** missing or invalid optional sensor data disables only the dependent branch of a decision. Read them with `get_float_state_info()` (`helpers.py`).
 - **Public entry points keep their signature:** decision engines expose `async_run_*()` module-level wrappers (e.g. `async_run_morning_charge`); keep their signatures unless a migration is explicit.
 - **Tests:** prefer a real `hass` (`async_setup_component()` or `hass.config_entries.async_setup()`) over mocking Home Assistant, as the `*_real_hass.py` tests do; unit tests may import integration modules directly.
-- Use the vocabulary of `GLOSSARY.md`; do not use the terms it lists under _Avoid_.
+- Use the vocabulary of `GLOSSARY.md`; do not use the terms it lists under _Avoid_. `scripts/check_glossary_avoid.py` warns about them in added docs text (CI annotates the PR); `glossary-ok` on a line silences one false hit.
 
 ## Agent skills
 
@@ -146,5 +148,6 @@ Pointers into this repo's own docs, reached when a task touches them.
 CI scans every push and pull request with SonarCloud (project `plebann_EnergyOptimizer`, config in `sonar-project.properties`) and uploads the pytest branch-coverage report (`coverage.xml`).
 
 - Open issues of a pull request: `https://sonarcloud.io/api/issues/search?componentKeys=plebann_EnergyOptimizer&pullRequest=<PR number>&resolved=false`. Read it directly instead of guessing from line numbers; the target is 0 issues.
+- The quality gate, the uncovered lines and the Copilot review of a pull request: `docs/agents/pr-checks.md`.
 - Suppress a false positive on one line with `# NOSONAR` plus a reason, or `# NOSONAR(S1234)` to name the rule (alphanumeric ID only, no `python:` prefix). Prefer fixing the code.
 - Pin new GitHub Actions to a full commit SHA with the version in a trailing comment; unpinned actions raise rule S7637.
