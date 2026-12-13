@@ -42,6 +42,8 @@ Afternoon Charge Completion.
 
 - `.github/copilot-instructions.md` — Full standards, patterns, pitfalls, and
   code examples
+- `docs/agents/pr-checks.md` — requesting the Copilot review of a PR and reading its
+  SonarCloud result
 - `GLOSSARY.md` — Domain glossary and terminology
 - `README.md` — Feature overview and installation
 - HA docs: https://developers.home-assistant.io/

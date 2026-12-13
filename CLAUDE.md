@@ -148,5 +148,6 @@ Pointers into this repo's own docs, reached when a task touches them.
 CI scans every push and pull request with SonarCloud (project `plebann_EnergyOptimizer`, config in `sonar-project.properties`) and uploads the pytest branch-coverage report (`coverage.xml`).
 
 - Open issues of a pull request: `https://sonarcloud.io/api/issues/search?componentKeys=plebann_EnergyOptimizer&pullRequest=<PR number>&resolved=false`. Read it directly instead of guessing from line numbers; the target is 0 issues.
+- The quality gate, the uncovered lines and the Copilot review of a pull request: `docs/agents/pr-checks.md`.
 - Suppress a false positive on one line with `# NOSONAR` plus a reason, or `# NOSONAR(S1234)` to name the rule (alphanumeric ID only, no `python:` prefix). Prefer fixing the code.
 - Pin new GitHub Actions to a full commit SHA with the version in a trailing comment; unpinned actions raise rule S7637.
