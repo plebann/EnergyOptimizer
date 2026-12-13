@@ -43,7 +43,7 @@ Weekendy i święta nie mają osobnej reguły: wynikają z wartości tych encji 
 
 ## Wyzwalacz
 
-- Godzina okna `A` i opcjonalnie okna `B` z rankingu okien sprzedaży; scheduler uruchamia akcję o pełnej godzinie każdego z nich. Manualne wywołanie może nastąpić o dowolnej porze, ale wymaga niepustego rankingu tego dnia i nadal podlega zabezpieczeniom braku kandydata oraz Running From Grid.
+- Godzina okna `A` i opcjonalnie okna `B` z rankingu okien sprzedaży; scheduler uruchamia akcję o pełnej godzinie każdego z nich. Manualne wywołanie może nastąpić o dowolnej porze, ale wymaga niepustego rankingu tego dnia i nadal podlega zabezpieczeniom braku kandydata oraz Running From Grid. Używa ceny i horyzontu wybranego okna z istniejącego kontekstu manualnego, a nie godziny zegarowej wywołania.
 - Ręczne wywołanie przez serwis `energy_optimizer.evening_peak_sell`.
 
 ## Wejścia

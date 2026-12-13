@@ -15,11 +15,17 @@ from custom_components.energy_optimizer.decision_engine.sell_base import (
     BaseSellStrategy,
     SellRequest,
 )
-from custom_components.energy_optimizer.market_windows import ResolvedMarketWindow
+from custom_components.energy_optimizer.market_windows import (
+    ResolvedMarketWindow,
+    StaticMarketWindowResolver,
+)
 from custom_components.energy_optimizer.scheduler.action_scheduler import (
     ActionScheduler,
 )
-from custom_components.energy_optimizer.service_handlers import sell_restore
+from custom_components.energy_optimizer.service_handlers import (
+    charge_completion,
+    sell_restore,
+)
 from custom_components.energy_optimizer.service_handlers.sell_restore import (
     async_check_pending_sell_restore,
     async_handle_sell_restore,
@@ -913,6 +919,93 @@ async def test_startup_recovery_uses_restore_checkpoint_and_legacy_hour(
     await async_check_pending_sell_restore(hass, entry)
 
     restore_mock.assert_awaited_once_with(hass, entry, "evening")
+
+
+@pytest.mark.asyncio
+async def test_startup_completion_owns_soc_before_overdue_sell_restore(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    now = datetime(2026, 2, 27, 18, 1, tzinfo=UTC)
+    restore_payload = {
+        "sell_type": "evening",
+        "work_mode": "baseline",
+        "prog_soc_entity": "number.prog5",
+        "prog_soc_value": 65.0,
+        "skip_prog_soc": True,
+        "restore_at": "2026-02-27T18:00:01+00:00",
+        "restore_hour": 18,
+        "timestamp": "2026-02-27T17:00:00+00:00",
+    }
+    completion_plan = {
+        "charge_type": "morning",
+        "complete_at": "2026-02-27T18:00:00+00:00",
+        "window_start": "2026-02-27T16:00:00+00:00",
+        "window_end": "2026-02-27T18:00:00+00:00",
+        "programs": [{"entity_id": "number.prog5", "soc": 15.0}],
+    }
+
+    class _StartupStore:
+        def __init__(self, _hass, _version, key):
+            self.key = key
+
+        async def async_load(self):
+            if self.key.endswith("charge_completion.entry-1.morning"):
+                return completion_plan
+            if self.key.endswith("sell_restore.entry-1"):
+                return restore_payload
+            return None
+
+        async def async_save(self, _data) -> None:
+            return None
+
+        async def async_remove(self) -> None:
+            return None
+
+    hass = MagicMock()
+    hass.data = {DOMAIN: {"entry-1": {}}}
+    entry = MagicMock()
+    entry.entry_id = "entry-1"
+    entry.data = {"work_mode_entity": "select.work_mode"}
+    completion_soc_write = AsyncMock()
+    sell_restore_soc_write = AsyncMock()
+
+    async def complete_loaded_plan(hass, entry, charge_type) -> None:
+        await completion_soc_write("number.prog5", 15.0)
+        charge_completion._plans(hass, entry).pop(charge_type, None)
+
+    @asynccontextmanager
+    async def audit(*_args, **_kwargs):
+        yield {}
+
+    monkeypatch.setattr(charge_completion, "Store", _StartupStore)
+    monkeypatch.setattr(sell_restore, "Store", _StartupStore)
+    monkeypatch.setattr(
+        charge_completion, "_async_handle_charge_completion", complete_loaded_plan
+    )
+    monkeypatch.setattr(charge_completion.dt_util, "now", lambda: now)
+    monkeypatch.setattr(sell_restore.dt_util, "utcnow", lambda: now)
+    monkeypatch.setattr(sell_restore.dt_util, "as_local", lambda value: value)
+    monkeypatch.setattr(sell_restore, "active_decision_audit", audit)
+    monkeypatch.setattr(sell_restore, "set_work_mode", AsyncMock())
+    monkeypatch.setattr(sell_restore, "set_program_soc", sell_restore_soc_write)
+    monkeypatch.setattr(sell_restore, "set_export_power", AsyncMock())
+    monkeypatch.setattr(sell_restore, "emit_decision_dump", MagicMock())
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.scheduler.action_scheduler.async_track_time_change",
+        lambda *_args, **_kwargs: lambda: None,
+    )
+
+    scheduler = ActionScheduler(
+        hass,
+        entry,
+        resolver=StaticMarketWindowResolver(market_windows()),
+    )
+    scheduler._reschedule_changed_windows = MagicMock()
+
+    await scheduler._restore_completions_then_schedule_morning_charge()
+
+    completion_soc_write.assert_awaited_once_with("number.prog5", 15.0)
+    sell_restore_soc_write.assert_not_awaited()
 
 
 @pytest.mark.asyncio

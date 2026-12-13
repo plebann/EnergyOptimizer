@@ -990,6 +990,72 @@ async def test_startup_restores_charge_plans_before_sell_recovery_checks_soc_own
 
 
 @pytest.mark.asyncio
+async def test_startup_reinstalls_persisted_future_sell_restore_listener_without_ranking(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    hass = MagicMock()
+    hass.data = {DOMAIN: {"entry-1": {}}}
+    hass.async_create_task.side_effect = lambda coro: coro.close()
+    entry = _mock_entry()
+    resolver = _resolver(evening_sell=_ranked(18, 20))
+    scheduler = ActionScheduler(hass, entry, resolver=resolver)
+    listeners: list[dict] = []
+
+    def track_time_change(_hass, callback, **when):
+        listener = {"callback": callback, "when": when, "active": True}
+        listeners.append(listener)
+
+        def cancel() -> None:
+            listener["active"] = False
+
+        return cancel
+
+    async def restore_charge_completions(_hass, _entry) -> None:
+        return None
+
+    async def load_pending_sell_restore(_hass, _entry) -> None:
+        resolver.swap(evening_sell=default_market_windows(_NOW).evening_sell)
+        hass.data[DOMAIN][entry.entry_id]["sell_restore"] = {
+            "sell_type": "evening",
+            "sell_window_end": "2026-03-11T20:00:00+01:00",
+            "restore_at": "2026-03-11T20:00:01+01:00",
+            "restore_hour": 20,
+        }
+
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.scheduler.action_scheduler.async_track_time_change",
+        track_time_change,
+    )
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.scheduler.action_scheduler.async_restore_charge_completions",
+        restore_charge_completions,
+    )
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.scheduler.action_scheduler.async_check_pending_sell_restore",
+        load_pending_sell_restore,
+    )
+    # Startup installs ranking-derived listeners before persisted state is loaded.
+    scheduler._schedule_sell_restores()
+    await scheduler._restore_completions_then_schedule_morning_charge()
+
+    active_evening = [
+        listener
+        for listener in listeners
+        if listener["active"]
+        and listener["callback"] == scheduler._handle_evening_restore
+    ]
+    assert [listener["when"] for listener in active_evening] == [
+        {"hour": 20, "minute": 0, "second": 1}
+    ]
+    assert all(
+        not listener["active"]
+        for listener in listeners
+        if listener["callback"] == scheduler._handle_evening_restore
+        and listener["when"] != {"hour": 20, "minute": 0, "second": 1}
+    )
+
+
+@pytest.mark.asyncio
 async def test_tariff_entity_change_reschedules_through_the_same_path() -> None:
     """A High-Tariff change takes a fresh snapshot and reschedules what changed."""
     resolver = _resolver()

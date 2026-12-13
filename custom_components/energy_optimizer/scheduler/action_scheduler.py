@@ -253,6 +253,7 @@ class ActionScheduler:
         """Restore completion plans before checking pending sell restoration."""
         await async_restore_charge_completions(self.hass, self.entry)
         await async_check_pending_sell_restore(self.hass, self.entry)
+        self._schedule_sell_restores()
         self._reschedule_changed_windows("_schedule_morning_charge")
 
     def stop(self) -> None:
