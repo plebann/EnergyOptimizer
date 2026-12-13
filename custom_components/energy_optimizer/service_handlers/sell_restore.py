@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import Context
@@ -28,6 +29,7 @@ from ..controllers.inverter import (
     set_work_mode,
 )
 from ..utils.decision_dump import active_decision_audit, emit_decision_dump, record_step
+from .charge_completion import program_completion_at
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -91,10 +93,21 @@ async def async_handle_sell_restore(
         else:
             prog_soc_value = 11
 
+        skip_prog_soc = bool(restore.get("skip_prog_soc"))
+        if sell_type == "evening" and restore.get("restore_at"):
+            completion_at = program_completion_at(
+                hass, entry, str(prog_soc_entity or restore_prog_soc_entity or "")
+            )
+            restore_at = dt_util.parse_datetime(str(restore.get("restore_at")))
+            skip_prog_soc = bool(
+                completion_at is not None
+                and restore_at is not None
+                and dt_util.as_utc(completion_at) <= dt_util.as_utc(restore_at)
+            )
         if (
             prog_soc_entity is not None
             and prog_soc_value is not None
-            and not restore.get("skip_prog_soc")
+            and not skip_prog_soc
         ):
             await set_program_soc(
                 hass,
@@ -168,6 +181,38 @@ async def async_handle_sell_restore(
     await store.async_remove()
 
 
+async def async_update_sell_restore_checkpoint(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    *,
+    restore_at: datetime,
+) -> None:
+    """Advance the active sell boundary and checkpoint without changing its baseline."""
+    entry_data = hass.data.setdefault(DOMAIN, {}).setdefault(entry.entry_id, {})
+    restore = entry_data.get("sell_restore")
+    if not isinstance(restore, dict):
+        store: Store[dict[str, Any]] = Store(
+            hass,
+            STORAGE_VERSION_SELL_RESTORE,
+            f"{STORAGE_KEY_SELL_RESTORE}.{entry.entry_id}",
+        )
+        restore = await store.async_load()
+    if not isinstance(restore, dict):
+        return
+    updated = dict(restore)
+    updated["restore_at"] = restore_at.isoformat()
+    updated["restore_hour"] = dt_util.as_local(restore_at).hour
+    if updated.get("sell_window_end"):
+        updated["sell_window_end"] = (restore_at - timedelta(seconds=1)).isoformat()
+    entry_data["sell_restore"] = updated
+    store = Store(
+        hass,
+        STORAGE_VERSION_SELL_RESTORE,
+        f"{STORAGE_KEY_SELL_RESTORE}.{entry.entry_id}",
+    )
+    await store.async_save(updated)
+
+
 async def async_check_pending_sell_restore(
     hass: HomeAssistant,
     entry: ConfigEntry,
@@ -183,14 +228,24 @@ async def async_check_pending_sell_restore(
         return
 
     now = dt_util.as_local(dt_util.utcnow())
+    restore_at_raw = data.get("restore_at")
+    restore_at = dt_util.parse_datetime(str(restore_at_raw)) if restore_at_raw else None
     restore_hour = int(data.get("restore_hour", 0))
     sell_time_raw = data.get("timestamp")
     sell_time = dt_util.parse_datetime(str(sell_time_raw)) if sell_time_raw else None
 
-    if sell_time and (
-        now.date() > sell_time.date()
-        or (now.date() == sell_time.date() and now.hour >= restore_hour)
-    ):
+    overdue = (
+        dt_util.as_utc(now) >= dt_util.as_utc(restore_at)
+        if restore_at is not None
+        else bool(
+            sell_time
+            and (
+                now.date() > sell_time.date()
+                or (now.date() == sell_time.date() and now.hour >= restore_hour)
+            )
+        )
+    )
+    if overdue:
         _LOGGER.info(
             "Startup: executing overdue sell restore for %s", data.get("sell_type")
         )

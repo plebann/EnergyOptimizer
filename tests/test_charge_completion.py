@@ -684,6 +684,36 @@ def test_running_from_grid_marker_is_active_only_inside_plan_window() -> None:
     )
 
 
+def test_program_completion_at_returns_earliest_matching_plan() -> None:
+    entry = _entry({})
+    hass = _hass({})
+    hass.data[DOMAIN][entry.entry_id]["charge_completion_plans"] = {
+        "morning": {
+            "complete_at": "2026-08-24T06:00:00+00:00",
+            "programs": [{"entity_id": "number.prog5", "soc": 15}],
+        },
+        "afternoon": {
+            "complete_at": "2026-08-24T18:00:00+00:00",
+            "programs": [{"entity_id": "number.prog5", "soc": 20}],
+        },
+    }
+
+    assert charge_completion.program_completion_at(
+        hass, entry, "number.prog5"
+    ) == datetime(2026, 8, 24, 6, 0, tzinfo=dt_util.UTC)
+    assert charge_completion.program_completion_at(hass, entry, "number.other") is None
+
+
+def test_program_completion_at_returns_none_without_a_matching_program() -> None:
+    entry = _entry({})
+    hass = _hass({})
+    hass.data[DOMAIN][entry.entry_id]["charge_completion_plans"] = {
+        "morning": {"complete_at": "2026-08-24T06:00:00+00:00"}
+    }
+
+    assert charge_completion.program_completion_at(hass, entry, "number.prog5") is None
+
+
 @pytest.mark.asyncio
 async def test_morning_completion_skips_soc_already_at_minimum(
     monkeypatch: pytest.MonkeyPatch,

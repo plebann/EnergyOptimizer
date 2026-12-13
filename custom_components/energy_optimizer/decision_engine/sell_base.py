@@ -6,6 +6,7 @@ import logging
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from math import ceil, floor, isfinite
 from typing import TYPE_CHECKING, Any
 
@@ -36,7 +37,10 @@ from ..controllers.inverter import (
 )
 from ..helpers import get_float_state_info
 from ..market_windows import MarketWindowResolver, ResolvedMarketWindow
-from ..service_handlers.charge_completion import program_held_by_charge_completion
+from ..service_handlers.charge_completion import (
+    program_completion_at,
+    program_held_by_charge_completion,
+)
 from ..utils.decision_dump import record_input, record_step
 from ..utils.logging import DecisionOutcome, log_decision_unified
 from ..utils.time_window import build_hour_window
@@ -112,6 +116,8 @@ class BaseSellStrategy(MarketWindowReader, ABC):
         self.prog_soc_entity: str
         self.original_prog_soc: float
         self.restore_hour: int
+        self._sell_window_end: datetime | None = None
+        self._restore_at: datetime | None = None
         self.price: float
         self.threshold_price: float
         self.margin: float
@@ -340,6 +346,31 @@ class BaseSellStrategy(MarketWindowReader, ABC):
 
         sell_hour = self._resolve_sell_hour()
         self.restore_hour = (sell_hour + 1) % 24
+        selected_sell_window = (
+            next(
+                (
+                    window
+                    for window in (
+                        self.windows.evening_sell.primary,
+                        self.windows.evening_sell.secondary,
+                    )
+                    if window is not None and window.hour == sell_hour
+                ),
+                None,
+            )
+            if self.sell_type == "evening"
+            else None
+        )
+        sell_window_end = (
+            selected_sell_window.end if selected_sell_window is not None else None
+        )
+        restore_at = (
+            sell_window_end + timedelta(seconds=1)
+            if sell_window_end is not None
+            else None
+        )
+        self._sell_window_end = sell_window_end
+        self._restore_at = restore_at
 
         price = self._get_price()
         if price is None:
@@ -652,8 +683,24 @@ class BaseSellStrategy(MarketWindowReader, ABC):
                         "sell_type": self.sell_type,
                         "timestamp": dt_util.utcnow().isoformat(),
                     }
-                    if program_held_by_charge_completion(
+                    sell_window_end = getattr(self, "_sell_window_end", None)
+                    restore_at = getattr(self, "_restore_at", None)
+                    if sell_window_end is not None and restore_at is not None:
+                        restore_data["sell_window_end"] = sell_window_end.isoformat()
+                        restore_data["restore_at"] = restore_at.isoformat()
+                    completion_at = program_completion_at(
                         self.hass, self.entry, self.prog_soc_entity
+                    )
+                    if (
+                        self.sell_type == "evening"
+                        and completion_at is not None
+                        and restore_at is not None
+                        and dt_util.as_utc(completion_at) <= dt_util.as_utc(restore_at)
+                    ) or (
+                        (self.sell_type != "evening" or restore_at is None)
+                        and program_held_by_charge_completion(
+                            self.hass, self.entry, self.prog_soc_entity
+                        )
                     ):
                         # Running From Grid returns this program to its Normal
                         # SOC Target; restoring the held value would undo that.

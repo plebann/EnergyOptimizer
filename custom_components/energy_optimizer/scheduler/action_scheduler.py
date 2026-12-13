@@ -62,6 +62,7 @@ from ..service_handlers.charge_completion import (
 from ..service_handlers.sell_restore import (
     async_check_pending_sell_restore,
     async_handle_sell_restore,
+    async_update_sell_restore_checkpoint,
 )
 
 if TYPE_CHECKING:
@@ -115,6 +116,7 @@ class ActionScheduler:
         self._evening_sell_second_listener: Callable[[], None] | None = None
         self._morning_restore_listener: Callable[[], None] | None = None
         self._evening_restore_listener: Callable[[], None] | None = None
+        self._evening_restore_listeners: list[Callable[[], None]] = []
         self._daytime_min_price_listener: Callable[[], None] | None = None
         self._price_hourly_listener: Callable[[], None] | None = None
         self._sunrise_listener: Callable[[], None] | None = None
@@ -278,9 +280,10 @@ class ActionScheduler:
         if self._morning_restore_listener is not None:
             self._morning_restore_listener()
             self._morning_restore_listener = None
-        if self._evening_restore_listener is not None:
-            self._evening_restore_listener()
-            self._evening_restore_listener = None
+        for remove_listener in self._evening_restore_listeners:
+            remove_listener()
+        self._evening_restore_listeners.clear()
+        self._evening_restore_listener = None
         if self._daytime_min_price_listener is not None:
             self._daytime_min_price_listener()
             self._daytime_min_price_listener = None
@@ -669,6 +672,9 @@ class ActionScheduler:
             self._evening_sell_second_listener()
             self._evening_sell_second_listener = None
 
+        if self._windows.evening_sell.primary.is_fallback:
+            self._publish_schedule_snapshot()
+            return
         hour = self._windows.evening_sell.primary.hour
         self._evening_sell_listener = async_track_time_change(
             self.hass,
@@ -755,9 +761,10 @@ class ActionScheduler:
         if self._morning_restore_listener is not None:
             self._morning_restore_listener()
             self._morning_restore_listener = None
-        if self._evening_restore_listener is not None:
-            self._evening_restore_listener()
-            self._evening_restore_listener = None
+        for remove_listener in self._evening_restore_listeners:
+            remove_listener()
+        self._evening_restore_listeners.clear()
+        self._evening_restore_listener = None
 
         morning_hour = self._windows.morning_sell.primary.hour
         self._morning_restore_listener = async_track_time_change(
@@ -768,23 +775,85 @@ class ActionScheduler:
             second=1,
         )
 
-        evening_hour = self._windows.evening_sell.primary.hour
-        second_evening_hour = self._evening_second_hour()
-        effective_evening_restore_hour = (
-            (max(evening_hour, second_evening_hour) + 1) % 24
-            if second_evening_hour is not None
-            else (evening_hour + 1) % 24
+        restore_times = self._evening_restore_times()
+        entry_data = self.hass.data.get(DOMAIN, {}).get(self.entry.entry_id, {})
+        active_restore = (
+            entry_data.get("sell_restore") if isinstance(entry_data, dict) else None
         )
-        self._evening_restore_listener = async_track_time_change(
-            self.hass,
-            self._handle_evening_restore,
-            hour=effective_evening_restore_hour,
-            minute=0,
-            second=1,
-        )
+        if (
+            isinstance(active_restore, dict)
+            and active_restore.get("sell_type") == "evening"
+        ):
+            current_end_raw = active_restore.get("sell_window_end")
+            current_end = (
+                dt_util.parse_datetime(str(current_end_raw))
+                if current_end_raw
+                else None
+            )
+            if current_end is not None:
+                ranked = self._windows.evening_sell
+                windows = [ranked.primary, ranked.secondary]
+                continues = any(
+                    window is not None
+                    and dt_util.as_utc(window.start) == dt_util.as_utc(current_end)
+                    for window in windows
+                )
+                if continues:
+                    next_boundary = next(
+                        (
+                            value
+                            for value in restore_times
+                            if dt_util.as_utc(value) > dt_util.as_utc(current_end)
+                        ),
+                        current_end + timedelta(seconds=1),
+                    )
+                else:
+                    next_boundary = current_end + timedelta(seconds=1)
+                self._create_task(
+                    async_update_sell_restore_checkpoint(
+                        self.hass, self.entry, restore_at=next_boundary
+                    )
+                )
+                restore_times = tuple(
+                    value
+                    for value in restore_times
+                    if dt_util.as_utc(value) > dt_util.as_utc(next_boundary)
+                )
+                restore_times = (next_boundary, *restore_times)
+        for restore_at in restore_times:
+            remove_listener = async_track_time_change(
+                self.hass,
+                self._handle_evening_restore,
+                hour=restore_at.hour,
+                minute=restore_at.minute,
+                second=restore_at.second,
+            )
+            self._evening_restore_listeners.append(remove_listener)
         self._publish_schedule_snapshot()
 
         self._create_task(async_check_pending_sell_restore(self.hass, self.entry))
+
+    def _evening_restore_times(self) -> tuple[datetime, ...]:
+        """Return one-second-offset restore times for contiguous sell blocks."""
+        ranked = self._windows.evening_sell
+        windows = sorted(
+            (
+                window
+                for window in (ranked.primary, ranked.secondary)
+                if window is not None
+            ),
+            key=lambda window: dt_util.as_utc(window.start),
+        )
+        if not windows or windows[0].is_fallback:
+            return ()
+        boundaries: list[datetime] = []
+        for index, window in enumerate(windows):
+            next_window = windows[index + 1] if index + 1 < len(windows) else None
+            if next_window is None or dt_util.as_utc(window.end) != dt_util.as_utc(
+                next_window.start
+            ):
+                boundaries.append(window.end + timedelta(seconds=1))
+        return tuple(boundaries)
 
     def _get_scheduled_actions_sensor(self) -> Any | None:
         """Return the scheduled actions sensor stored for this entry."""
@@ -904,62 +973,42 @@ class ActionScheduler:
             )
         )
 
-        evening_sell_hour = self._windows.evening_sell.primary.hour
-        actions.append(
-            self._build_action_entry(
-                key="evening_sell",
-                label="Evening peak sell",
-                scheduled_for=self._resolve_local_datetime(
-                    hour=evening_sell_hour,
-                    minute=0,
-                    now=now,
-                ),
-                kind="dynamic",
-                source=windows.evening_sell.primary.source.value,
-                order=120,
-            )
-        )
-
-        second_evening_sell_hour = self._evening_second_hour()
-        evening_restore_source = windows.evening_sell.primary.source.value
-        effective_evening_restore_hour = (evening_sell_hour + 1) % 24
-        if second_evening_sell_hour is not None:
-            actions.append(
-                self._build_action_entry(
-                    key="evening_sell_second",
-                    label="Evening second-session sell",
-                    scheduled_for=self._resolve_local_datetime(
-                        hour=second_evening_sell_hour,
-                        minute=0,
-                        now=now,
-                    ),
-                    kind="dynamic",
-                    source=(
-                        windows.evening_sell.secondary or windows.evening_sell.primary
-                    ).source.value,
-                    order=121,
+        evening_ranked = windows.evening_sell
+        if not evening_ranked.primary.is_fallback:
+            evening_sell_windows = [evening_ranked.primary]
+            if evening_ranked.secondary is not None:
+                evening_sell_windows.append(evening_ranked.secondary)
+            for index, sell_window in enumerate(evening_sell_windows):
+                actions.append(
+                    self._build_action_entry(
+                        key="evening_sell" if index == 0 else "evening_sell_second",
+                        label=(
+                            "Evening peak sell"
+                            if index == 0
+                            else "Evening second-session sell"
+                        ),
+                        scheduled_for=sell_window.start,
+                        kind="dynamic",
+                        source=sell_window.source.value,
+                        order=120 + index,
+                    )
                 )
-            )
-            if second_evening_sell_hour >= evening_sell_hour:
-                effective_evening_restore_hour = (second_evening_sell_hour + 1) % 24
-                evening_restore_source = (
-                    windows.evening_sell.secondary or windows.evening_sell.primary
-                ).source.value
-
-        actions.append(
-            self._build_action_entry(
-                key="evening_sell_restore",
-                label="Evening sell restore",
-                scheduled_for=self._resolve_local_datetime(
-                    hour=effective_evening_restore_hour,
-                    minute=0,
-                    now=now,
-                ),
-                kind="derived_restore",
-                source=evening_restore_source,
-                order=122,
-            )
-        )
+            evening_restore_times = self._evening_restore_times()
+            for index, restore_at in enumerate(evening_restore_times):
+                actions.append(
+                    self._build_action_entry(
+                        key=(
+                            "evening_sell_restore"
+                            if index == len(evening_restore_times) - 1
+                            else f"evening_sell_restore_gap_{index + 1}"
+                        ),
+                        label="Evening sell restore",
+                        scheduled_for=restore_at,
+                        kind="derived_restore",
+                        source=evening_ranked.primary.source.value,
+                        order=122 + index,
+                    )
+                )
 
         daytime_min_price_time = self._windows.consume.start.time()
         actions.append(

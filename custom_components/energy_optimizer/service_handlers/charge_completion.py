@@ -156,6 +156,21 @@ def program_held_by_charge_completion(
     )
 
 
+def program_completion_at(
+    hass: HomeAssistant, entry: ConfigEntry, prog_soc_entity: str
+) -> datetime | None:
+    """Return the earliest pending completion that owns a Program SOC entity."""
+    matching = [
+        complete_at
+        for plan in _plans(hass, entry).values()
+        if isinstance(plan, dict)
+        and prog_soc_entity in plan_restore_targets(plan)
+        and (complete_at := dt_util.parse_datetime(str(plan.get("complete_at"))))
+        is not None
+    ]
+    return min(matching, key=dt_util.as_utc) if matching else None
+
+
 async def async_take_charge_current(
     hass: HomeAssistant, entry: ConfigEntry, charge_type: ChargeType
 ) -> None:

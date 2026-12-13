@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import replace
 from datetime import datetime, timedelta
 from types import SimpleNamespace
@@ -280,9 +281,9 @@ def test_scheduler_publishes_structured_daily_snapshot(
         assert sink.snapshot is not None
         assert sink.snapshot["date"] == "2026-03-11"
         assert sink.snapshot["timezone"] == "Europe/Warsaw"
-        assert sink.snapshot["summary"]["count"] == 12
+        assert sink.snapshot["summary"]["count"] == 13
         assert sink.snapshot["summary"]["fixed_count"] == 1
-        assert sink.snapshot["summary"]["dynamic_count"] == 9
+        assert sink.snapshot["summary"]["dynamic_count"] == 10
         assert sink.snapshot["summary"]["event_driven_count"] == 2
         assert sink.snapshot["next_action"] == {
             "key": "morning_sell",
@@ -798,6 +799,69 @@ async def test_evening_scheduler_passes_primary_and_first_flags(
     assert evening_mock.await_args_list[0].kwargs["is_first"] is False
     assert evening_mock.await_args_list[1].kwargs["is_primary"] is False
     assert evening_mock.await_args_list[1].kwargs["is_first"] is True
+
+
+@pytest.mark.parametrize(
+    ("hours", "expected"),
+    [((17,), (18,)), ((17, 18), (19,)), ((17, 20), (18, 21))],
+)
+def test_evening_restore_times_follow_contiguous_sessions(hours, expected) -> None:
+    scheduler = ActionScheduler(
+        MagicMock(),
+        _mock_entry(),
+        resolver=_resolver(
+            evening_sell=_ranked(hours[0], hours[1] if len(hours) > 1 else None)
+        ),
+    )
+
+    assert tuple(value.hour for value in scheduler._evening_restore_times()) == expected
+
+
+@pytest.mark.asyncio
+async def test_evening_ranking_refresh_finishes_active_hour_and_moves_restore_checkpoint(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    resolver = _resolver(evening_sell=_ranked(17, 20))
+    hass = MagicMock()
+    hass.async_create_task.side_effect = asyncio.create_task
+    hass.data = {
+        DOMAIN: {
+            "entry-1": {
+                "sell_restore": {
+                    "sell_type": "evening",
+                    "sell_window_end": "2026-03-11T18:00:00+01:00",
+                    "restore_at": "2026-03-11T18:00:01+01:00",
+                    "work_mode": "baseline",
+                }
+            }
+        }
+    }
+    scheduler = ActionScheduler(hass, _mock_entry(), resolver=resolver)
+    scheduler._publish_schedule_snapshot = MagicMock()
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.scheduler.action_scheduler.async_track_time_change",
+        lambda *args, **kwargs: lambda: None,
+    )
+    updates = []
+    update_checkpoint = AsyncMock(
+        side_effect=lambda *args, **kwargs: updates.append(kwargs["restore_at"])
+    )
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.scheduler.action_scheduler.async_update_sell_restore_checkpoint",
+        update_checkpoint,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.scheduler.action_scheduler.async_check_pending_sell_restore",
+        AsyncMock(),
+    )
+
+    resolver.swap(evening_sell=_ranked(15))
+    scheduler._handle_coordinator_update()
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)
+
+    assert updates == [datetime(2026, 3, 11, 18, 0, 1, tzinfo=_TZ)]
 
 
 @pytest.mark.parametrize(

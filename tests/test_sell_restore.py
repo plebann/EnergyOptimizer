@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -18,6 +19,7 @@ from custom_components.energy_optimizer.market_windows import ResolvedMarketWind
 from custom_components.energy_optimizer.scheduler.action_scheduler import (
     ActionScheduler,
 )
+from custom_components.energy_optimizer.service_handlers import sell_restore
 from custom_components.energy_optimizer.service_handlers.sell_restore import (
     async_check_pending_sell_restore,
     async_handle_sell_restore,
@@ -872,6 +874,129 @@ async def test_startup_recovery_restores_immediately_when_overdue(
 
     assert restore_mock.await_count == 1
     assert restore_mock.await_args.args[2] == "morning"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["restore_at", "restore_hour"])
+async def test_startup_recovery_uses_restore_checkpoint_and_legacy_hour(
+    monkeypatch: pytest.MonkeyPatch, field: str
+) -> None:
+    hass = MagicMock()
+    hass.data = {DOMAIN: {"entry-1": {}}}
+    entry = MagicMock()
+    entry.entry_id = "entry-1"
+    entry.data = {}
+    restore_mock = AsyncMock()
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.service_handlers.sell_restore.Store",
+        _FakeStore,
+    )
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.service_handlers.sell_restore.async_handle_sell_restore",
+        restore_mock,
+    )
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.service_handlers.sell_restore.dt_util.utcnow",
+        lambda: datetime(2026, 2, 27, 18, 30, tzinfo=UTC),
+    )
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.service_handlers.sell_restore.dt_util.as_local",
+        lambda value: value,
+    )
+    payload = {
+        "sell_type": "evening",
+        "timestamp": "2026-02-27T17:00:00+00:00",
+    }
+    payload[field] = "2026-02-27T18:00:01+00:00" if field == "restore_at" else 18
+    _FakeStore.load_data = payload
+
+    await async_check_pending_sell_restore(hass, entry)
+
+    restore_mock.assert_awaited_once_with(hass, entry, "evening")
+
+
+@pytest.mark.asyncio
+async def test_checkpoint_update_preserves_sell_restore_baseline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    baseline = {
+        "sell_type": "evening",
+        "work_mode": "baseline",
+        "prog_soc_value": 63,
+        "sell_window_end": "2026-02-27T18:00:00+00:00",
+        "restore_at": "2026-02-27T18:00:01+00:00",
+    }
+    hass = MagicMock()
+    hass.data = {DOMAIN: {"entry-1": {"sell_restore": dict(baseline)}}}
+    entry = MagicMock()
+    entry.entry_id = "entry-1"
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.service_handlers.sell_restore.Store",
+        _FakeStore,
+    )
+    _FakeStore.saved_data = None
+
+    checkpoint = datetime(2026, 2, 27, 21, 0, 1, tzinfo=UTC)
+    await sell_restore.async_update_sell_restore_checkpoint(
+        hass, entry, restore_at=checkpoint
+    )
+
+    updated = hass.data[DOMAIN]["entry-1"]["sell_restore"]
+    assert updated["work_mode"] == "baseline"
+    assert updated["prog_soc_value"] == 63
+    assert updated["sell_window_end"] == "2026-02-27T21:00:00+00:00"
+    assert updated["restore_at"] == checkpoint.isoformat()
+    assert _FakeStore.saved_data == updated
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("complete_at", "should_restore"),
+    [("2026-02-27T18:30:00+00:00", True), ("2026-02-27T18:00:00+00:00", False)],
+)
+async def test_evening_restore_respects_completion_checkpoint_ownership(
+    monkeypatch: pytest.MonkeyPatch, complete_at: str, should_restore: bool
+) -> None:
+    hass = MagicMock()
+    hass.data = {
+        DOMAIN: {
+            "entry-1": {
+                "sell_restore": {
+                    "sell_type": "evening",
+                    "work_mode": "baseline",
+                    "prog_soc_entity": "number.prog5",
+                    "prog_soc_value": 61,
+                    "sell_window_end": "2026-02-27T18:00:00+00:00",
+                    "restore_at": "2026-02-27T18:00:01+00:00",
+                },
+                "charge_completion_plans": {
+                    "afternoon": {
+                        "complete_at": complete_at,
+                        "programs": [{"entity_id": "number.prog5", "soc": 15}],
+                    }
+                },
+            }
+        }
+    }
+    entry = MagicMock()
+    entry.entry_id = "entry-1"
+    entry.data = {"work_mode_entity": "select.work_mode"}
+    set_soc = AsyncMock()
+
+    @asynccontextmanager
+    async def audit(*_args, **_kwargs):
+        yield {}
+
+    monkeypatch.setattr(sell_restore, "Store", _FakeStore)
+    monkeypatch.setattr(sell_restore, "set_work_mode", AsyncMock())
+    monkeypatch.setattr(sell_restore, "set_program_soc", set_soc)
+    monkeypatch.setattr(sell_restore, "set_export_power", AsyncMock())
+    monkeypatch.setattr(sell_restore, "active_decision_audit", audit)
+    monkeypatch.setattr(sell_restore, "emit_decision_dump", MagicMock())
+
+    await sell_restore.async_handle_sell_restore(hass, entry, "evening")
+
+    assert set_soc.await_count == int(should_restore)
 
 
 @pytest.mark.asyncio
