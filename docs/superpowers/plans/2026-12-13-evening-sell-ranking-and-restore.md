@@ -376,4 +376,3 @@ git commit -m "document evening sell selection and restores"
 - **Review Focus:** Each failure class is pinned in the owning test task above.
 - **Proportion:** The plan is split by independently testable ranking, charge
   state, sale decision, restore lifecycle, and documentation deliverables.
-

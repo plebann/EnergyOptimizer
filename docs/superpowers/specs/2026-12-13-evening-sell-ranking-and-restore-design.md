@@ -1,6 +1,6 @@
 # Evening Sell Ranking and Restore Design
 
-**Status:** Draft for approval  
+**Status:** Draft for approval
 **Date:** 2026-12-13
 
 ## Intent
