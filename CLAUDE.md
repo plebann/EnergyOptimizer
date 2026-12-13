@@ -118,7 +118,7 @@ Standards, patterns and code examples are in `.github/copilot-instructions.md`; 
 - **Optional sensors degrade gracefully:** missing or invalid optional sensor data disables only the dependent branch of a decision. Read them with `get_float_state_info()` (`helpers.py`).
 - **Public entry points keep their signature:** decision engines expose `async_run_*()` module-level wrappers (e.g. `async_run_morning_charge`); keep their signatures unless a migration is explicit.
 - **Tests:** prefer a real `hass` (`async_setup_component()` or `hass.config_entries.async_setup()`) over mocking Home Assistant, as the `*_real_hass.py` tests do; unit tests may import integration modules directly.
-- Use the vocabulary of `GLOSSARY.md`; do not use the terms it lists under _Avoid_.
+- Use the vocabulary of `GLOSSARY.md`; do not use the terms it lists under _Avoid_. `scripts/check_glossary_avoid.py` warns about them in added docs text (CI annotates the PR); `glossary-ok` on a line silences one false hit.
 
 ## Agent skills
 

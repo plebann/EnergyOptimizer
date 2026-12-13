@@ -51,6 +51,11 @@ jobs:
       - name: Compile sources
         run: python -m compileall -q custom_components tests
 
+      - name: Glossary vocabulary (warns, does not fail)
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        run: python scripts/check_glossary_avoid.py --base "origin/${{ github.base_ref }}"
+
       - name: Run tests with coverage
         run: python -m pytest -q --cov=custom_components --cov-branch --cov-report=xml
 
