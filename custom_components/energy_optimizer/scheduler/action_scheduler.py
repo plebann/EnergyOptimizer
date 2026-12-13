@@ -250,8 +250,9 @@ class ActionScheduler:
         )
 
     async def _restore_completions_then_schedule_morning_charge(self) -> None:
-        """Restore completions before scheduling a possible startup charge."""
+        """Restore completion plans before checking pending sell restoration."""
         await async_restore_charge_completions(self.hass, self.entry)
+        await async_check_pending_sell_restore(self.hass, self.entry)
         self._reschedule_changed_windows("_schedule_morning_charge")
 
     def stop(self) -> None:
@@ -830,8 +831,6 @@ class ActionScheduler:
             )
             self._evening_restore_listeners.append(remove_listener)
         self._publish_schedule_snapshot()
-
-        self._create_task(async_check_pending_sell_restore(self.hass, self.entry))
 
     def _evening_restore_times(self) -> tuple[datetime, ...]:
         """Return one-second-offset restore times for contiguous sell blocks."""

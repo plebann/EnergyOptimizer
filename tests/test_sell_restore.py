@@ -1074,6 +1074,7 @@ async def test_restore_callback_skips_a_held_program_soc(
                     "prog_soc_entity": "number.prog5_soc",
                     "prog_soc_value": 50.0,
                     "skip_prog_soc": True,
+                    "restore_at": "2026-02-27T22:00:01+00:00",
                     "restore_hour": 22,
                     "sell_type": "evening",
                     "timestamp": "2026-02-27T21:00:00+00:00",

@@ -35,6 +35,9 @@ from custom_components.energy_optimizer.scheduler.action_scheduler import (
     ActionScheduler,
 )
 from custom_components.energy_optimizer.sensor import async_setup_entry
+from custom_components.energy_optimizer.service_handlers.charge_completion import (
+    program_completion_at,
+)
 from tests.conftest import market_windows
 
 
@@ -950,6 +953,43 @@ def test_coordinator_update_stores_the_new_snapshot_before_rescheduling() -> Non
 
 
 @pytest.mark.asyncio
+async def test_startup_restores_charge_plans_before_sell_recovery_checks_soc_ownership(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    hass = MagicMock()
+    hass.data = {DOMAIN: {"entry-1": {}}}
+    entry = _mock_entry()
+    completion_at = datetime(2026, 3, 11, 18, 0, tzinfo=_TZ)
+    observed: list[datetime | None] = []
+
+    async def restore_completions(_hass, _entry) -> None:
+        hass.data[DOMAIN][entry.entry_id]["charge_completion_plans"] = {
+            "afternoon": {
+                "complete_at": completion_at.isoformat(),
+                "programs": [{"entity_id": "number.prog5", "soc": 15}],
+            }
+        }
+
+    async def check_sell_restore(_hass, _entry) -> None:
+        observed.append(program_completion_at(hass, entry, "number.prog5"))
+
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.scheduler.action_scheduler.async_restore_charge_completions",
+        restore_completions,
+    )
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.scheduler.action_scheduler.async_check_pending_sell_restore",
+        check_sell_restore,
+    )
+    scheduler = ActionScheduler(hass, entry, resolver=_resolver())
+    scheduler._reschedule_changed_windows = MagicMock()
+
+    await scheduler._restore_completions_then_schedule_morning_charge()
+
+    assert observed == [completion_at]
+
+
+@pytest.mark.asyncio
 async def test_tariff_entity_change_reschedules_through_the_same_path() -> None:
     """A High-Tariff change takes a fresh snapshot and reschedules what changed."""
     resolver = _resolver()
@@ -978,6 +1018,10 @@ async def test_window_changes_during_completion_restore_apply_once_it_finishes(
     """A coordinator update dropped during restoration is not lost."""
     monkeypatch.setattr(
         "custom_components.energy_optimizer.scheduler.action_scheduler.async_restore_charge_completions",
+        AsyncMock(),
+    )
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.scheduler.action_scheduler.async_check_pending_sell_restore",
         AsyncMock(),
     )
     resolver = _resolver()
@@ -1052,6 +1096,10 @@ async def test_tariff_change_during_completion_restore_does_not_plan_morning_cha
     """A tariff event waits for the pending restore like a coordinator update does."""
     monkeypatch.setattr(
         "custom_components.energy_optimizer.scheduler.action_scheduler.async_restore_charge_completions",
+        AsyncMock(),
+    )
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.scheduler.action_scheduler.async_check_pending_sell_restore",
         AsyncMock(),
     )
     resolver = _resolver()

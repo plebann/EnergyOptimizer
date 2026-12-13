@@ -99,11 +99,10 @@ async def async_handle_sell_restore(
                 hass, entry, str(prog_soc_entity or restore_prog_soc_entity or "")
             )
             restore_at = dt_util.parse_datetime(str(restore.get("restore_at")))
-            skip_prog_soc = bool(
-                completion_at is not None
-                and restore_at is not None
-                and dt_util.as_utc(completion_at) <= dt_util.as_utc(restore_at)
-            )
+            if completion_at is not None and restore_at is not None:
+                skip_prog_soc = dt_util.as_utc(completion_at) <= dt_util.as_utc(
+                    restore_at
+                )
         if (
             prog_soc_entity is not None
             and prog_soc_value is not None
