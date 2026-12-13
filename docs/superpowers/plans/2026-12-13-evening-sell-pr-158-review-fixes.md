@@ -26,7 +26,7 @@
 
 ## Review Focus
 
-1. **Non-finite future buy average:** `NaN` and infinity must not pass the strict price gate. Pin with RFG decision tests.
+1. **Non-finite future buy average:** `NaN`, positive infinity, and negative infinity must not pass the strict price gate. Pin with RFG decision tests.
 2. **Recomputed checkpoint is overdue:** a restart after a ranking change must restore immediately, not leave a time listener for tomorrow. Pin with a startup scheduler test.
 3. **Partial charge-completion failure:** a successfully restored Program 5 remains owned even if Program 4 fails and is the only program retried. Pin the persisted sell-restore marker and final SOC behavior.
 4. **Tomorrow date during the active night:** at 02:00, tomorrow's Evening Sell ranking must exclude tomorrow's Day Buy plan, not today's Day Buy plan. Pin with a calendar-date test.
@@ -46,7 +46,7 @@
 
 - [ ] **Step 1: Add a failing RFG test for non-finite averages.**
 
-Assert that `NaN` and positive infinity do not permit Evening Sell and do not write inverter state. Keep equality and finite strict-comparison cases unchanged.
+Assert that `NaN`, positive infinity, and negative infinity do not permit Evening Sell and do not write inverter state. Keep equality and finite strict-comparison cases unchanged.
 
 - [ ] **Step 2: Run the focused test and confirm RED.**
 
@@ -147,7 +147,7 @@ Lower Sonar's cognitive-complexity score while preserving every early return, th
 
 - [ ] **Step 3: Replace direct `_FakeStore` class-state assignments with `monkeypatch.setattr`.**
 
-Update the tests flagged by Sonar so each mutable global is automatically restored at test teardown.
+Update the legacy-startup, future-legacy, and checkpoint-update tests flagged by Sonar so `_FakeStore.load_data` and `_FakeStore.saved_data` are automatically restored at test teardown.
 
 - [ ] **Step 4: Run sell behavior and restore tests.**
 
@@ -163,6 +163,7 @@ Run: `python -m pytest tests/test_sell_restore.py tests/test_decision_engine_eve
 
 - [ ] **Step 1: Add a concise `[Unreleased]` `Fixed` entry** covering invalid RFG averages, overdue restores, and partial completion ownership.
 - [ ] **Step 2: Run repository checks** with `./scripts/check.sh`; resolve changed-line coverage below Sonar's 80% target if reported.
+- Confirm the existing 02:00 tomorrow-Day-Buy exclusion regression remains green.
 - [ ] **Step 3: Commit the changelog and any final coverage-only fixes.**
 
 No PR reply or thread resolution is part of this plan; those remain gated on separate user approval.
