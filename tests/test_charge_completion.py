@@ -520,8 +520,108 @@ async def test_schedule_completion_persists_and_tracks_window_end(
 
     assert store.saved["complete_at"] == end.isoformat()
     assert store.saved["window_source"] == "plan"
+    assert store.saved["running_from_grid"] is False
     assert tracked["when"] == end
     snapshot_callback.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_schedule_completion_persists_running_from_grid_marker(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The active hold marker is persisted without price-derived data."""
+    entry = _entry({})
+    hass = _hass({})
+    store = _Store()
+    monkeypatch.setattr(charge_completion, "_store", lambda *_args: store)
+    monkeypatch.setattr(
+        charge_completion, "async_track_point_in_time", lambda *_args: lambda: None
+    )
+    start = datetime(2026, 8, 24, 2, 30, tzinfo=dt_util.UTC)
+    end = start + timedelta(hours=3, minutes=30)
+
+    await charge_completion.async_schedule_charge_completion(
+        hass,
+        entry,
+        charge_type="morning",
+        complete_at=end,
+        window_start=start,
+        window_end=end,
+        running_from_grid=True,
+    )
+
+    plan = charge_completion.get_charge_completion_plan(hass, entry, "morning")
+    assert store.saved is not None
+    assert store.saved["running_from_grid"] is True
+    assert plan is not None
+    assert plan["running_from_grid"] is True
+    assert "average_future_buy_price" not in store.saved
+    assert "demand_window_price" not in store.saved
+
+
+@pytest.mark.asyncio
+async def test_completion_retry_preserves_running_from_grid_marker(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A transient completion failure carries the marker into its retry plan."""
+    entry = _entry(
+        {
+            CONF_PROG2_SOC_ENTITY: "number.program2_soc",
+            CONF_GRID_CHARGE_CURRENT_ENTITY: "number.charge_current",
+            CONF_MIN_SOC: 15,
+        }
+    )
+    hass = _hass({"number.program2_soc": "60"})
+    now = dt_util.now()
+    store = _completion_store("morning")
+    store.data["running_from_grid"] = True
+    reschedule = AsyncMock()
+    monkeypatch.setattr(charge_completion, "_store", lambda *_args: store)
+    monkeypatch.setattr(charge_completion, "set_program_soc", AsyncMock())
+    monkeypatch.setattr(
+        charge_completion,
+        "set_charge_current",
+        AsyncMock(side_effect=HomeAssistantError("current write failed")),
+    )
+    monkeypatch.setattr(charge_completion, "log_decision_unified", AsyncMock())
+    monkeypatch.setattr(charge_completion, "active_decision_audit", _audit)
+    monkeypatch.setattr(charge_completion.dt_util, "now", lambda: now)
+    monkeypatch.setattr(
+        charge_completion, "async_schedule_charge_completion", reschedule
+    )
+
+    await charge_completion.async_handle_charge_completion(hass, entry, "morning")
+
+    assert reschedule.await_args.kwargs["running_from_grid"] is True
+
+
+def test_running_from_grid_marker_is_active_only_inside_plan_window() -> None:
+    entry = _entry({})
+    hass = _hass({})
+    start = datetime(2026, 8, 24, 2, 30, tzinfo=dt_util.UTC)
+    end = start + timedelta(hours=2)
+    hass.data[DOMAIN][entry.entry_id]["charge_completion_plans"] = {
+        "morning": {
+            "running_from_grid": True,
+            "window_start": start.isoformat(),
+            "complete_at": end.isoformat(),
+        }
+    }
+
+    assert (
+        charge_completion.is_running_from_grid_active(
+            hass, entry, start + timedelta(minutes=1)
+        )
+        is True
+    )
+    assert charge_completion.is_running_from_grid_active(hass, entry, start) is True
+    assert charge_completion.is_running_from_grid_active(hass, entry, end) is False
+    assert (
+        charge_completion.is_running_from_grid_active(
+            hass, entry, start - timedelta(seconds=1)
+        )
+        is False
+    )
 
 
 @pytest.mark.asyncio
@@ -755,7 +855,14 @@ async def test_restore_keeps_the_planned_window_source_and_loads_old_plans(
         "window_end": (now + timedelta(hours=1)).isoformat(),
     }
     stores = {
-        "morning": _Store({"charge_type": "morning", **base, "window_source": "plan"}),
+        "morning": _Store(
+            {
+                "charge_type": "morning",
+                **base,
+                "window_source": "plan",
+                "running_from_grid": True,
+            }
+        ),
         "afternoon": _Store({"charge_type": "afternoon", **base}),
     }
     schedule = AsyncMock()
@@ -773,3 +880,7 @@ async def test_restore_keeps_the_planned_window_source_and_loads_old_plans(
         for c in schedule.await_args_list
     }
     assert sources == {"morning": "plan", "afternoon": None}
+    assert all(
+        call.kwargs["running_from_grid"] is (call.kwargs["charge_type"] == "morning")
+        for call in schedule.await_args_list
+    )

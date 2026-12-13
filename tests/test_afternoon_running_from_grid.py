@@ -178,6 +178,7 @@ async def test_flat_price_holds_programs_4_and_5_until_22() -> None:
     assert _action_type(hass) == "running_from_grid"
     plan = schedule.call_args.kwargs
     assert plan["complete_at"] == HOLD_END
+    assert plan["running_from_grid"] is True
     assert plan["restore_targets"] == {
         "number.program4_soc": 40.0,
         "number.program5_soc": 12.0,

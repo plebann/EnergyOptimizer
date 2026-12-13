@@ -102,6 +102,26 @@ def get_charge_completion_plan(
     return plan if isinstance(plan, dict) else None
 
 
+def is_running_from_grid_active(
+    hass: HomeAssistant, entry: ConfigEntry, now: datetime
+) -> bool:
+    """Return whether a marked charge-completion plan covers ``now``."""
+    for plan in _plans(hass, entry).values():
+        if not isinstance(plan, dict) or not plan.get("running_from_grid"):
+            continue
+        window_start = dt_util.parse_datetime(str(plan.get("window_start")))
+        complete_at = dt_util.parse_datetime(str(plan.get("complete_at")))
+        if (
+            window_start is not None
+            and complete_at is not None
+            and dt_util.as_utc(window_start)
+            <= dt_util.as_utc(now)
+            < dt_util.as_utc(complete_at)
+        ):
+            return True
+    return False
+
+
 async def async_load_charge_completion_plan(
     hass: HomeAssistant, entry: ConfigEntry, charge_type: ChargeType
 ) -> dict[str, Any] | None:
@@ -192,6 +212,7 @@ async def async_schedule_charge_completion(
     window_source: str | None = None,
     restore_targets: dict[str, float] | None = None,
     charge_current_released: bool | None = None,
+    running_from_grid: bool = False,
 ) -> None:
     """Persist and schedule a temporary charge-target completion.
 
@@ -209,6 +230,7 @@ async def async_schedule_charge_completion(
         "complete_at": complete_at.isoformat(),
         "window_start": window_start.isoformat(),
         "window_end": window_end.isoformat(),
+        "running_from_grid": running_from_grid,
     }
     if window_source is not None:
         plan["window_source"] = window_source
@@ -418,6 +440,7 @@ async def _async_handle_charge_completion(
                 window_end=dt_util.as_local(window_end),
                 window_source=plan.get("window_source"),
                 charge_current_released=bool(plan.get(_CURRENT_RELEASED)),
+                running_from_grid=bool(plan.get("running_from_grid")),
             )
             return
 
@@ -593,6 +616,7 @@ async def _async_complete_program_set(
                 window_source=plan.get("window_source"),
                 restore_targets=failures,
                 charge_current_released=released,
+                running_from_grid=bool(plan.get("running_from_grid")),
             )
             return
         if failed:
@@ -643,6 +667,7 @@ async def _async_restore_charge_completion(
             window_source=plan.get("window_source"),
             restore_targets=plan_restore_targets(plan) if "programs" in plan else None,
             charge_current_released=bool(plan.get(_CURRENT_RELEASED)),
+            running_from_grid=bool(plan.get("running_from_grid")),
         )
 
 

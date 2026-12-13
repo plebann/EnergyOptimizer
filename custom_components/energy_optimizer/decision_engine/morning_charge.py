@@ -124,6 +124,7 @@ class MorningChargeStrategy(BaseChargeStrategy):
     _validated_program_set: tuple[_ProgramTarget, ...] | None = None
     _baselines_persisted: bool = False
     _recorded_before: dict[str, float] = {}
+    _recorded_running_from_grid: bool = False
     _persisted_targets: dict[str, float] = {}
     _running_from_grid: bool = False
     _charge_current_on: bool = False
@@ -509,6 +510,12 @@ class MorningChargeStrategy(BaseChargeStrategy):
     async def _persist_baselines(self, to_write: list[_ProgramTarget]) -> None:
         """Store each program's current SOC as its restore target before writing."""
         self._recorded_before = await self._load_recorded_targets()
+        previous_plan = await async_load_charge_completion_plan(
+            self.hass, self.entry, "morning"
+        )
+        self._recorded_running_from_grid = bool(
+            previous_plan and previous_plan.get("running_from_grid")
+        )
         targets = dict(self._recorded_before)
         for program in to_write:
             targets.setdefault(program.soc_entity, self._baseline(program))
@@ -522,6 +529,7 @@ class MorningChargeStrategy(BaseChargeStrategy):
             window_end=window_end,
             window_source=self.windows.night_buy.source.value,
             restore_targets=targets,
+            running_from_grid=self._running_from_grid,
         )
         self._persisted_targets = targets
         self._baselines_persisted = True
@@ -542,6 +550,7 @@ class MorningChargeStrategy(BaseChargeStrategy):
             window_end=window_end,
             window_source=self.windows.night_buy.source.value,
             restore_targets=self._recorded_before,
+            running_from_grid=self._recorded_running_from_grid,
         )
 
     async def _log_write_failure(self, reason: str) -> None:
@@ -609,6 +618,7 @@ class MorningChargeStrategy(BaseChargeStrategy):
             window_end=window_end,
             window_source=self.windows.night_buy.source.value,
             restore_targets=restore_targets,
+            running_from_grid=self._running_from_grid,
         )
 
     async def _apply_charge_action(
