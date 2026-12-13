@@ -6,7 +6,7 @@ import logging
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass
-from math import ceil, floor
+from math import ceil, floor, isfinite
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import Context
@@ -15,6 +15,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from ..const import (
+    CONF_DAILY_GRID_EXPORT_SENSOR,
     CONF_EXPORT_POWER_ENTITY,
     CONF_MAX_DISCHARGE_POWER,
     CONF_MAX_EXPORT_POWER,
@@ -55,6 +56,13 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 
+def usable_kwh_reading(value: float | None, error: object | None) -> float | None:
+    """Return a readable, finite, non-negative kWh value."""
+    if error is not None or value is None or not isfinite(value) or value < 0.0:
+        return None
+    return value
+
+
 @dataclass(frozen=True, slots=True)
 class SellRequest:
     """Deferred sell request with planned AC export and sell-window AC demand."""
@@ -66,6 +74,8 @@ class SellRequest:
     skip_restore: bool = False
     sell_window_consumption_kwh: float = 0.0
     sell_window_duration_hours: float = 1.0
+    daily_pv_generation_kwh: float | None = None
+    # None skips the Daily Export Budget cap.
 
 
 @dataclass(frozen=True, slots=True)
@@ -363,27 +373,120 @@ class BaseSellStrategy(MarketWindowReader, ABC):
 
         await self._log_outcome(evaluation)
 
+    def _apply_daily_export_cap(
+        self, surplus_kwh: float, daily_pv_generation_kwh: float
+    ) -> tuple[float, float | None, float | None]:
+        """Cap surplus by remaining PV allowance; expect a sanitized PV budget."""
+        meter_entity = self.config.get(CONF_DAILY_GRID_EXPORT_SENSOR)
+        if not meter_entity:
+            exported_today = None
+            raw_exported_today = None
+            meter_error = None
+        else:
+            exported_today, raw_exported_today, meter_error = get_float_state_info(
+                self.hass, str(meter_entity)
+            )
+        valid_exported_today = usable_kwh_reading(exported_today, meter_error)
+        remaining_budget = (
+            max(0.0, daily_pv_generation_kwh - valid_exported_today)
+            if valid_exported_today is not None
+            else None
+        )
+        valid_meter = remaining_budget is not None
+        if remaining_budget is None:
+            if meter_entity:
+                _LOGGER.warning(
+                    "Daily grid export sensor %s has unusable value %r; skipping daily PV cap",
+                    meter_entity,
+                    raw_exported_today,
+                )
+            capped_surplus = surplus_kwh
+        else:
+            capped_surplus = min(surplus_kwh, remaining_budget)
+        record_step(
+            "sell_daily_export_cap",
+            kind="gate",
+            inputs={
+                "daily_pv_generation_kwh": daily_pv_generation_kwh,
+                "daily_export_entity": meter_entity,
+                "exported_today_raw": raw_exported_today,
+            },
+            result={
+                "exported_today_kwh": exported_today if valid_meter else None,
+                "remaining_budget_kwh": remaining_budget,
+                "cap_reduced_request": capped_surplus < surplus_kwh,
+                "cap_applied": valid_meter,
+            },
+        )
+        return (
+            capped_surplus,
+            remaining_budget,
+            valid_exported_today,
+        )
+
     async def _execute_sell(  # NOSONAR(S3776) shared sell tail, splitting it is out of scope for the format change
         self, request: SellRequest, *, skip_restore: bool = False
     ) -> None:
         """Execute shared sell tail: clamp, target, writes and final outcome."""
-        surplus_kwh = request.surplus_kwh
+        original_surplus_kwh = request.surplus_kwh
+        surplus_kwh = original_surplus_kwh
+        remaining_daily_budget: float | None = None
+        pv_budget = 0.0
+        exported_today: float | None = None
+        daily_export_diagnostics: dict[str, float | bool | None] = {}
+        if request.daily_pv_generation_kwh is not None:
+            pv_budget = request.daily_pv_generation_kwh
+            if not isfinite(pv_budget) or pv_budget < 0.0:
+                pv_budget = 0.0
+            surplus_kwh, remaining_daily_budget, exported_today = (
+                self._apply_daily_export_cap(surplus_kwh, pv_budget)
+            )
+            daily_export_diagnostics = {
+                "daily_pv_generation_kwh": round(pv_budget, 3),
+                "daily_grid_exported_today_kwh": (
+                    round(exported_today, 3) if exported_today is not None else None
+                ),
+                "daily_pv_remaining_budget_kwh": (
+                    round(remaining_daily_budget, 3)
+                    if remaining_daily_budget is not None
+                    else None
+                ),
+                "daily_export_cap_applied": remaining_daily_budget is not None,
+                "daily_export_cap_reduced": remaining_daily_budget is not None
+                and surplus_kwh < original_surplus_kwh,
+            }
 
-        if self.clamp_surplus_to_pv:
+        if self.clamp_surplus_to_pv and remaining_daily_budget is None:
             pv_production_entity = self.config.get(CONF_PV_PRODUCTION_SENSOR)
             if pv_production_entity:
                 pv_value, _pv_raw, pv_error = get_float_state_info(
                     self.hass,
                     str(pv_production_entity),
                 )
-                if pv_error is None and pv_value is not None and pv_value >= 0.0:
-                    if surplus_kwh > pv_value:
+                usable_pv_value = usable_kwh_reading(pv_value, pv_error)
+                if usable_pv_value is not None:
+                    if surplus_kwh > usable_pv_value:
                         _LOGGER.info(
                             "Clamping surplus from %.2f kWh to today's PV production %.2f kWh",
                             surplus_kwh,
-                            pv_value,
+                            usable_pv_value,
                         )
-                    surplus_kwh = min(surplus_kwh, pv_value)
+                    surplus_kwh = min(surplus_kwh, usable_pv_value)
+
+        if (
+            remaining_daily_budget is not None
+            and exported_today is not None
+            and surplus_kwh <= 0.0
+        ):
+            outcome = request.build_no_action_fn(0.0)
+            outcome.reason = (
+                f"Daily Export Budget exhausted: {pv_budget:.3f} kWh of PV "
+                f"energy today, {exported_today:.3f} kWh already exported"
+            )
+            outcome.details.update(daily_export_diagnostics)
+            outcome.details["executable_export_ac_kwh"] = 0.0
+            await self._log_outcome(outcome)
+            return
 
         duration_hours = request.sell_window_duration_hours
         if duration_hours <= 0.0:
@@ -393,6 +496,7 @@ class BaseSellStrategy(MarketWindowReader, ABC):
                 duration_hours,
             )
             outcome = request.build_no_action_fn(surplus_kwh)
+            outcome.details.update(daily_export_diagnostics)
             await self._log_outcome(outcome)
             return
 
@@ -404,6 +508,7 @@ class BaseSellStrategy(MarketWindowReader, ABC):
                 efficiency,
             )
             outcome = request.build_no_action_fn(surplus_kwh)
+            outcome.details.update(daily_export_diagnostics)
             await self._log_outcome(outcome)
             return
 
@@ -424,6 +529,7 @@ class BaseSellStrategy(MarketWindowReader, ABC):
                         dc_energy_kwh,
                     )
                     outcome = request.build_no_action_fn(surplus_kwh)
+                    outcome.details.update(daily_export_diagnostics)
                     await self._log_outcome(outcome)
                     return
                 if surplus_kwh > max_sell_kwh:
@@ -454,6 +560,7 @@ class BaseSellStrategy(MarketWindowReader, ABC):
         if battery_capacity_kwh <= 0.0:
             _LOGGER.error("%s sell has invalid battery capacity", self.sell_type)
             outcome = request.build_no_action_fn(executable_export_kwh)
+            outcome.details.update(daily_export_diagnostics)
             await self._log_outcome(outcome)
             return
 
@@ -465,6 +572,7 @@ class BaseSellStrategy(MarketWindowReader, ABC):
         target_soc = max(floored_raw_target_soc, target_soc_floor)
 
         target_diagnostics = {
+            **daily_export_diagnostics,
             "rt": round(raw_target_soc, 1),
             "floored_raw_target_soc": floored_raw_target_soc,
             "planned_export_ac_kwh": round(surplus_kwh, 3),
@@ -609,6 +717,7 @@ class BaseSellStrategy(MarketWindowReader, ABC):
                 f"{self.scenario_name} skipped after inverter write failure"
             )
             outcome.reason = str(err)
+            outcome.details.update(target_diagnostics)
             await self._log_outcome(outcome)
             return
 

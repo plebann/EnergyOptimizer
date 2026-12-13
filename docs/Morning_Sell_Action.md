@@ -45,6 +45,7 @@ gdy marża jest osiągalna; w przeciwnym razie jest liczony do zachodu słońca
   - Zużycie domowe (z czujników w okienkach 4-godzinnych)
   - Zużycie Pompy Ciepła (integracja zewnętrzna)
 - Przewidywana produkcja PV (Solcast) z efektywnością PV (w tej akcji bez kompensacji prognozy)
+- Opcjonalny `daily_grid_export_sensor` — eksport do sieci od lokalnej północy, w kWh
 - Straty dzienne falownika
 - Margines bezpieczeństwa (domyślnie 1.1 = +10%)
 - Sensor godziny końca wysokiej taryfy dziennej: `high_tariff_end_hour_sensor` (domyślnie 13:00)
@@ -75,7 +76,8 @@ gdy marża jest osiągalna; w przeciwnym razie jest liczony do zachodu słońca
   - gdy `surplus_to_sunset_kwh > free_space_kwh`, sprzedaj:
     `min(surplus_kwh, surplus_to_sunset_kwh - free_space_kwh)`.
 8. **Brak dodatniego `selected_surplus_kwh`** → `no_action`.
-9. **Obliczenie target SOC** i sterowanie falownikiem jak dotychczas.
+9. **Dobowy budżet eksportu (Daily Export Budget)** ogranicza nadwyżkę przed limitami falownika.
+10. **Obliczenie target SOC** i sterowanie falownikiem jak dotychczas.
 
 ## Diagram (Mermaid)
 
@@ -103,7 +105,10 @@ flowchart TD
   MS_sel_fit --> MS_sel_check
   MS_sel_22 --> MS_sel_check
   MS_sel_check -->|no| MS_no_action
-  MS_sel_check -->|yes| MS_target[Calculate target_soc and export_power]
+  MS_sel_check -->|yes| MS_cap[Apply Daily Export Budget]
+  MS_cap --> MS_budget{Daily Export Budget > 0?}
+  MS_budget -->|no| MS_no_action
+  MS_budget -->|yes| MS_target[Calculate target_soc and export_power]
 
   MS_target --> MS_target_check{target_soc < current_soc?}
   MS_target_check -->|no| MS_no_action
@@ -144,9 +149,19 @@ bez zaniżania metryk sprzedażowych pełnego horyzontu.
 - Jeśli `morning_price > evening_price`: `selected_surplus_kwh = surplus_kwh`
 - W przeciwnym razie: `selected_surplus_kwh = max(surplus_kwh - free_space_kwh, 0)`
 
-**Brak clampu do produkcji PV:**
-- W przeciwieństwie do akcji wieczornej, morning sell **nie ogranicza** nadwyżki do wartości
-  `pv_production_sensor`. O poranku dzienna produkcja PV jeszcze nie jest miarodajnym wskaźnikiem.
+**Dobowy budżet eksportu:**
+- Gdy skonfigurowany jest poprawny `daily_grid_export_sensor`, nadwyżka jest przed limitami
+  falownika ograniczana do `max(0, MorningPVForecast.aggregate_kwh - export_dziś)`.
+- Budżet wykorzystuje pełnodzienną prognozę PV, nie tylko prognozę w horyzoncie sprzedaży.
+- Brak sensora albo odczyt `unknown`, `unavailable`, nienumeryczny, ujemny lub nieskończony
+  pomija stosowanie dobowego budżetu eksportu i zachowuje dotychczasowe zachowanie morning sell (w tym brak ograniczenia
+  do `pv_production_sensor`). Niepoprawny składnik pełnodziennej prognozy PV liczy się jako `0 kWh`.
+- Nowe pola diagnostyczne: `daily_pv_generation_kwh`, `daily_grid_exported_today_kwh`,
+  `daily_pv_remaining_budget_kwh`, `daily_export_cap_applied`, `daily_export_cap_reduced`.
+- Wyczerpany budżet daje `no_action` z powodem
+  `Daily Export Budget exhausted: {pv_budget:.3f} kWh of PV energy today, {exported_today:.3f} kWh already exported`
+  i nie zapisuje żadnych ustawień falownika.
+- Decyzja projektowa: `docs/adr/0006-sells-are-capped-by-the-daily-export-budget-read-from-an-external-meter.md`.
 
 **Brak kompensacji forecastu PV w morning sell:**
 - Dla obu okien (bazowego i do zachodu) prognoza PV liczona jest z `apply_efficiency=True`

@@ -289,6 +289,10 @@ the Sell Window while a Low-Tariff Period is running). Otherwise it is tomorrow'
 Day Buy Window start when the price exceeds that window's Buy-Back Price Limit.
 _Avoid_: Reserve hour, restore hour
 
+**Daily Export Budget**:
+The energy a sell may still export today without the day's grid export exceeding the day's PV energy: the PV energy of the day less the energy already exported today. Morning Sell counts the day's PV forecast as the PV energy; Evening Sell counts the PV produced so far plus the remaining PV forecast. Limiting a sell to it is called the cap. Without a usable reading of the energy exported today the budget is not applied. See `docs/adr/0006-sells-are-capped-by-the-daily-export-budget-read-from-an-external-meter.md`.
+_Avoid_: Daily export limit
+
 **Sell restore**:
 The step one hour after a sell that returns the work mode, export power, discharge current and Program SOC to their normal values. A program held by a pending charge completion is left to that completion.
 _Avoid_: Sell end, post-sell reset

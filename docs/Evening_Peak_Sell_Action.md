@@ -60,6 +60,7 @@ Weekendy i święta nie mają osobnej reguły: wynikają z wartości tych encji 
   - zużycie pompy ciepła (integracja zewnętrzna)
 - Przewidywana produkcja PV z `pv_efficiency` i kompensacją prognozy
 - Rzeczywista produkcja PV (`pv_production_sensor`) do ograniczenia nadwyżki
+- Opcjonalny `daily_grid_export_sensor` — eksport do sieci od lokalnej północy, w kWh
 - Straty falownika
 - Margines bezpieczeństwa (domyślnie 1.1 = +10%)
 - Godzina końca wysokiej taryfy `high_tariff_end_hour_sensor` (domyślnie 13:00) — używana tylko jako koniec jutrzejszego okna, gdy nie ma planu Day Buy Window
@@ -154,7 +155,7 @@ graph TD
    K --> N
    M --> N
    N --> O[Apply A/B window order rules]
-   O --> P[Clamp by PV production, DC limit and export limit]
+   O --> P[Apply Daily Export Budget or legacy production clamp, then inverter limits]
    P --> Q[No action when target SOC is below min_soc or not below current SOC]
    P --> R[Persist restore and write inverter settings]
 ```
@@ -163,7 +164,14 @@ graph TD
 
 **Ograniczenia nadwyżki:**
 
-- Do dzisiejszej produkcji PV (`pv_production_sensor`), gdy sensor jest dostępny. Celem jest uniknięcie sprzedaży energii, która mogła pochodzić z ładowania z sieci.
+- Gdy `daily_grid_export_sensor` ma poprawny odczyt, nadwyżka jest ograniczana do pozostałego dobowego budżetu eksportu (Daily Export Budget):
+  `max(0, pv_production_sensor + pv_forecast_remaining - export_dziś)`. Ten budżet zastępuje
+  wcześniejsze ograniczenie wyłącznie do aktualnej produkcji PV i jest stosowany przed limitami falownika.
+- Brakująca, niepoprawna, ujemna lub nieskończona składowa produkcji albo pozostałej prognozy
+  wnosi `0 kWh` do dobowego budżetu eksportu.
+- Brak sensora eksportu albo jego odczyt `unknown`, `unavailable`, nienumeryczny, ujemny lub
+  nieskończony pomija stosowanie dobowego budżetu eksportu, ale zachowuje dotychczasowe ograniczenie do `pv_production_sensor`.
+- Decyzja projektowa: `docs/adr/0006-sells-are-capped-by-the-daily-export-budget-read-from-an-external-meter.md`.
 - Do limitu DC: `max(0, max_discharge_power × sprawność × czas_okna - zużycie_w_oknie)`. Gdy limit nie zostawia energii do sprzedaży → `no_action`.
 - Do limitu eksportu: `max_export_power × czas_okna / 1000`.
 
@@ -205,7 +213,11 @@ graph TD
 - Brak encji taniej taryfy → przyjęcie drogiej taryfy do 22:00
 - Brak nadwyżki → `no_action` albo `sell_restore` w drugim oknie przy aktywnej sprzedaży
 - Brak prognozy PV/HP lub strat → przyjmowane wartości 0 zgodnie z helperami
-- Brak `pv_production_sensor` → pominięcie kroku ograniczania nadwyżki
+- Brak użytecznego licznika eksportu → pominięcie stosowania dobowego budżetu eksportu i zachowanie dotychczasowego ograniczenia do produkcji PV
+- Z poprawnym licznikiem brak `pv_production_sensor` albo pozostałej prognozy → ta składowa wnosi `0 kWh`
+- Wyczerpany budżet → `no_action` z powodem
+  `Daily Export Budget exhausted: {pv_budget:.3f} kWh of PV energy today, {exported_today:.3f} kWh already exported`
+  i bez zapisów do falownika
 
 ## Logowanie i diagnostyka
 
@@ -217,4 +229,6 @@ graph TD
 - Arbitraż: `arbitrage_hour`, `arbitrage_buy_price`, `arbitrage_margin`, `arbitrage_reason`
 - Dla `high_sell`: `reserve_kwh`, `required_kwh`, `pv_forecast_kwh`, `heat_pump_kwh`, `losses_kwh`, okno godzinowe
 - Dla `sell`: `today_net_kwh`, `tomorrow_net_kwh`, `total_needed_kwh`, `sufficiency_hour`
+- Diagnostyka dobowego budżetu eksportu: `daily_pv_generation_kwh`, `daily_grid_exported_today_kwh`,
+  `daily_pv_remaining_budget_kwh`, `daily_export_cap_applied`, `daily_export_cap_reduced`
 - Ujednolicony system logowania `log_decision_unified`

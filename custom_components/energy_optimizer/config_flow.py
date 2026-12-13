@@ -25,6 +25,7 @@ from .const import (
     CONF_BEV_CHARGING_POWER_SENSOR,
     CONF_BUY_PRICE_SENSOR,
     CONF_CHARGE_CURRENT_ENTITY,
+    CONF_DAILY_GRID_EXPORT_SENSOR,
     CONF_DAILY_LOAD_SENSOR,
     CONF_DAILY_LOSSES_SENSOR,
     CONF_DISCHARGE_CURRENT_ENTITY,
@@ -411,6 +412,9 @@ class EnergyOptimizerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     selector.EntitySelectorConfig(domain="sensor")
                 ),
                 vol.Optional(CONF_DAILY_LOSSES_SENSOR): selector.EntitySelector(
+                    selector.EntitySelectorConfig(domain="sensor")
+                ),
+                vol.Optional(CONF_DAILY_GRID_EXPORT_SENSOR): selector.EntitySelector(
                     selector.EntitySelectorConfig(domain="sensor")
                 ),
                 vol.Optional(CONF_HIGH_TARIFF_END_HOUR_SENSOR): selector.EntitySelector(
@@ -1218,6 +1222,9 @@ class EnergyOptimizerOptionsFlow(config_entries.OptionsFlow):
         """Handle PV and load options."""
         if user_input is not None:
             self._data.update(user_input)
+            self._data[CONF_DAILY_GRID_EXPORT_SENSOR] = user_input.get(
+                CONF_DAILY_GRID_EXPORT_SENSOR
+            )
             return await self.async_step_load_windows()
 
         schema = vol.Schema(
@@ -1231,6 +1238,16 @@ class EnergyOptimizerOptionsFlow(config_entries.OptionsFlow):
                 vol.Optional(
                     CONF_DAILY_LOSSES_SENSOR,
                     default=self._config_entry.data.get(CONF_DAILY_LOSSES_SENSOR),
+                ): selector.EntitySelector(
+                    selector.EntitySelectorConfig(domain="sensor")
+                ),
+                vol.Optional(
+                    CONF_DAILY_GRID_EXPORT_SENSOR,
+                    description={
+                        "suggested_value": self._config_entry.data.get(
+                            CONF_DAILY_GRID_EXPORT_SENSOR
+                        )
+                    },
                 ): selector.EntitySelector(
                     selector.EntitySelectorConfig(domain="sensor")
                 ),
