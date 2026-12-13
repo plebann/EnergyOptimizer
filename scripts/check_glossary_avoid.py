@@ -16,6 +16,9 @@ What it checks:
 * Terms the glossary lists with a qualifier ("price window (alone)") and terms it also
   defines as an entry of its own ("Consume Window") are skipped: they need judgement,
   not a pattern. A term with a single-letter word ("window A") is matched with case.
+* A hit that lies inside one of the glossary's own terms is not reported ("export window"
+  in "Export window pair"); a longer avoided phrase that contains a defined term is
+  ("Midday Sell Window" contains "Sell Window").
 * A line that contains ``glossary-ok`` is skipped.
 
 It exits 0 when it warns, so it can start as a warning; ``--strict`` exits 1 instead.
@@ -196,13 +199,17 @@ def scan_text(
         if in_fence or MARKER in line or (lines is not None and number not in lines):
             continue
         prose = _CODE_SPAN.sub(lambda span: " " * len(span.group()), line)
-        if own_terms is not None:
-            prose = own_terms.sub(lambda term: " " * len(term.group()), prose)
-        findings.extend(
-            Finding(path, number, match.group(), item)
-            for item in avoided
-            if (match := item.pattern.search(prose))
+        own_spans = (
+            [term.span() for term in own_terms.finditer(prose)] if own_terms else []
         )
+        for item in avoided:
+            for match in item.pattern.finditer(prose):
+                start, end = match.span()
+                if not any(
+                    begin <= start and end <= finish for begin, finish in own_spans
+                ):
+                    findings.append(Finding(path, number, match.group(), item))
+                    break
     return sorted(
         findings, key=lambda finding: (finding.line, finding.matched.casefold())
     )

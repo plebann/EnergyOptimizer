@@ -48,6 +48,10 @@ _Avoid_: Midday Sell Window, Sell Window
 One of the inverter programs.
 _Avoid_: Time slot, window A, Charge current (alone, ambiguous with the maximum current)
 
+**Safety SOC Floor**:
+The lowest SOC a program may target.
+_Avoid_: Program SOC safety level
+
 **Export window pair**:
 Two export windows compared.
 _Avoid_: Window tuple
@@ -84,6 +88,7 @@ def test_parse_glossary_skips_qualified_and_defined_terms() -> None:
         "Midday Sell Window",
         "Time slot",
         "window A",
+        "Program SOC safety level",
         "Window tuple",
     }
 
@@ -93,6 +98,7 @@ def test_parse_glossary_names_the_entry_that_lists_each_term() -> None:
     by_text = {item.text: item.preferred for item in avoided}
     assert by_text["Export cap"] == ("Daily Export Budget",)
     assert by_text["Midday Sell Window"] == ("Consume Window",)
+    assert by_text["Program SOC safety level"] == ("Safety SOC Floor",)
 
 
 def test_parse_glossary_merges_entries_that_avoid_the_same_term() -> None:
@@ -146,9 +152,25 @@ def test_ignores_code_spans_fenced_blocks_and_the_marker() -> None:
     assert [f.line for f in findings] == [6]
 
 
-def test_masks_the_glossary_own_terms() -> None:
+def test_ignores_an_avoided_word_inside_a_glossary_term() -> None:
     assert _hits("The Export window pair is compared") == []
     assert _hits("The export window is compared") == ["export window"]
+
+
+def test_reports_an_avoided_phrase_that_contains_a_glossary_term() -> None:
+    # "Sell Window" and "Program" are glossary terms; the longer phrases that contain
+    # them are listed under _Avoid_ and must still be found.
+    assert _hits("The Midday Sell Window starts at noon.") == ["Midday Sell Window"]
+    assert _hits("Raise the Program SOC safety level first.") == [
+        "Program SOC safety level"
+    ]
+    assert _hits("The Sell Window starts at noon.") == []
+    assert _hits("Set the Program first.") == []
+
+
+def test_reports_a_term_once_when_a_glossary_term_comes_first() -> None:
+    text = "The Export window pair and an export window"
+    assert _hits(text) == ["export window"]
 
 
 def test_reports_each_term_once_per_line() -> None:
