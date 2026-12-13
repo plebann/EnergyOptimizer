@@ -20,6 +20,13 @@ check = importlib.util.module_from_spec(_SPEC)
 sys.modules[_SPEC.name] = check
 _SPEC.loader.exec_module(check)
 
+
+@pytest.fixture(autouse=True)
+def _plain_output(monkeypatch: pytest.MonkeyPatch) -> None:
+    """GitHub Actions sets GITHUB_ACTIONS, which switches the output to annotations."""
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+
+
 GLOSSARY = """\
 # Glossary
 
