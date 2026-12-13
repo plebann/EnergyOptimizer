@@ -3,8 +3,9 @@
 Home Assistant custom integration (HACS-compatible) for price-aware battery
 optimization with programmable SOC targets.
 
-Commands (tests, lint, format, type check, git hooks) and coding standards are in
-`CLAUDE.md`; this file only describes the layout and architecture.
+Tests, lint and type checks need Linux or WSL (`.venv-wsl`), not native Windows:
+`./scripts/check.sh` runs the CI checks. Other commands, git hooks and coding standards
+are in `CLAUDE.md`; this file describes the layout and architecture.
 
 ## Layout
 

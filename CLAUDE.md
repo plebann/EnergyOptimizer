@@ -87,7 +87,9 @@ python -m compileall -q custom_components tests
 python -m pytest -q --cov=custom_components --cov-branch --cov-report=xml
 ```
 
-Tools (ruff, mypy, pre-commit, pytest) are pinned in `requirements-dev.txt`; ruff and mypy settings live in `pyproject.toml`, pytest settings in `pytest.ini` (asyncio auto mode).
+`scripts/check.sh` runs those checks in one go and stops at the first failure. It adds the glossary check and, once the tests have run, `scripts/new-code-coverage.sh`, which lists the changed lines the tests did not cover (the lines SonarCloud flags; it counts lines, not branches, against SonarCloud's 80% threshold). `--fast` skips the tests and that coverage check. From PowerShell: `wsl --cd $PWD --exec ./scripts/check.sh`. A worktree without its own `.venv-wsl` uses the first complete one from another worktree of the repo (it names the ones it skips); `VENV_DIR=<path>` overrides that. `scripts/on-ref.sh <ref> <command>` runs a command against a throwaway copy of a git ref, e.g. the test count on `origin/main`: `scripts/on-ref.sh origin/main python -m pytest --collect-only -q`.
+
+Tools (ruff, mypy, pre-commit, pytest, diff-cover) are pinned in `requirements-dev.txt`; ruff and mypy settings live in `pyproject.toml`, pytest settings in `pytest.ini` (asyncio auto mode).
 
 Narrower test runs while iterating:
 

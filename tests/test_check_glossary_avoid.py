@@ -361,6 +361,51 @@ def test_review_finding_would_have_been_caught() -> None:
     assert [(f.line, f.matched) for f in findings] == [(1, "export cap")]
 
 
+class _Done:
+    """The parts of subprocess.CompletedProcess that the script reads."""
+
+    def __init__(self, returncode: int, stdout: str = "") -> None:
+        self.returncode = returncode
+        self.stdout = stdout
+
+
+def test_git_command_uses_git_when_it_can_open_the_repo(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(check.subprocess, "run", lambda *_a, **_k: _Done(0))
+
+    assert check._git_command(tmp_path) == ("git", "-C", str(tmp_path))
+
+
+def test_git_command_falls_back_to_git_exe_for_a_windows_made_worktree(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def run(command: list[str], **_kwargs: object) -> _Done:
+        if command[0] == "git":
+            return _Done(128)
+        assert command[:2] == ["/usr/bin/wslpath", "-w"]
+        return _Done(0, "C:\\repo\n")
+
+    monkeypatch.setattr(check.subprocess, "run", run)
+    monkeypatch.setattr(
+        check.shutil,
+        "which",
+        {"git.exe": "/mnt/c/git.exe", "wslpath": "/usr/bin/wslpath"}.get,
+    )
+
+    assert check._git_command(tmp_path) == ("/mnt/c/git.exe", "-C", "C:\\repo")
+
+
+def test_git_command_gives_up_without_a_usable_git(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(check.subprocess, "run", lambda *_a, **_k: _Done(128))
+    monkeypatch.setattr(check.shutil, "which", lambda _name: None)
+
+    with pytest.raises(check.GitError):
+        check._git_command(tmp_path)
+
+
 @pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
 def test_default_mode_reads_the_change_and_new_files_from_git(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]

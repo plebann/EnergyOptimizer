@@ -34,6 +34,7 @@ import argparse
 import fnmatch
 import os
 import re
+import shutil
 import subprocess
 import sys
 from collections.abc import Sequence
@@ -221,9 +222,32 @@ def all_scanned_files(root: Path) -> list[str]:
     return sorted(found)
 
 
+def _git_command(root: Path) -> tuple[str, ...]:
+    """git for ``root``, or Windows git.exe when WSL's git cannot open the worktree.
+
+    A worktree that Windows git created has a .git file with a Windows path, which the
+    git inside WSL cannot follow; git.exe, started through WSL interop, can.
+    """
+    probe = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "--git-dir"],
+        capture_output=True,
+        check=False,
+    )
+    if probe.returncode == 0:
+        return ("git", "-C", str(root))
+    git_exe, wslpath = shutil.which("git.exe"), shutil.which("wslpath")
+    if git_exe and wslpath:
+        windows = subprocess.run(
+            [wslpath, "-w", str(root)], capture_output=True, text=True, check=False
+        ).stdout.strip()
+        if windows:
+            return (git_exe, "-C", windows)
+    raise GitError(f"git cannot open {root}")
+
+
 def _git(root: Path, *args: str) -> str:
     result = subprocess.run(
-        ["git", "-C", str(root), *args],
+        [*_git_command(root), *args],
         capture_output=True,
         text=True,
         encoding="utf-8",
