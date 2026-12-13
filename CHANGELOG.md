@@ -45,6 +45,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Evening Sell now fails closed when the Running From Grid buy-price average is invalid or non-finite, restores immediately when a recomputed checkpoint is overdue, and preserves SOC ownership for successful charge targets during partial retries.
+
 - Evening Sell now records the executing window separately from its next restore checkpoint, re-arms legacy pending restores after restart, preserves charge-completion SOC ownership at the actual restore time, and keeps tomorrow's Day Buy exclusion and scheduled-restore diagnostics aligned with the selected calendar day and active checkpoint.
 
 - Morning Sell and Evening Sell now skip export when the required battery energy would take the battery below the Safety SOC Floor: the run becomes `no_action` with reason "insufficient battery energy above minimum SOC" — no inverter work mode, Program SOC, or regulator write is issued and no sell-restore plan is created (issue #57).
