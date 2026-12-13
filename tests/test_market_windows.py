@@ -1067,6 +1067,38 @@ class TestCoordinatorMarketWindowResolverSellWindows:
         assert ranked.primary == window(18, 19, price=1.0, next_day=True)
         assert ranked.secondary is None
 
+    def test_tomorrows_evening_sell_uses_calendar_day_buy_at_0200(self) -> None:
+        hass = _hass()
+        entry = _entry()
+        manager = _manager(
+            hass,
+            entry,
+            night=_plan(_dt(8, 22), _dt(9, 6), 0.4),
+            day_next=_plan(_dt(9, 14), _dt(9, 16), 0.5),
+        )
+        tomorrow_day = _plan(_dt(10, 14), _dt(10, 16), 0.6)
+        original_get_plan = manager.get_plan
+
+        def get_plan(kind: str, plan_date):
+            if kind == "day" and plan_date == _dt(10, 0).date():
+                return tomorrow_day
+            return original_get_plan(kind, plan_date)
+
+        manager.get_plan = get_plan
+        resolver = CoordinatorMarketWindowResolver(
+            hass,
+            entry,
+            _coordinator(
+                _sell_payload(prices_tomorrow=_hourly(10, {14: 2.0, 18: 1.0}))
+            ),
+            manager,
+        )
+
+        ranked = resolver.windows(_dt(9, 2)).evening_sell_tomorrow
+
+        assert ranked.primary == _window(_dt(10, 18), _dt(10, 19), price=1.0)
+        assert ranked.secondary is None
+
 
 def _consume_prices(day: int, cheap_start: int) -> list[dict[str, object]]:
     return _hourly(

@@ -978,6 +978,10 @@ async def test_startup_restores_charge_plans_before_sell_recovery_checks_soc_own
         restore_completions,
     )
     monkeypatch.setattr(
+        "custom_components.energy_optimizer.scheduler.action_scheduler.async_load_pending_sell_restore",
+        AsyncMock(),
+    )
+    monkeypatch.setattr(
         "custom_components.energy_optimizer.scheduler.action_scheduler.async_check_pending_sell_restore",
         check_sell_restore,
     )
@@ -1031,6 +1035,10 @@ async def test_startup_reinstalls_persisted_future_sell_restore_listener_without
         restore_charge_completions,
     )
     monkeypatch.setattr(
+        "custom_components.energy_optimizer.scheduler.action_scheduler.async_load_pending_sell_restore",
+        AsyncMock(),
+    )
+    monkeypatch.setattr(
         "custom_components.energy_optimizer.scheduler.action_scheduler.async_check_pending_sell_restore",
         load_pending_sell_restore,
     )
@@ -1052,6 +1060,107 @@ async def test_startup_reinstalls_persisted_future_sell_restore_listener_without
         for listener in listeners
         if listener["callback"] == scheduler._handle_evening_restore
         and listener["when"] != {"hour": 20, "minute": 0, "second": 1}
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("now", "restore_hour", "expected"),
+    [
+        (
+            datetime(2026, 3, 11, 17, 0, tzinfo=_TZ),
+            18,
+            datetime(2026, 3, 11, 18, 0, 1, tzinfo=_TZ),
+        ),
+        (
+            datetime(2026, 3, 11, 23, 0, tzinfo=_TZ),
+            2,
+            datetime(2026, 3, 12, 2, 0, 1, tzinfo=_TZ),
+        ),
+    ],
+)
+async def test_legacy_future_evening_restore_is_rearmed_without_ranking(
+    monkeypatch: pytest.MonkeyPatch,
+    now: datetime,
+    restore_hour: int,
+    expected: datetime,
+) -> None:
+    hass = MagicMock()
+    hass.data = {DOMAIN: {"entry-1": {}}}
+    hass.async_create_task.side_effect = lambda coro: coro.close()
+    entry = _mock_entry()
+    resolver = _resolver(evening_sell=default_market_windows(_NOW).evening_sell)
+    scheduler = ActionScheduler(hass, entry, resolver=resolver)
+    listeners: list[dict] = []
+
+    def track_time_change(_hass, callback, **when):
+        listeners.append({"callback": callback, "when": when})
+        return lambda: None
+
+    async def load_legacy_restore(_hass, _entry) -> None:
+        hass.data[DOMAIN][entry.entry_id]["sell_restore"] = {
+            "sell_type": "evening",
+            "timestamp": datetime(2026, 3, 11, 17, tzinfo=_TZ).isoformat(),
+            "restore_hour": restore_hour,
+            "restore_at": expected.isoformat(),
+        }
+
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.scheduler.action_scheduler.async_track_time_change",
+        track_time_change,
+    )
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.scheduler.action_scheduler.async_restore_charge_completions",
+        AsyncMock(),
+    )
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.scheduler.action_scheduler.async_load_pending_sell_restore",
+        AsyncMock(),
+    )
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.scheduler.action_scheduler.async_check_pending_sell_restore",
+        load_legacy_restore,
+    )
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.scheduler.action_scheduler.dt_util.now",
+        lambda: now,
+    )
+    scheduler._schedule_sell_restores()
+    await scheduler._restore_completions_then_schedule_morning_charge()
+
+    assert {"hour": expected.hour, "minute": 0, "second": 1} in [
+        listener["when"]
+        for listener in listeners
+        if listener["callback"] == scheduler._handle_evening_restore
+    ]
+
+
+def test_evening_restore_diagnostic_includes_active_checkpoint_without_candidates() -> (
+    None
+):
+    hass = MagicMock()
+    hass.data = {
+        DOMAIN: {
+            "entry-1": {
+                "sell_restore": {
+                    "sell_type": "evening",
+                    "restore_at": "2026-03-11T18:00:01+01:00",
+                }
+            }
+        }
+    }
+    scheduler = ActionScheduler(
+        hass,
+        _mock_entry(),
+        resolver=_resolver(evening_sell=default_market_windows(_NOW).evening_sell),
+    )
+
+    actions = scheduler._build_scheduled_actions_snapshot()["actions"]
+
+    assert any(
+        action["key"].startswith("evening_sell_restore")
+        and action["time"] == "2026-03-11T18:00:01+01:00"
+        for action in actions
     )
 
 
@@ -1084,6 +1193,10 @@ async def test_window_changes_during_completion_restore_apply_once_it_finishes(
     """A coordinator update dropped during restoration is not lost."""
     monkeypatch.setattr(
         "custom_components.energy_optimizer.scheduler.action_scheduler.async_restore_charge_completions",
+        AsyncMock(),
+    )
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.scheduler.action_scheduler.async_load_pending_sell_restore",
         AsyncMock(),
     )
     monkeypatch.setattr(
@@ -1162,6 +1275,10 @@ async def test_tariff_change_during_completion_restore_does_not_plan_morning_cha
     """A tariff event waits for the pending restore like a coordinator update does."""
     monkeypatch.setattr(
         "custom_components.energy_optimizer.scheduler.action_scheduler.async_restore_charge_completions",
+        AsyncMock(),
+    )
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.scheduler.action_scheduler.async_load_pending_sell_restore",
         AsyncMock(),
     )
     monkeypatch.setattr(

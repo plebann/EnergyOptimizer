@@ -38,7 +38,6 @@ from ..controllers.inverter import (
 from ..helpers import get_float_state_info
 from ..market_windows import MarketWindowResolver, ResolvedMarketWindow
 from ..service_handlers.charge_completion import (
-    program_completion_at,
     program_held_by_charge_completion,
 )
 from ..utils.decision_dump import record_input, record_step
@@ -188,6 +187,13 @@ class BaseSellStrategy(MarketWindowReader, ABC):
         if getattr(self, "_price_unavailable", False):
             return {}
         return dict(self._arbitrage_gate_details)
+
+    def _executing_sell_window_end(self) -> datetime | None:
+        """Return the end of the window this invocation actually selected."""
+        if self.sell_type != "evening":
+            return None
+        current_window = getattr(self, "_current_window", None)
+        return current_window.end if current_window is not None else None
 
     def _apply_arbitrage_gate_details(
         self, outcome: DecisionOutcome
@@ -346,29 +352,27 @@ class BaseSellStrategy(MarketWindowReader, ABC):
 
         sell_hour = self._resolve_sell_hour()
         self.restore_hour = (sell_hour + 1) % 24
-        selected_sell_window = (
-            next(
+        sell_window_end = self._executing_sell_window_end()
+        restore_at = (
+            sell_window_end + timedelta(seconds=1)
+            if sell_window_end is not None
+            else None
+        )
+        if sell_window_end is not None and self.sell_type == "evening":
+            next_window = next(
                 (
                     window
                     for window in (
                         self.windows.evening_sell.primary,
                         self.windows.evening_sell.secondary,
                     )
-                    if window is not None and window.hour == sell_hour
+                    if window is not None
+                    and dt_util.as_utc(window.start) == dt_util.as_utc(sell_window_end)
                 ),
                 None,
             )
-            if self.sell_type == "evening"
-            else None
-        )
-        sell_window_end = (
-            selected_sell_window.end if selected_sell_window is not None else None
-        )
-        restore_at = (
-            sell_window_end + timedelta(seconds=1)
-            if sell_window_end is not None
-            else None
-        )
+            if next_window is not None:
+                restore_at = next_window.end + timedelta(seconds=1)
         self._sell_window_end = sell_window_end
         self._restore_at = restore_at
 
@@ -671,6 +675,7 @@ class BaseSellStrategy(MarketWindowReader, ABC):
             )
             if not skip_restore:
                 existing_restore = await self._get_existing_restore_payload()
+                store: Store[dict[str, Any]]
                 if (
                     existing_restore is None
                     or existing_restore.get("sell_type") != self.sell_type
@@ -688,16 +693,8 @@ class BaseSellStrategy(MarketWindowReader, ABC):
                     if sell_window_end is not None and restore_at is not None:
                         restore_data["sell_window_end"] = sell_window_end.isoformat()
                         restore_data["restore_at"] = restore_at.isoformat()
-                    completion_at = program_completion_at(
-                        self.hass, self.entry, self.prog_soc_entity
-                    )
                     if (
-                        self.sell_type == "evening"
-                        and completion_at is not None
-                        and restore_at is not None
-                        and dt_util.as_utc(completion_at) <= dt_util.as_utc(restore_at)
-                    ) or (
-                        (self.sell_type != "evening" or restore_at is None)
+                        self.sell_type != "evening"
                         and program_held_by_charge_completion(
                             self.hass, self.entry, self.prog_soc_entity
                         )
@@ -714,7 +711,7 @@ class BaseSellStrategy(MarketWindowReader, ABC):
                     self.hass.data[DOMAIN][self.entry.entry_id]["sell_restore"] = (
                         restore_data
                     )
-                    store: Store[dict[str, Any]] = Store(
+                    store = Store(
                         self.hass,
                         STORAGE_VERSION_SELL_RESTORE,
                         f"{STORAGE_KEY_SELL_RESTORE}.{self.entry.entry_id}",
@@ -725,6 +722,28 @@ class BaseSellStrategy(MarketWindowReader, ABC):
                         "Preserving existing %s sell restore baseline; skip overwrite",
                         self.sell_type,
                     )
+                    sell_window_end = getattr(self, "_sell_window_end", None)
+                    restore_at = getattr(self, "_restore_at", None)
+                    if (
+                        self.sell_type == "evening"
+                        and sell_window_end is not None
+                        and restore_at is not None
+                    ):
+                        updated_restore = dict(existing_restore)
+                        updated_restore["sell_window_end"] = sell_window_end.isoformat()
+                        updated_restore["restore_at"] = restore_at.isoformat()
+                        updated_restore["restore_hour"] = dt_util.as_local(
+                            restore_at
+                        ).hour
+                        self.hass.data[DOMAIN][self.entry.entry_id]["sell_restore"] = (
+                            updated_restore
+                        )
+                        store = Store(
+                            self.hass,
+                            STORAGE_VERSION_SELL_RESTORE,
+                            f"{STORAGE_KEY_SELL_RESTORE}.{self.entry.entry_id}",
+                        )
+                        await store.async_save(updated_restore)
             await set_program_soc(
                 self.hass,
                 self.prog_soc_entity,

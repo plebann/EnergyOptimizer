@@ -1494,7 +1494,9 @@ async def test_evening_sell_a_first_splits_primary_then_secondary(
     await _run_window_pair(hass, first_primary=True)
 
     assert [outcome.details["surplus_kwh"] for outcome in outcomes[-2:]] == [9.0, 3.0]
-    assert len(_CountingStoreStub.save_calls) == 1
+    assert len(_CountingStoreStub.save_calls) == 2
+    assert _CountingStoreStub.save_calls[0]["prog_soc_value"] == 50.0
+    assert _CountingStoreStub.save_calls[1]["prog_soc_value"] == 50.0
 
 
 @pytest.mark.asyncio
@@ -1533,7 +1535,9 @@ async def test_evening_sell_b_first_sells_only_overflow_before_primary_window(
     await _run_window_pair(hass, first_primary=False)
 
     assert [outcome.details["surplus_kwh"] for outcome in outcomes[-2:]] == [3.0, 9.0]
-    assert len(_CountingStoreStub.save_calls) == 1
+    assert len(_CountingStoreStub.save_calls) == 2
+    assert _CountingStoreStub.save_calls[0]["prog_soc_value"] == 50.0
+    assert _CountingStoreStub.save_calls[1]["prog_soc_value"] == 50.0
 
 
 @pytest.mark.asyncio

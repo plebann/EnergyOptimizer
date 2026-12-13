@@ -22,7 +22,9 @@ from ..const import (
     CONF_PROG4_SOC_ENTITY,
     DOMAIN,
     STORAGE_KEY_CHARGE_COMPLETION,
+    STORAGE_KEY_SELL_RESTORE,
     STORAGE_VERSION_CHARGE_COMPLETION,
+    STORAGE_VERSION_SELL_RESTORE,
 )
 from ..controllers.inverter import set_charge_current, set_program_soc
 from ..helpers import get_float_state_info
@@ -169,6 +171,26 @@ def program_completion_at(
         is not None
     ]
     return min(matching, key=dt_util.as_utc) if matching else None
+
+
+async def _record_sell_restore_completion_ownership(
+    hass: HomeAssistant, entry: ConfigEntry, entities: set[str]
+) -> None:
+    """Persist charge-completion SOC ownership before dropping its plan."""
+    entry_data = hass.data.setdefault(DOMAIN, {}).setdefault(entry.entry_id, {})
+    restore = entry_data.get("sell_restore")
+    if not isinstance(restore, dict) or restore.get("sell_type") != "evening":
+        return
+    if restore.get("prog_soc_entity") not in entities:
+        return
+    updated = {**restore, "completion_owns_prog_soc": True}
+    store: Store[dict[str, Any]] = Store(
+        hass,
+        STORAGE_VERSION_SELL_RESTORE,
+        f"{STORAGE_KEY_SELL_RESTORE}.{entry.entry_id}",
+    )
+    await store.async_save(updated)
+    entry_data["sell_restore"] = updated
 
 
 async def async_take_charge_current(
@@ -434,6 +456,14 @@ async def _async_handle_charge_completion(
             context=context,
             logger=_LOGGER,
         )
+        if (
+            not retry_after_write_failure
+            and not retry_after_state_failure
+            and outcome.action_type in {"charge_completed", "no_action"}
+        ):
+            await _record_sell_restore_completion_ownership(
+                hass, entry, {str(prog_entity)} if prog_entity else set()
+            )
         if retry_after_write_failure or retry_after_state_failure:
             window_start = dt_util.parse_datetime(str(plan["window_start"]))
             window_end = dt_util.parse_datetime(str(plan["window_end"]))
@@ -617,6 +647,11 @@ async def _async_complete_program_set(
         await log_decision_unified(
             hass, entry, outcome, context=context, logger=_LOGGER
         )
+
+        if not failed:
+            await _record_sell_restore_completion_ownership(
+                hass, entry, set(restore_targets)
+            )
 
         window_start = dt_util.parse_datetime(str(plan["window_start"]))
         window_end = dt_util.parse_datetime(str(plan["window_end"]))

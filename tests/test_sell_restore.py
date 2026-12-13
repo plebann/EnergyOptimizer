@@ -16,6 +16,7 @@ from custom_components.energy_optimizer.decision_engine.sell_base import (
     SellRequest,
 )
 from custom_components.energy_optimizer.market_windows import (
+    MarketWindowSource,
     ResolvedMarketWindow,
     StaticMarketWindowResolver,
 )
@@ -31,6 +32,23 @@ from custom_components.energy_optimizer.service_handlers.sell_restore import (
     async_handle_sell_restore,
 )
 from tests.conftest import market_windows
+
+
+def test_restore_end_uses_executing_window_not_ranked_final_restore_hour() -> None:
+    hass = MagicMock()
+    strategy = _TestSellStrategy(hass, entry_id="entry-1", margin=1.0)
+    strategy._current_window = ResolvedMarketWindow(
+        start=datetime(2026, 2, 27, 17, tzinfo=UTC),
+        end=datetime(2026, 2, 27, 18, tzinfo=UTC),
+        price=1.0,
+        source=MarketWindowSource.PRICES,
+    )
+    strategy._resolve_sell_hour = lambda: 20
+
+    assert strategy._resolve_sell_hour() == 20
+    assert strategy._executing_sell_window_end() == datetime(
+        2026, 2, 27, 18, tzinfo=UTC
+    )
 
 
 class _TestSellStrategy(BaseSellStrategy):
@@ -922,6 +940,45 @@ async def test_startup_recovery_uses_restore_checkpoint_and_legacy_hour(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("now", "restore_hour", "expected"),
+    [
+        (datetime(2026, 2, 27, 17, 30, tzinfo=UTC), 18, "2026-02-27T18:00:01+00:00"),
+        (datetime(2026, 2, 27, 23, 0, tzinfo=UTC), 2, "2026-02-28T02:00:01+00:00"),
+    ],
+)
+async def test_future_legacy_restore_is_dated_and_persisted(
+    monkeypatch: pytest.MonkeyPatch,
+    now: datetime,
+    restore_hour: int,
+    expected: str,
+) -> None:
+    hass = MagicMock()
+    hass.data = {DOMAIN: {"entry-1": {}}}
+    entry = MagicMock()
+    entry.entry_id = "entry-1"
+    entry.data = {}
+    payload = {
+        "sell_type": "evening",
+        "timestamp": "2026-02-27T17:00:00+00:00",
+        "restore_hour": restore_hour,
+    }
+    _FakeStore.load_data = payload
+    _FakeStore.saved_data = None
+    restore_mock = AsyncMock()
+    monkeypatch.setattr(sell_restore, "Store", _FakeStore)
+    monkeypatch.setattr(sell_restore, "async_handle_sell_restore", restore_mock)
+    monkeypatch.setattr(sell_restore.dt_util, "utcnow", lambda: now)
+    monkeypatch.setattr(sell_restore.dt_util, "as_local", lambda value: value)
+
+    await async_check_pending_sell_restore(hass, entry)
+
+    assert hass.data[DOMAIN][entry.entry_id]["sell_restore"]["restore_at"] == expected
+    assert _FakeStore.saved_data["restore_at"] == expected
+    restore_mock.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_startup_completion_owns_soc_before_overdue_sell_restore(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1037,18 +1094,25 @@ async def test_checkpoint_update_preserves_sell_restore_baseline(
     updated = hass.data[DOMAIN]["entry-1"]["sell_restore"]
     assert updated["work_mode"] == "baseline"
     assert updated["prog_soc_value"] == 63
-    assert updated["sell_window_end"] == "2026-02-27T21:00:00+00:00"
+    assert updated["sell_window_end"] == baseline["sell_window_end"]
     assert updated["restore_at"] == checkpoint.isoformat()
     assert _FakeStore.saved_data == updated
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("complete_at", "should_restore"),
-    [("2026-02-27T18:30:00+00:00", True), ("2026-02-27T18:00:00+00:00", False)],
+    ("complete_at", "restored_at", "should_restore"),
+    [
+        ("2026-02-27T18:30:00+00:00", "2026-02-27T18:00:01+00:00", True),
+        ("2026-02-27T18:00:00+00:00", "2026-02-27T18:00:01+00:00", False),
+        ("2026-02-27T18:30:00+00:00", "2026-02-27T18:30:00+00:00", False),
+    ],
 )
 async def test_evening_restore_respects_completion_checkpoint_ownership(
-    monkeypatch: pytest.MonkeyPatch, complete_at: str, should_restore: bool
+    monkeypatch: pytest.MonkeyPatch,
+    complete_at: str,
+    restored_at: str,
+    should_restore: bool,
 ) -> None:
     hass = MagicMock()
     hass.data = {
@@ -1081,6 +1145,9 @@ async def test_evening_restore_respects_completion_checkpoint_ownership(
         yield {}
 
     monkeypatch.setattr(sell_restore, "Store", _FakeStore)
+    monkeypatch.setattr(
+        sell_restore.dt_util, "now", lambda: datetime.fromisoformat(restored_at)
+    )
     monkeypatch.setattr(sell_restore, "set_work_mode", AsyncMock())
     monkeypatch.setattr(sell_restore, "set_program_soc", set_soc)
     monkeypatch.setattr(sell_restore, "set_export_power", AsyncMock())
@@ -1102,11 +1169,19 @@ async def test_execute_sell_leaves_a_held_program_to_the_charge_completion(
     hass.data = {
         DOMAIN: {
             "entry-1": {
+                "sell_restore": {
+                    "sell_type": "evening",
+                    "work_mode": "saved baseline",
+                    "prog_soc_entity": "number.prog5_soc",
+                    "prog_soc_value": 50.0,
+                    "sell_window_end": "2026-02-27T17:00:00+00:00",
+                    "restore_at": "2026-02-27T17:00:01+00:00",
+                },
                 "charge_completion_plans": {
                     "afternoon": {
                         "programs": [{"entity_id": "number.prog5_soc", "soc": 12}]
                     }
-                }
+                },
             }
         }
     }
@@ -1140,6 +1215,8 @@ async def test_execute_sell_leaves_a_held_program_to_the_charge_completion(
     strategy.prog_soc_entity = "number.prog5_soc"
     strategy.original_prog_soc = 50.0
     strategy.restore_hour = 22
+    strategy._sell_window_end = datetime(2026, 2, 27, 18, tzinfo=UTC)
+    strategy._restore_at = datetime(2026, 2, 27, 18, 0, 1, tzinfo=UTC)
     strategy.integration_context = SimpleNamespace()
 
     await strategy._execute_sell(
@@ -1151,7 +1228,11 @@ async def test_execute_sell_leaves_a_held_program_to_the_charge_completion(
         )
     )
 
-    assert hass.data[DOMAIN]["entry-1"]["sell_restore"]["skip_prog_soc"] is True
+    assert hass.data[DOMAIN]["entry-1"]["sell_restore"].get("skip_prog_soc") is not True
+    assert hass.data[DOMAIN]["entry-1"]["sell_restore"]["work_mode"] == "saved baseline"
+    assert hass.data[DOMAIN]["entry-1"]["sell_restore"]["sell_window_end"] == (
+        "2026-02-27T18:00:00+00:00"
+    )
 
 
 @pytest.mark.asyncio

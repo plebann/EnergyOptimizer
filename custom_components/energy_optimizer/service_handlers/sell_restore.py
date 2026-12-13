@@ -93,16 +93,17 @@ async def async_handle_sell_restore(
         else:
             prog_soc_value = 11
 
-        skip_prog_soc = bool(restore.get("skip_prog_soc"))
+        skip_prog_soc = bool(
+            restore.get("skip_prog_soc") or restore.get("completion_owns_prog_soc")
+        )
         if sell_type == "evening" and restore.get("restore_at"):
             completion_at = program_completion_at(
                 hass, entry, str(prog_soc_entity or restore_prog_soc_entity or "")
             )
-            restore_at = dt_util.parse_datetime(str(restore.get("restore_at")))
-            if completion_at is not None and restore_at is not None:
-                skip_prog_soc = dt_util.as_utc(completion_at) <= dt_util.as_utc(
-                    restore_at
-                )
+            if completion_at is not None:
+                skip_prog_soc = skip_prog_soc or dt_util.as_utc(
+                    completion_at
+                ) <= dt_util.as_utc(dt_util.now())
         if (
             prog_soc_entity is not None
             and prog_soc_value is not None
@@ -186,7 +187,7 @@ async def async_update_sell_restore_checkpoint(
     *,
     restore_at: datetime,
 ) -> None:
-    """Advance the active sell boundary and checkpoint without changing its baseline."""
+    """Update the next restore checkpoint without changing the active baseline."""
     entry_data = hass.data.setdefault(DOMAIN, {}).setdefault(entry.entry_id, {})
     restore = entry_data.get("sell_restore")
     if not isinstance(restore, dict):
@@ -201,8 +202,6 @@ async def async_update_sell_restore_checkpoint(
     updated = dict(restore)
     updated["restore_at"] = restore_at.isoformat()
     updated["restore_hour"] = dt_util.as_local(restore_at).hour
-    if updated.get("sell_window_end"):
-        updated["sell_window_end"] = (restore_at - timedelta(seconds=1)).isoformat()
     entry_data["sell_restore"] = updated
     store = Store(
         hass,
@@ -233,6 +232,20 @@ async def async_check_pending_sell_restore(
     sell_time_raw = data.get("timestamp")
     sell_time = dt_util.parse_datetime(str(sell_time_raw)) if sell_time_raw else None
 
+    if restore_at is None and sell_time is not None:
+        restore_date = dt_util.as_local(sell_time).date()
+        restore_hour = int(data.get("restore_hour", 0))
+        if restore_hour <= dt_util.as_local(sell_time).hour:
+            restore_date += timedelta(days=1)
+        local_now = dt_util.as_local(now)
+        restore_at = datetime.combine(
+            restore_date,
+            datetime.min.time().replace(hour=restore_hour),
+            tzinfo=local_now.tzinfo,
+        ) + timedelta(seconds=1)
+        data["restore_at"] = restore_at.isoformat()
+        await store.async_save(data)
+
     overdue = (
         dt_util.as_utc(now) >= dt_util.as_utc(restore_at)
         if restore_at is not None
@@ -252,3 +265,20 @@ async def async_check_pending_sell_restore(
         return
 
     hass.data[DOMAIN][entry.entry_id]["sell_restore"] = data
+
+
+async def async_load_pending_sell_restore(
+    hass: HomeAssistant, entry: ConfigEntry
+) -> None:
+    """Load persisted sell state before charge completions can relinquish ownership."""
+    entry_data = hass.data.setdefault(DOMAIN, {}).setdefault(entry.entry_id, {})
+    if isinstance(entry_data.get("sell_restore"), dict):
+        return
+    store: Store[dict[str, Any]] = Store(
+        hass,
+        STORAGE_VERSION_SELL_RESTORE,
+        f"{STORAGE_KEY_SELL_RESTORE}.{entry.entry_id}",
+    )
+    data = await store.async_load()
+    if isinstance(data, dict):
+        entry_data["sell_restore"] = data

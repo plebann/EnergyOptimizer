@@ -715,6 +715,43 @@ def test_program_completion_at_returns_none_without_a_matching_program() -> None
 
 
 @pytest.mark.asyncio
+async def test_completed_charge_persists_soc_ownership_before_plan_removal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    hass = MagicMock()
+    hass.data = {
+        DOMAIN: {
+            "entry-1": {
+                "sell_restore": {
+                    "sell_type": "evening",
+                    "prog_soc_entity": "number.prog5",
+                    "prog_soc_value": 60,
+                }
+            }
+        }
+    }
+    entry = MagicMock()
+    entry.entry_id = "entry-1"
+    saved: list[dict] = []
+
+    class _OwnershipStore:
+        def __init__(self, *_args, **_kwargs) -> None:
+            pass
+
+        async def async_save(self, data: dict) -> None:
+            saved.append(data)
+
+    monkeypatch.setattr(charge_completion, "Store", _OwnershipStore)
+
+    await charge_completion._record_sell_restore_completion_ownership(
+        hass, entry, {"number.prog5"}
+    )
+
+    assert saved[-1]["completion_owns_prog_soc"] is True
+    assert hass.data[DOMAIN][entry.entry_id]["sell_restore"] == saved[-1]
+
+
+@pytest.mark.asyncio
 async def test_morning_completion_skips_soc_already_at_minimum(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -760,6 +760,16 @@ class CoordinatorMarketWindowResolver:
             ),
             name="next Day Buy Window",
         )
+        day_buy_tomorrow = self._plan_window(
+            lambda: self._manager.get_plan("day", tomorrow),
+            default=lambda reason: _default_buy_window(
+                tomorrow_local,
+                (high_tariff_start.hour - DEFAULT_DAY_BUY_DURATION_HOURS) % 24,
+                high_tariff_start.hour,
+                reason=reason,
+            ),
+            name="tomorrow's Day Buy Window",
+        )
 
         morning_sell = self._ranked_sell(
             sell_today,
@@ -826,7 +836,7 @@ class CoordinatorMarketWindowResolver:
                 EVENING_SELL_RANGE_HOURS,
                 tomorrow_local,
                 allow_single_candidate=True,
-                excluded_window=(day_buy_next.start, day_buy_next.end),
+                excluded_window=(day_buy_tomorrow.start, day_buy_tomorrow.end),
                 default=lambda reason: _default_ranked(
                     tomorrow, DEFAULT_EVENING_SELL_HOUR, tz, reason=reason
                 ),
