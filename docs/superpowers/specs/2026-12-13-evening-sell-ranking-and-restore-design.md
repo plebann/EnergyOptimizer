@@ -129,6 +129,11 @@ For each selected Evening Sell hour:
    to a selected window's clock time; when a ranking exists, it uses the
    existing manual window's price and horizon context, not the wall-clock hour
    of the call, and still passes the same decision guards.
+8. Select the Program SOC entity active at the selected sell window's start.
+   Write that entity and persist its pre-sale value so the matching target is
+   restored. If a completed charge owns the pending SOC record and another sell
+   starts, capture the newly selected program's current value and clear the
+   stale completion-ownership marker.
 
 ### Sessions and restoration
 
@@ -137,9 +142,18 @@ For each selected Evening Sell hour:
 - If the next selected hour starts exactly when the current hour ends, do not
   restore between them. Apply the existing A/B allocation and evaluate the
   next hour's gates at its start.
+- If adjacent selected hours use different active Program SOC entities, restore
+  the outgoing program to its saved baseline before applying the new program's
+  sell target. Keep Work Mode and Export Power in sell mode; this is program
+  cleanup, not a full session restore. The pending restore record then tracks
+  the new program and its own pre-sale baseline.
 - If the next selected hour is later, restore immediately after the earlier
   session ends, before the gap. Restore again after the last session.
 - For one selected hour, restore after that hour.
+- At the next-hour decision, if the previous executing hour has ended and any
+  sell guard declines to sell, restore immediately rather than retaining the
+  previous sell target through the declined hour. A manual no-action call before
+  the executing hour ends does not interrupt that hour.
 - A resolver refresh never interrupts an already-started one-hour sell
   session. At that session's end, use the refreshed ranking: continue only if
   it contains a selected window starting immediately at that boundary;
@@ -194,6 +208,8 @@ Add or update tests to cover:
   including recovery after restart.
 - Consecutive versus nonconsecutive sessions, gate failure in a second
   consecutive hour, each restore target, and restart during a gap.
+- Adjacent selected hours that cross a Program SOC start time restore the
+  outgoing program at the boundary and restore the active program at block end.
 - Program SOC restoration before a pending charge completion and protection
   against overwriting the charge completion's target at or after its due time.
 

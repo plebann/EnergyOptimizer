@@ -777,6 +777,7 @@ async def test_partial_program_completion_preserves_successful_sell_ownership(
     store = _Store(plan)
     reschedule = AsyncMock()
     saved: list[dict] = []
+    ownership_lock_states: list[bool] = []
 
     class _OwnershipStore:
         def __init__(self, *_args, **_kwargs) -> None:
@@ -784,6 +785,9 @@ async def test_partial_program_completion_preserves_successful_sell_ownership(
 
         async def async_save(self, data: dict) -> None:
             saved.append(data)
+            ownership_lock_states.append(
+                charge_completion.morning_charge_lock(hass, entry).locked()
+            )
 
     set_soc = AsyncMock(
         side_effect=[None, HomeAssistantError("Program 4 write failed")]
@@ -802,6 +806,7 @@ async def test_partial_program_completion_preserves_successful_sell_ownership(
 
     assert saved[-1]["completion_owns_prog_soc"] is True
     assert hass.data[DOMAIN][entry.entry_id]["sell_restore"] == saved[-1]
+    assert ownership_lock_states == [True]
     reschedule.assert_awaited_once()
     assert reschedule.await_args.kwargs["restore_targets"] == {"number.program4": 20.0}
     assert reschedule.await_args.kwargs["complete_at"] == now + timedelta(minutes=5)

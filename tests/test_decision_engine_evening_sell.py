@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 from dataclasses import replace
 from datetime import UTC, datetime, time, timedelta
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 from zoneinfo import ZoneInfo
 
@@ -26,7 +25,12 @@ from custom_components.energy_optimizer.const import (
     CONF_MAX_EXPORT_POWER,
     CONF_MIN_ARBITRAGE_PRICE,
     CONF_MIN_SOC,
+    CONF_PROG3_SOC_ENTITY,
+    CONF_PROG3_TIME_START_ENTITY,
+    CONF_PROG4_SOC_ENTITY,
+    CONF_PROG4_TIME_START_ENTITY,
     CONF_PROG5_SOC_ENTITY,
+    CONF_PROG5_TIME_START_ENTITY,
     CONF_PV_FORECAST_REMAINING,
     CONF_PV_PRODUCTION_SENSOR,
     CONF_TEST_MODE,
@@ -174,6 +178,7 @@ def _base_config() -> dict[str, object]:
     return {
         CONF_BATTERY_SOC_SENSOR: "sensor.battery_soc",
         CONF_PROG5_SOC_ENTITY: "number.prog5_soc",
+        CONF_PROG5_TIME_START_ENTITY: "time.prog5_start",
         CONF_MIN_ARBITRAGE_PRICE: 400.0,
         CONF_MAX_EXPORT_POWER: 12000,
         CONF_WORK_MODE_ENTITY: "select.work_mode",
@@ -190,8 +195,36 @@ def _base_states() -> dict[str, str]:
     return {
         "sensor.battery_soc": "90",
         "number.prog5_soc": "50",
+        "time.prog5_start": "15:00:00",
         "sensor.pv_today": "8",
     }
+
+
+def _program_soc_layout() -> tuple[dict[str, object], dict[str, str]]:
+    """Return the supported Program 3/4/5 afternoon layout."""
+    config = _base_config()
+    config.update(
+        {
+            CONF_PROG3_SOC_ENTITY: "number.prog3_soc",
+            CONF_PROG3_TIME_START_ENTITY: "time.prog3_start",
+            CONF_PROG4_SOC_ENTITY: "number.prog4_soc",
+            CONF_PROG4_TIME_START_ENTITY: "time.prog4_start",
+            CONF_PROG5_SOC_ENTITY: "number.prog5_soc",
+            CONF_PROG5_TIME_START_ENTITY: "time.prog5_start",
+        }
+    )
+    states = _base_states()
+    states.update(
+        {
+            "number.prog3_soc": "43",
+            "number.prog4_soc": "47",
+            "number.prog5_soc": "51",
+            "time.prog3_start": "06:00:00",
+            "time.prog4_start": "13:00:00",
+            "time.prog5_start": "15:00:00",
+        }
+    )
+    return config, states
 
 
 def _patch_common(monkeypatch: pytest.MonkeyPatch, outcomes: list) -> None:
@@ -235,7 +268,7 @@ def _patch_common(monkeypatch: pytest.MonkeyPatch, outcomes: list) -> None:
     )
     monkeypatch.setattr(
         f"{SELL_BASE}.dt_util.as_local",
-        lambda _dt: SimpleNamespace(hour=17),
+        lambda _dt: _NOW,
     )
     monkeypatch.setattr(
         f"{EVENING}.build_hourly_usage_array",
@@ -1491,7 +1524,27 @@ async def test_evening_sell_a_first_splits_primary_then_secondary(
     _CountingStoreStub.load_data = None
     monkeypatch.setattr(f"{SELL_BASE}.Store", _CountingStoreStub)
 
-    await _run_window_pair(hass, first_primary=True)
+    await async_run_evening_sell(
+        hass,
+        entry_id="entry-1",
+        margin=1.0,
+        is_primary=True,
+        is_first=True,
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.dt_util.utcnow",
+        lambda: datetime(2026, 2, 24, 18, tzinfo=UTC),
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.dt_util.as_local", lambda value: value.astimezone(_NOW.tzinfo)
+    )
+    await async_run_evening_sell(
+        hass,
+        entry_id="entry-1",
+        margin=1.0,
+        is_primary=False,
+        is_first=False,
+    )
 
     assert [outcome.details["surplus_kwh"] for outcome in outcomes[-2:]] == [9.0, 3.0]
     assert len(_CountingStoreStub.save_calls) == 2
@@ -1571,7 +1624,27 @@ async def test_evening_sell_second_window_early_exit_restores_active_sell(
     restore_mock = AsyncMock()
     monkeypatch.setattr(f"{EVENING}.async_handle_sell_restore", restore_mock)
 
-    await _run_window_pair(hass, first_primary=True)
+    await async_run_evening_sell(
+        hass,
+        entry_id="entry-1",
+        margin=1.0,
+        is_primary=True,
+        is_first=True,
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.dt_util.utcnow",
+        lambda: datetime(2026, 2, 24, 18, tzinfo=UTC),
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.dt_util.as_local", lambda value: value.astimezone(_NOW.tzinfo)
+    )
+    await async_run_evening_sell(
+        hass,
+        entry_id="entry-1",
+        margin=1.0,
+        is_primary=False,
+        is_first=False,
+    )
 
     assert restore_mock.await_count == 1
     assert outcomes[-1].action_type == "sell_restore"
@@ -1616,7 +1689,27 @@ async def test_evening_sell_second_window_zero_surplus_restores_active_sell(
     restore_mock = AsyncMock()
     monkeypatch.setattr(f"{EVENING}.async_handle_sell_restore", restore_mock)
 
-    await _run_window_pair(hass, first_primary=True)
+    await async_run_evening_sell(
+        hass,
+        entry_id="entry-1",
+        margin=1.0,
+        is_primary=True,
+        is_first=True,
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.dt_util.utcnow",
+        lambda: datetime(2026, 2, 24, 18, tzinfo=UTC),
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.dt_util.as_local", lambda value: value.astimezone(_NOW.tzinfo)
+    )
+    await async_run_evening_sell(
+        hass,
+        entry_id="entry-1",
+        margin=1.0,
+        is_primary=False,
+        is_first=False,
+    )
 
     assert restore_mock.await_count == 1
     assert outcomes[-1].action_type == "sell_restore"
@@ -1898,3 +1991,289 @@ async def test_manual_evening_sell_outside_selected_clock_time_uses_selected_win
 
     assert outcomes[-1].action_type == "sell"
     assert selected_bounds["start"] == datetime(2026, 2, 24, 18, tzinfo=_NOW.tzinfo)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("hour", "expected_entity", "expected_baseline"),
+    [
+        (12, "number.prog3_soc", 43.0),
+        (13, "number.prog4_soc", 47.0),
+        (15, "number.prog5_soc", 51.0),
+    ],
+)
+async def test_evening_sell_uses_program_active_at_selected_window_start(
+    monkeypatch: pytest.MonkeyPatch,
+    hour: int,
+    expected_entity: str,
+    expected_baseline: float,
+) -> None:
+    config, states = _program_soc_layout()
+    hass = _setup_hass(config, states, windows=_windows(primary_hour=hour))
+    outcomes: list = []
+    _patch_common(monkeypatch, outcomes)
+    set_program_soc = AsyncMock()
+    monkeypatch.setattr(f"{SELL_BASE}.set_program_soc", set_program_soc)
+    monkeypatch.setattr(
+        f"{EVENING}.EveningSellStrategy._compute_base_evaluation",
+        AsyncMock(return_value=_sell_request(1.0)),
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.EveningSellStrategy._get_sell_window_consumption_kwh",
+        AsyncMock(return_value=0.0),
+    )
+
+    await async_run_evening_sell(hass, entry_id="entry-1", margin=1.0)
+
+    assert outcomes[-1].action_type == "sell"
+    assert set_program_soc.await_args.args[1] == expected_entity
+    restore = hass.data[DOMAIN]["entry-1"]["sell_restore"]
+    assert restore["prog_soc_entity"] == expected_entity
+    assert restore["prog_soc_value"] == expected_baseline
+
+
+@pytest.mark.asyncio
+async def test_manual_evening_sell_uses_selected_window_program_soc(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config, states = _program_soc_layout()
+    hass = _setup_hass(config, states, windows=_windows(primary_hour=12))
+    outcomes: list = []
+    _patch_common(monkeypatch, outcomes)
+    set_program_soc = AsyncMock()
+    monkeypatch.setattr(f"{SELL_BASE}.set_program_soc", set_program_soc)
+    monkeypatch.setattr(
+        f"{EVENING}.dt_util.utcnow",
+        lambda: _NOW.replace(hour=9).astimezone(UTC),
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.dt_util.as_local",
+        lambda _now: _NOW.replace(hour=9),
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.EveningSellStrategy._compute_base_evaluation",
+        AsyncMock(return_value=_sell_request(1.0)),
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.EveningSellStrategy._get_sell_window_consumption_kwh",
+        AsyncMock(return_value=0.0),
+    )
+
+    await async_run_evening_sell(hass, entry_id="entry-1", margin=1.0)
+
+    assert outcomes[-1].action_type == "sell"
+    assert set_program_soc.await_args.args[1] == "number.prog3_soc"
+    restore = hass.data[DOMAIN]["entry-1"]["sell_restore"]
+    assert restore["prog_soc_entity"] == "number.prog3_soc"
+    assert restore["prog_soc_value"] == 43.0
+
+
+def _activate_evening_sell_until(hass: MagicMock, *, sell_window_end: datetime) -> None:
+    hass.data[DOMAIN]["entry-1"]["sell_restore"] = {
+        "sell_type": "evening",
+        "work_mode": "Zero Export to Load",
+        "prog_soc_entity": "number.prog5_soc",
+        "prog_soc_value": 65.0,
+        "sell_window_end": sell_window_end.isoformat(),
+        "restore_at": (sell_window_end + timedelta(hours=1, seconds=1)).isoformat(),
+    }
+
+
+@pytest.mark.asyncio
+async def test_rejected_adjacent_primary_window_restores_expired_sell_session(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = _base_config()
+    config[CONF_BUY_PRICE_SENSOR] = "sensor.buy_price"
+    hass = _setup_hass(
+        config,
+        _base_states(),
+        windows=_windows(primary_hour=18, tomorrow_morning_price=750.0),
+    )
+    _activate_evening_sell_until(hass, sell_window_end=_NOW.replace(hour=18))
+    outcomes: list = []
+    _patch_common(monkeypatch, outcomes)
+    restore = AsyncMock()
+    monkeypatch.setattr(f"{EVENING}.async_handle_sell_restore", restore)
+    monkeypatch.setattr(
+        f"{EVENING}.dt_util.utcnow",
+        lambda: datetime(2026, 2, 24, 17, tzinfo=UTC),
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.dt_util.as_local", lambda value: value.astimezone(_NOW.tzinfo)
+    )
+
+    await async_run_evening_sell(hass, entry_id="entry-1", margin=1.0)
+
+    assert outcomes[-1].action_type == "sell_restore"
+    restore.assert_awaited_once_with(
+        hass, hass.config_entries.async_get_entry.return_value, "evening"
+    )
+
+
+@pytest.mark.asyncio
+async def test_no_surplus_in_adjacent_primary_window_restores_expired_sell_session(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    hass = _setup_hass(
+        _base_config(), _base_states(), windows=_windows(primary_hour=18)
+    )
+    _activate_evening_sell_until(hass, sell_window_end=_NOW.replace(hour=18))
+    outcomes: list = []
+    _patch_common(monkeypatch, outcomes)
+    restore = AsyncMock()
+    monkeypatch.setattr(f"{EVENING}.async_handle_sell_restore", restore)
+    monkeypatch.setattr(
+        f"{EVENING}.dt_util.utcnow",
+        lambda: datetime(2026, 2, 24, 17, tzinfo=UTC),
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.dt_util.as_local", lambda value: value.astimezone(_NOW.tzinfo)
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.EveningSellStrategy._compute_base_evaluation",
+        AsyncMock(return_value=_sell_request(0.0).build_no_action_fn(0.0)),
+    )
+
+    await async_run_evening_sell(hass, entry_id="entry-1", margin=1.0)
+
+    assert outcomes[-1].action_type == "sell_restore"
+    restore.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_manual_mid_session_no_action_preserves_active_sell_hour(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    hass = _setup_hass(
+        _base_config(), _base_states(), windows=_windows(primary_hour=18)
+    )
+    _activate_evening_sell_until(hass, sell_window_end=_NOW.replace(hour=18))
+    outcomes: list = []
+    _patch_common(monkeypatch, outcomes)
+    restore = AsyncMock()
+    monkeypatch.setattr(f"{EVENING}.async_handle_sell_restore", restore)
+    monkeypatch.setattr(
+        f"{EVENING}.dt_util.utcnow",
+        lambda: datetime(2026, 2, 24, 16, 30, tzinfo=UTC),
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.dt_util.as_local", lambda value: value.astimezone(_NOW.tzinfo)
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.EveningSellStrategy._compute_base_evaluation",
+        AsyncMock(return_value=_sell_request(0.0).build_no_action_fn(0.0)),
+    )
+
+    await async_run_evening_sell(hass, entry_id="entry-1", margin=1.0)
+
+    assert outcomes[-1].action_type == "no_action"
+    restore.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_expired_active_sell_restores_when_soc_setup_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    states = _base_states()
+    states.pop("sensor.battery_soc")
+    hass = _setup_hass(_base_config(), states, windows=_windows(primary_hour=18))
+    _activate_evening_sell_until(hass, sell_window_end=_NOW.replace(hour=18))
+    outcomes: list = []
+    _patch_common(monkeypatch, outcomes)
+    restore = AsyncMock()
+    monkeypatch.setattr(f"{EVENING}.async_handle_sell_restore", restore)
+    monkeypatch.setattr(
+        f"{EVENING}.dt_util.utcnow",
+        lambda: datetime(2026, 2, 24, 17, tzinfo=UTC),
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.dt_util.as_local", lambda value: value.astimezone(_NOW.tzinfo)
+    )
+
+    await async_run_evening_sell(hass, entry_id="entry-1", margin=1.0)
+
+    restore.assert_awaited_once()
+    assert outcomes[-1].action_type == "sell_restore"
+
+
+@pytest.mark.asyncio
+async def test_expired_active_sell_restores_when_daily_export_budget_is_exhausted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = _base_config()
+    config[CONF_DAILY_GRID_EXPORT_SENSOR] = "sensor.exported_today"
+    states = _base_states()
+    states["sensor.exported_today"] = "10"
+    hass = _setup_hass(config, states, windows=_windows(primary_hour=18))
+    _activate_evening_sell_until(hass, sell_window_end=_NOW.replace(hour=18))
+    outcomes: list = []
+    _patch_common(monkeypatch, outcomes)
+    restore = AsyncMock()
+    set_work_mode = AsyncMock()
+    monkeypatch.setattr(f"{EVENING}.async_handle_sell_restore", restore)
+    monkeypatch.setattr(f"{SELL_BASE}.set_work_mode", set_work_mode)
+    monkeypatch.setattr(
+        f"{EVENING}.EveningSellStrategy._compute_base_evaluation",
+        AsyncMock(
+            return_value=replace(
+                _sell_request(2.0),
+                daily_pv_generation_kwh=8.0,
+                sell_window_consumption_kwh=0.0,
+            )
+        ),
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.EveningSellStrategy._get_sell_window_consumption_kwh",
+        AsyncMock(return_value=0.0),
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.dt_util.utcnow",
+        lambda: datetime(2026, 2, 24, 17, tzinfo=UTC),
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.dt_util.as_local", lambda value: value.astimezone(_NOW.tzinfo)
+    )
+
+    await async_run_evening_sell(hass, entry_id="entry-1", margin=1.0)
+
+    assert outcomes[-1].action_type == "sell_restore"
+    restore.assert_awaited_once()
+    set_work_mode.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_expired_active_sell_restores_when_safety_soc_floor_prevents_sell(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    states = _base_states()
+    states["sensor.battery_soc"] = "15"
+    hass = _setup_hass(_base_config(), states, windows=_windows(primary_hour=18))
+    _activate_evening_sell_until(hass, sell_window_end=_NOW.replace(hour=18))
+    outcomes: list = []
+    _patch_common(monkeypatch, outcomes)
+    restore = AsyncMock()
+    set_work_mode = AsyncMock()
+    monkeypatch.setattr(f"{EVENING}.async_handle_sell_restore", restore)
+    monkeypatch.setattr(f"{SELL_BASE}.set_work_mode", set_work_mode)
+    monkeypatch.setattr(
+        f"{EVENING}.EveningSellStrategy._compute_base_evaluation",
+        AsyncMock(return_value=_sell_request(3.0)),
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.EveningSellStrategy._get_sell_window_consumption_kwh",
+        AsyncMock(return_value=0.0),
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.dt_util.utcnow",
+        lambda: datetime(2026, 2, 24, 17, tzinfo=UTC),
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.dt_util.as_local", lambda value: value.astimezone(_NOW.tzinfo)
+    )
+
+    await async_run_evening_sell(hass, entry_id="entry-1", margin=1.0)
+
+    assert outcomes[-1].action_type == "sell_restore"
+    restore.assert_awaited_once()
+    set_work_mode.assert_not_awaited()

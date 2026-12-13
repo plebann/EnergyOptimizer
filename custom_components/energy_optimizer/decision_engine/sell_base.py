@@ -38,6 +38,7 @@ from ..controllers.inverter import (
 from ..helpers import get_float_state_info
 from ..market_windows import MarketWindowResolver, ResolvedMarketWindow
 from ..service_handlers.charge_completion import (
+    morning_charge_lock,
     program_held_by_charge_completion,
 )
 from ..utils.decision_dump import record_input, record_step
@@ -295,6 +296,16 @@ class BaseSellStrategy(MarketWindowReader, ABC):
             logger=_LOGGER,
         )
 
+    async def _on_sell_decision_declined(self) -> DecisionOutcome | None:
+        """Allow a strategy to restore expired state after any declined sell path."""
+        return None
+
+    async def _handle_declined_sell(self) -> None:
+        """Log any safety restore required after a sell decision declines."""
+        outcome = await self._on_sell_decision_declined()
+        if outcome is not None:
+            await self._log_outcome(outcome)
+
     async def _get_existing_restore_payload(self) -> dict[str, Any] | None:
         """Return existing restore payload from memory or persisted storage."""
         entry_data = self.hass.data[DOMAIN][self.entry.entry_id]
@@ -317,14 +328,18 @@ class BaseSellStrategy(MarketWindowReader, ABC):
     async def run(self) -> None:
         """Execute common sell workflow and delegate decision logic to subclass."""
         if not await self._setup_sell_run():
+            await self._handle_declined_sell()
             return
 
         if not await self._prepare_sell_evaluation():
+            await self._handle_declined_sell()
             return
 
         early_outcome = await self._check_early_exit()
         if early_outcome is not None:
             await self._log_outcome(early_outcome)
+            if early_outcome.action_type != "sell_restore":
+                await self._handle_declined_sell()
             return
 
         evaluation = await self._evaluate_sell()
@@ -333,6 +348,8 @@ class BaseSellStrategy(MarketWindowReader, ABC):
             return
 
         await self._log_outcome(evaluation)
+        if evaluation.action_type != "sell_restore":
+            await self._handle_declined_sell()
 
     async def _setup_sell_run(self) -> bool:
         """Resolve entry and required SOC state before evaluating a sell."""
@@ -475,10 +492,30 @@ class BaseSellStrategy(MarketWindowReader, ABC):
             valid_exported_today,
         )
 
-    async def _execute_sell(  # NOSONAR(S3776) shared sell tail, splitting it is out of scope for the format change
+    async def _execute_sell(
         self, request: SellRequest, *, skip_restore: bool = False
     ) -> None:
-        """Execute shared sell tail: clamp, target, writes and final outcome."""
+        """Run the sell write transaction under the shared per-entry lock."""
+        async with morning_charge_lock(self.hass, self.entry):
+            succeeded = await self._execute_sell_locked(
+                request, skip_restore=skip_restore
+            )
+        if not succeeded:
+            await self._handle_declined_sell()
+            return
+        entry_data = self.hass.data.get(DOMAIN, {}).get(self.entry.entry_id)
+        callback = (
+            entry_data.get("sell_restore_schedule_callback")
+            if isinstance(entry_data, dict)
+            else None
+        )
+        if callable(callback):
+            callback()
+
+    async def _execute_sell_locked(  # NOSONAR(S3776) shared sell tail, splitting it is out of scope for the format change
+        self, request: SellRequest, *, skip_restore: bool = False
+    ) -> bool:
+        """Execute the shared sell tail while holding the per-entry lock."""
         original_surplus_kwh = request.surplus_kwh
         surplus_kwh = original_surplus_kwh
         remaining_daily_budget: float | None = None
@@ -537,7 +574,7 @@ class BaseSellStrategy(MarketWindowReader, ABC):
             outcome.details.update(daily_export_diagnostics)
             outcome.details["executable_export_ac_kwh"] = 0.0
             await self._log_outcome(outcome)
-            return
+            return False
 
         duration_hours = request.sell_window_duration_hours
         if duration_hours <= 0.0:
@@ -549,7 +586,7 @@ class BaseSellStrategy(MarketWindowReader, ABC):
             outcome = request.build_no_action_fn(surplus_kwh)
             outcome.details.update(daily_export_diagnostics)
             await self._log_outcome(outcome)
-            return
+            return False
 
         efficiency = self._discharge_efficiency()
         if efficiency <= 0.0:
@@ -561,7 +598,7 @@ class BaseSellStrategy(MarketWindowReader, ABC):
             outcome = request.build_no_action_fn(surplus_kwh)
             outcome.details.update(daily_export_diagnostics)
             await self._log_outcome(outcome)
-            return
+            return False
 
         max_discharge_kw = self.config.get(CONF_MAX_DISCHARGE_POWER)
         if max_discharge_kw is not None:
@@ -582,7 +619,7 @@ class BaseSellStrategy(MarketWindowReader, ABC):
                     outcome = request.build_no_action_fn(surplus_kwh)
                     outcome.details.update(daily_export_diagnostics)
                     await self._log_outcome(outcome)
-                    return
+                    return False
                 if surplus_kwh > max_sell_kwh:
                     _LOGGER.info(
                         "%s sell clamped from %.2f kWh to %.2f kWh by DC discharge "
@@ -613,7 +650,7 @@ class BaseSellStrategy(MarketWindowReader, ABC):
             outcome = request.build_no_action_fn(executable_export_kwh)
             outcome.details.update(daily_export_diagnostics)
             await self._log_outcome(outcome)
-            return
+            return False
 
         target_soc_floor = self._get_target_soc_floor(surplus_kwh=executable_export_kwh)
         raw_target_soc = self.current_soc - (
@@ -661,12 +698,27 @@ class BaseSellStrategy(MarketWindowReader, ABC):
             outcome.reason = "insufficient battery energy above minimum SOC"
             outcome.details.update(target_diagnostics)
             await self._log_outcome(outcome)
-            return
+            return False
         if target_soc >= self.current_soc:
             outcome = request.build_no_action_fn(executable_export_kwh)
             outcome.details.update(target_diagnostics)
             await self._log_outcome(outcome)
-            return
+            return False
+
+        if self.sell_type == "evening":
+            selected_prog_soc_state = self._get_prog_soc_state()
+            if selected_prog_soc_state is None:
+                outcome = request.build_no_action_fn(executable_export_kwh)
+                outcome.summary = (
+                    "Evening Sell skipped because Program SOC is unavailable"
+                )
+                outcome.reason = (
+                    "Selected Program SOC cannot be read before the sell write"
+                )
+                outcome.details.update(target_diagnostics)
+                await self._log_outcome(outcome)
+                return False
+            self.prog_soc_entity, self.original_prog_soc = selected_prog_soc_state
 
         regulator = self._resolve_sell_regulator(
             executable_export_kwh,
@@ -675,6 +727,7 @@ class BaseSellStrategy(MarketWindowReader, ABC):
         )
         work_mode_entity = self.config.get(CONF_WORK_MODE_ENTITY)
         original_work_mode: str | None = None
+        program_soc_restores: list[dict[str, object]] = []
         if work_mode_entity:
             wm_state = self.hass.states.get(str(work_mode_entity))
             if wm_state is not None:
@@ -746,6 +799,46 @@ class BaseSellStrategy(MarketWindowReader, ABC):
                         and restore_at is not None
                     ):
                         updated_restore = dict(existing_restore)
+                        if updated_restore.get("completion_owns_prog_soc"):
+                            updated_restore["prog_soc_entity"] = self.prog_soc_entity
+                            updated_restore["prog_soc_value"] = self.original_prog_soc
+                            updated_restore.pop("completion_owns_prog_soc", None)
+                        else:
+                            previous_prog_soc_entity = updated_restore.get(
+                                "prog_soc_entity"
+                            )
+                            previous_prog_soc_value = updated_restore.get(
+                                "prog_soc_value"
+                            )
+                            if (
+                                previous_prog_soc_entity
+                                and str(previous_prog_soc_entity)
+                                != self.prog_soc_entity
+                            ):
+                                if previous_prog_soc_value is not None:
+                                    previous_prog_soc_value = float(
+                                        previous_prog_soc_value
+                                    )
+                                    await set_program_soc(
+                                        self.hass,
+                                        str(previous_prog_soc_entity),
+                                        previous_prog_soc_value,
+                                        entry=self.entry,
+                                        logger=_LOGGER,
+                                        context=self.integration_context,
+                                    )
+                                    program_soc_restores.append(
+                                        {
+                                            "entity_id": str(previous_prog_soc_entity),
+                                            "value": previous_prog_soc_value,
+                                        }
+                                    )
+                                updated_restore["prog_soc_entity"] = (
+                                    self.prog_soc_entity
+                                )
+                                updated_restore["prog_soc_value"] = (
+                                    self.original_prog_soc
+                                )
                         updated_restore["sell_window_end"] = sell_window_end.isoformat()
                         updated_restore["restore_at"] = restore_at.isoformat()
                         updated_restore["restore_hour"] = dt_util.as_local(
@@ -801,7 +894,7 @@ class BaseSellStrategy(MarketWindowReader, ABC):
             outcome.reason = str(err)
             outcome.details.update(target_diagnostics)
             await self._log_outcome(outcome)
-            return
+            return False
 
         export_power_w = regulator.value if regulator.kind == "export_power" else 0.0
         outcome = request.build_outcome_fn(
@@ -814,7 +907,8 @@ class BaseSellStrategy(MarketWindowReader, ABC):
             outcome.details.pop("export_power_w", None)
 
         outcome.entities_changed = [
-            {"entity_id": self.prog_soc_entity, "value": target_soc}
+            *program_soc_restores,
+            {"entity_id": self.prog_soc_entity, "value": target_soc},
         ]
         if work_mode_entity:
             outcome.entities_changed.append(
@@ -826,6 +920,7 @@ class BaseSellStrategy(MarketWindowReader, ABC):
             )
 
         await self._log_outcome(outcome)
+        return True
 
     async def _rollback_sell_write(
         self,

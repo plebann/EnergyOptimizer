@@ -70,20 +70,20 @@ def _plans(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
 
 
 def morning_charge_lock(hass: HomeAssistant, entry: ConfigEntry) -> asyncio.Lock:
-    """Return the per-entry lock serializing Morning Charge and its completion.
+    """Return the shared per-entry inverter-control lock.
 
-    Morning Charge reads program SOCs, writes targets and records the completion
-    plan; completion reads that plan and restores. Holding one lock across each
-    keeps overlapping manual and scheduled runs from losing the original SOC.
+    Morning/afternoon charge, both completions, Evening Behavior, sell writes,
+    sell-restore mutations and restore consumption share this lock. The legacy
+    name remains for existing callers.
     """
     return _charge_lock(hass, entry, _MORNING_LOCK_KEY)
 
 
 def afternoon_charge_lock(hass: HomeAssistant, entry: ConfigEntry) -> asyncio.Lock:
-    """Return the per-entry lock serializing Afternoon Charge and its completion.
+    """Return the shared per-entry inverter-control lock.
 
-    It is the Morning Charge lock: a Morning Charge completion due at the Day
-    Buy Window start must not interleave with the Afternoon Charge writes.
+    It is the same lock as `morning_charge_lock`: a Morning Charge completion
+    due at the Day Buy Window start must not interleave with Afternoon Charge.
     """
     return _charge_lock(hass, entry, _MORNING_LOCK_KEY)
 

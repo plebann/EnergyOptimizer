@@ -649,7 +649,7 @@ async def get_battery_state() -> BatteryState:
 | Blokada ładowania PV | `number.inverter_battery_max_charging_current`<br>`select.inverter_program_<n>_charging` | `0`<br>`disabled` |
 | Odblokowanie ładowania PV | `number.inverter_battery_max_charging_current`<br>`select.inverter_program_<n>_charging` | Domyślne max (np. 23 A)<br>`grid` |
 | Sprzedaż w szczycie (poranny szczyt) | `select.inverter_work_mode`<br>`number.inverter_program_3_soc`<br>`number.inverter_battery_max_discharging_current`<br>`number.inverter_grid_max_export_power` | `Selling First`<br>Docelowy SOC programu 3 (P3 start 06:00)<br>Limit prądu rozładowania (A)<br>Limit eksportu (W) |
-| Sprzedaż w szczycie (wieczorny szczyt) | `select.inverter_work_mode`<br>`number.inverter_program_5_soc`<br>`number.inverter_grid_max_export_power` | `Export First`<br>Docelowy SOC programu 5 (okno sprzedaży z rankingu cen 16-22)<br>Limit eksportu (W) |
+| Sprzedaż w szczycie (wieczorny szczyt) | `select.inverter_work_mode`<br>`number.inverter_program_<n>_soc` aktywnego programu dla wybranego okna<br>`number.inverter_grid_max_export_power` | `Export First`<br>Docelowy SOC programu aktywnego na początku wybranej godziny sprzedaży (ranking 12-22)<br>Limit eksportu (W) |
 | Blokada rozładowania | `number.inverter_program_<n>_soc` | Ustaw na aktualny SOC (freeze) |
 | Balansowanie (22:00) | `select.inverter_work_mode`<br>`number.inverter_program_6_soc` **oraz** `number.inverter_program_1_soc` (opcjonalnie `number.inverter_program_2_soc`)<br>`number.inverter_battery_max_charging_current`<br>`select.inverter_program_6_charging` **oraz** `select.inverter_program_1_charging` (opcjonalnie `select.inverter_program_2_charging`) | `Zero Export to Load`<br>`100` w programie 6 i odzwierciedlony cel SOC w programie 1 (opcjonalnie w 2)<br>Domyślne max (np. 23 A)<br>`grid` |
 | Korekta + doładowanie w niskiej taryfie dziennej | `select.inverter_work_mode`<br>`time.inverter_program_4_start`<br>`number.inverter_program_4_soc`<br>`select.inverter_program_4_charging`<br>`number.inverter_battery_grid_charging_current` | `Zero Export to Load`<br>Początek bieżącego okna Afternoon Charge<br>Docelowy SOC programu 4<br>`grid`<br>Prąd z sieci (A) według zapotrzebowania |
@@ -677,7 +677,7 @@ Wszystkie okna pochodzą z migawki `MarketWindows`.
 | Godzina startu Day Buy Window `:00:01` | Afternoon Charge | `decision_engine/afternoon_charge.py` |
 | Koniec Day Buy Window; przy Running From Grid 22:00:00 | Afternoon Charge Completion | `service_handlers/charge_completion.py` |
 | Godziny wybrane dla Evening Sell `:00:01` | Evening Sell; ranking wybiera pełne lokalne godziny z cenami w `[12:00, 22:00)`, z wykluczeniem godzin nachodzących na Day Buy Window; zero kandydatów nie daje sprzedaży, jeden daje Primary, a co najmniej dwa dają dwa najwyższe ceny jako Primary i Secondary | `decision_engine/evening_sell.py` |
-| Koniec każdego ciągłego bloku wybranych godzin Evening Sell `:00:01` | Przywrócenie po Evening Sell; blokada sesji pozostaje aktywna przy odświeżeniu rankingu, a po bieżącej godzinie kontynuuje się tylko przy przyległej godzinie wybranej w nowym rankingu | `service_handlers/sell_restore.py` |
+| Koniec każdego ciągłego bloku wybranych godzin Evening Sell `:00:01` | Przywrócenie po Evening Sell; blokada sesji pozostaje aktywna przy odświeżeniu rankingu, a po bieżącej godzinie kontynuuje się tylko przy przyległej godzinie wybranej w nowym rankingu, jeśli jej decyzja dopuszcza sprzedaż; w przeciwnym razie przywraca się ustawienia na granicy godzin | `service_handlers/sell_restore.py` |
 | 21:59:01 | Evening Behavior | `decision_engine/evening_behavior.py` |
 | Zmiana stanu czujnika ładowania BEV | Export Block Control | `decision_engine/export_block_control.py` |
 
@@ -689,6 +689,11 @@ każdego ciągłego bloku godzin sprzedaży. Nieprzylegające wybrane godziny tw
 oddzielne sesje i powodują przywrócenie pomiędzy nimi. Oczekujący punkt kontrolny
 jest odzyskiwany po uruchomieniu integracji, aby zaplanowane przywrócenie nie
 zostało utracone po restarcie Home Assistant.
+
+Jeżeli sąsiednie godziny sprzedaży przypadają na różne Program SOC, na granicy
+godzin przywracana jest tylko wartość poprzedniego programu; Work Mode i Export
+Power pozostają aktywne do końca ciągłego bloku. Punkt kontrolny zapisuje wtedy
+encję i wartość bieżącego programu.
 
 Jeśli plan zakończenia ładowania oznacza aktywne Running From Grid, Evening Sell
 dodatkowo przelicza z bieżących cen średnią zakupu w zakresie od końca
@@ -702,9 +707,9 @@ również blokuje sprzedaż — domyślne okno 17:00 nie stanowi autoryzacji.
 | Sterowanie | Kto zapisuje | Kto przywraca |
 |------------|--------------|---------------|
 | SOC Programów 6, 1, 2 | Evening Behavior; Morning Charge (cel tymczasowy) | Morning Charge Completion → Normal SOC Target |
-| SOC Programu 3 | Morning Sell; Morning Charge przy Running From Grid | Przywrócenie po sprzedaży; Morning Charge Completion |
-| SOC Programu 4 | Afternoon Charge; Program 4 solar reset; Morning Charge przy Running From Grid, gdy Program 4 nachodzi na Demand Window | Afternoon Charge Completion; Morning Charge Completion |
-| SOC Programu 5 | Evening Sell; Afternoon Charge przy Running From Grid | Przywrócenie po sprzedaży; Afternoon Charge Completion |
+| SOC Programu 3 | Morning Sell; Evening Sell, gdy wybrana godzina przypada na Program 3; Morning Charge przy Running From Grid | Przywrócenie po sprzedaży; Morning Charge Completion |
+| SOC Programu 4 | Afternoon Charge; Program 4 solar reset; Evening Sell, gdy wybrana godzina przypada na Program 4; Morning Charge przy Running From Grid, gdy Program 4 nachodzi na Demand Window | Przywrócenie po sprzedaży; Afternoon Charge Completion; Morning Charge Completion |
+| SOC Programu 5 | Evening Sell, gdy wybrana godzina przypada na Program 5; Afternoon Charge przy Running From Grid | Przywrócenie po sprzedaży; Afternoon Charge Completion |
 | Start Programu 4 | Afternoon Charge | Nikt |
 | Prąd ładowania z sieci (`grid_charge_current_entity`) | Morning Charge, Afternoon Charge | Zakończenie tego ładowania, które zapisało prąd jako ostatnie |
 | Maksymalny prąd ładowania (`charge_current_entity`) | Evening Behavior (balansowanie), Solar Charge Block, Daytime min price restore, ładowanie (podnosi, gdy niższy od prądu ładowania) | Solar Charge Block, Daytime min price restore |
@@ -713,8 +718,10 @@ również blokuje sprzedaż — domyślne okno 17:00 nie stanowi autoryzacji.
 
 #### 5.2.3. Zasady rozstrzygania kolizji
 
-- **Jedna blokada na wpis konfiguracji** (`morning_charge_lock`) szereguje Morning
-  Charge, Afternoon Charge, oba zakończenia i Evening Behavior.
+- **Jedna blokada sterowania na wpis konfiguracji** (historyczny klucz
+  `morning_charge_lock`) szereguje Morning Charge, Afternoon Charge, oba
+  zakończenia, Evening Behavior, zapisy Morning/Evening Sell, aktualizacje
+  własności SOC i punktów kontrolnych oraz przywracanie po sprzedaży.
 - **Prąd ładowania należy do ostatniego zapisującego** (`async_take_charge_current`):
   zakończenie drugiego ładowania go nie zeruje.
 - **Program trzymany przez oczekujący plan zakończenia** wraca do wartości z planu:

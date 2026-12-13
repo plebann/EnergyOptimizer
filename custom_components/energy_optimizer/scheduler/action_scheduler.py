@@ -63,7 +63,7 @@ from ..service_handlers.sell_restore import (
     async_check_pending_sell_restore,
     async_handle_sell_restore,
     async_load_pending_sell_restore,
-    async_update_sell_restore_checkpoint,
+    async_reconcile_sell_restore_checkpoint,
 )
 
 if TYPE_CHECKING:
@@ -179,6 +179,7 @@ class ActionScheduler:
         entry_data["charge_completion_snapshot_callback"] = (
             self._publish_schedule_snapshot
         )
+        entry_data["sell_restore_schedule_callback"] = self._schedule_sell_restores
         self._charge_completion_restore_task = self._create_task(
             self._restore_completions_then_schedule_morning_charge()
         )
@@ -260,6 +261,11 @@ class ActionScheduler:
 
     def stop(self) -> None:
         """Stop all scheduled listeners."""
+        entry_data = self.hass.data.get(DOMAIN, {}).get(self.entry.entry_id, {})
+        if isinstance(entry_data, dict):
+            entry_data["sell_restore_schedule_generation"] = (
+                int(entry_data.get("sell_restore_schedule_generation", 0)) + 1
+            )
         for remove_listener in self._listeners:
             remove_listener()
         self._listeners.clear()
@@ -307,6 +313,10 @@ class ActionScheduler:
         entry_data = self.hass.data.get(DOMAIN, {}).get(self.entry.entry_id, {})
         if isinstance(entry_data, dict):
             entry_data.pop("charge_completion_snapshot_callback", None)
+            if entry_data.get("sell_restore_schedule_callback") == (
+                self._schedule_sell_restores
+            ):
+                entry_data.pop("sell_restore_schedule_callback", None)
         cancel_charge_completion_listeners(self.hass, self.entry)
         self._clear_schedule_snapshot()
 
@@ -510,7 +520,9 @@ class ActionScheduler:
 
     async def _handle_evening_restore(self, now: datetime) -> None:
         """Restore inverter state after evening sell window."""
-        await async_handle_sell_restore(self.hass, self.entry, "evening")
+        await async_handle_sell_restore(
+            self.hass, self.entry, "evening", only_if_due_at=now
+        )
         self._publish_schedule_snapshot()
 
     async def _handle_sunrise(self) -> None:
@@ -762,6 +774,12 @@ class ActionScheduler:
 
     def _schedule_sell_restores(self) -> None:
         """Schedule dedicated restore listeners one hour after sell start hours."""
+        entry_data = self.hass.data.setdefault(DOMAIN, {}).setdefault(
+            self.entry.entry_id, {}
+        )
+        entry_data["sell_restore_schedule_generation"] = (
+            int(entry_data.get("sell_restore_schedule_generation", 0)) + 1
+        )
         self._clear_sell_restore_listeners()
         self._schedule_morning_restore()
         self._schedule_evening_restores()
@@ -819,7 +837,19 @@ class ActionScheduler:
                     next_boundary,
                     *self._later_restore_times(restore_times, next_boundary),
                 )
-                self._create_task(self._persist_and_dispatch_restore(next_boundary))
+                entry_data = self.hass.data.get(DOMAIN, {}).get(self.entry.entry_id, {})
+                generation = (
+                    int(entry_data.get("sell_restore_schedule_generation", 0))
+                    if isinstance(entry_data, dict)
+                    else None
+                )
+                self._create_task(
+                    self._persist_and_dispatch_restore(
+                        next_boundary,
+                        expected_sell_window_end=current_end,
+                        expected_generation=generation,
+                    )
+                )
             elif restore_times:
                 next_boundary = restore_times[0]
                 restore_times = (
@@ -874,13 +904,22 @@ class ActionScheduler:
             if dt_util.as_utc(value) > dt_util.as_utc(boundary)
         )
 
-    async def _persist_and_dispatch_restore(self, restore_at: datetime) -> None:
+    async def _persist_and_dispatch_restore(
+        self,
+        restore_at: datetime,
+        *,
+        expected_sell_window_end: datetime | None = None,
+        expected_generation: int | None = None,
+    ) -> None:
         """Persist an effective checkpoint before immediately restoring if overdue."""
-        await async_update_sell_restore_checkpoint(
-            self.hass, self.entry, restore_at=restore_at
+        restored = await async_reconcile_sell_restore_checkpoint(
+            self.hass,
+            self.entry,
+            restore_at=restore_at,
+            expected_sell_window_end=expected_sell_window_end,
+            expected_generation=expected_generation,
         )
-        if dt_util.as_utc(restore_at) <= dt_util.as_utc(dt_util.now()):
-            await async_handle_sell_restore(self.hass, self.entry, "evening")
+        if restored:
             self._publish_schedule_snapshot()
 
     def _evening_restore_times(self) -> tuple[datetime, ...]:

@@ -471,6 +471,46 @@ def test_start_registers_bev_charging_listener(
     assert ("binary_sensor.bev_charging",) in registered_entities
 
 
+def test_start_registers_and_stop_clears_sell_restore_schedule_callback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    hass = MagicMock()
+    hass.data = {DOMAIN: {"entry-1": {}}}
+    hass.async_create_task.side_effect = lambda coro: coro.close()
+    entry = _mock_entry(data={})
+    scheduler = ActionScheduler(hass, entry, resolver=_resolver())
+    scheduler._schedule_afternoon_charge = MagicMock()
+    scheduler._schedule_program4_solar_reset = MagicMock()
+    scheduler._schedule_morning_sell = MagicMock()
+    scheduler._schedule_evening_sell = MagicMock()
+    scheduler._schedule_sell_restores = MagicMock()
+    scheduler._schedule_daytime_min_price_restore = MagicMock()
+    scheduler._is_sun_above_horizon = MagicMock(return_value=False)
+    scheduler._publish_schedule_snapshot = MagicMock()
+
+    for name in (
+        "async_track_time_change",
+        "async_track_sunrise",
+        "async_track_sunset",
+        "async_track_state_change_event",
+    ):
+        monkeypatch.setattr(
+            f"custom_components.energy_optimizer.scheduler.action_scheduler.{name}",
+            lambda *args, **kwargs: lambda: None,
+        )
+
+    scheduler.start()
+    entry_data = hass.data[DOMAIN][entry.entry_id]
+    callback = entry_data.get("sell_restore_schedule_callback")
+    assert callable(callback)
+
+    callback()
+    scheduler._schedule_sell_restores.assert_called()
+    scheduler.stop()
+
+    assert "sell_restore_schedule_callback" not in entry_data
+
+
 @pytest.mark.asyncio
 async def test_sunset_restores_export_control(
     monkeypatch: pytest.MonkeyPatch,
@@ -846,12 +886,20 @@ async def test_evening_ranking_refresh_finishes_active_hour_and_moves_restore_ch
         lambda *args, **kwargs: lambda: None,
     )
     updates = []
-    update_checkpoint = AsyncMock(
-        side_effect=lambda *args, **kwargs: updates.append(kwargs["restore_at"])
-    )
+
+    async def reconcile_checkpoint(*args, **kwargs):
+        updates.append(
+            (
+                kwargs["restore_at"],
+                kwargs["expected_sell_window_end"],
+                kwargs["expected_generation"],
+            )
+        )
+        return False
+
     monkeypatch.setattr(
-        "custom_components.energy_optimizer.scheduler.action_scheduler.async_update_sell_restore_checkpoint",
-        update_checkpoint,
+        "custom_components.energy_optimizer.scheduler.action_scheduler.async_reconcile_sell_restore_checkpoint",
+        reconcile_checkpoint,
         raising=False,
     )
     monkeypatch.setattr(
@@ -864,7 +912,13 @@ async def test_evening_ranking_refresh_finishes_active_hour_and_moves_restore_ch
     await asyncio.sleep(0)
     await asyncio.sleep(0)
 
-    assert updates == [datetime(2026, 3, 11, 18, 0, 1, tzinfo=_TZ)]
+    assert updates == [
+        (
+            datetime(2026, 3, 11, 18, 0, 1, tzinfo=_TZ),
+            datetime(2026, 3, 11, 18, 0, tzinfo=_TZ),
+            1,
+        )
+    ]
 
 
 @pytest.mark.parametrize(
@@ -1102,24 +1156,19 @@ async def test_overdue_recomputed_checkpoint_restores_immediately(
         listeners.append({"callback": callback, "when": when})
         return lambda: None
 
-    async def update_checkpoint(_hass, _entry, *, restore_at):
+    async def reconcile_checkpoint(_hass, _entry, *, restore_at, **_kwargs):
         persisted.append(restore_at)
-
-    async def handle_restore(_hass, _entry, sell_type):
         assert persisted == [datetime(2026, 3, 11, 18, 0, 1, tzinfo=_TZ)]
-        restored.append(sell_type)
+        restored.append("evening")
+        return True
 
     monkeypatch.setattr(
         "custom_components.energy_optimizer.scheduler.action_scheduler.async_track_time_change",
         track_time_change,
     )
     monkeypatch.setattr(
-        "custom_components.energy_optimizer.scheduler.action_scheduler.async_update_sell_restore_checkpoint",
-        update_checkpoint,
-    )
-    monkeypatch.setattr(
-        "custom_components.energy_optimizer.scheduler.action_scheduler.async_handle_sell_restore",
-        handle_restore,
+        "custom_components.energy_optimizer.scheduler.action_scheduler.async_reconcile_sell_restore_checkpoint",
+        reconcile_checkpoint,
     )
 
     scheduler._schedule_sell_restores()

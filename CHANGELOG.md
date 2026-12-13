@@ -49,6 +49,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Evening Sell now records the executing window separately from its next restore checkpoint, re-arms legacy pending restores after restart, preserves charge-completion SOC ownership at the actual restore time, and keeps tomorrow's Day Buy exclusion and scheduled-restore diagnostics aligned with the selected calendar day and active checkpoint.
 
+- Evening Sell now writes and restores the Program SOC active for each selected hour, returns an outgoing program to baseline when adjacent hours cross a Program boundary, rebases SOC ownership after a completed charge, re-arms restore scheduling after manual sells, and restores an ended session when the next-hour decision declines. Inverter writes and sell-restore state changes are serialized with charge completion.
+
 - Morning Sell and Evening Sell now skip export when the required battery energy would take the battery below the Safety SOC Floor: the run becomes `no_action` with reason "insufficient battery energy above minimum SOC" — no inverter work mode, Program SOC, or regulator write is issued and no sell-restore plan is created (issue #57).
 
 - The config flow and options flow now reject minimum/maximum SOC pairs with no whole percentage between them (e.g. minimum 95.4, maximum 95.5): the inverter can only write whole-percent Program SOC values, so such a configuration could never be satisfied and the charge target cap could silently fall below the Safety SOC Floor. Entries created before this validation may still persist such a pair; the integration now logs an error during entry setup and directs the user to correct the pair in the integration options.
