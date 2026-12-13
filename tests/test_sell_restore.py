@@ -509,8 +509,8 @@ async def test_execute_sell_saves_restore_data(monkeypatch: pytest.MonkeyPatch) 
     )
 
     _FakeStore.saved_data = None
-    _FakeStore.load_data = None
-    _FakeStore.removed = False
+    monkeypatch.setattr(_FakeStore, "load_data", None)
+    monkeypatch.setattr(_FakeStore, "removed", False)
     _FakeStore.save_calls = 0
 
     outcome = SimpleNamespace(details={}, entities_changed=[])
@@ -1075,8 +1075,8 @@ async def test_restore_callback_restores_previous_export_power(
         "custom_components.energy_optimizer.service_handlers.sell_restore.set_export_power",
         set_export_power_mock,
     )
-    _FakeStore.load_data = None
-    _FakeStore.removed = False
+    monkeypatch.setattr(_FakeStore, "load_data", None)
+    monkeypatch.setattr(_FakeStore, "removed", False)
 
     await async_handle_sell_restore(hass, entry, "evening")
 
