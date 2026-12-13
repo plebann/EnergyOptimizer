@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from dataclasses import replace
 from datetime import datetime, time
+from math import isfinite
 from typing import TYPE_CHECKING
 
 from homeassistant.util import dt as dt_util
@@ -417,6 +418,7 @@ class EveningSellStrategy(BaseSellStrategy):
         )
         return (
             average_future_buy_price is not None
+            and isfinite(average_future_buy_price)
             and self.price
             > average_future_buy_price * ARBITRAGE_BUY_WINDOW_PRICE_MULTIPLIER
         )

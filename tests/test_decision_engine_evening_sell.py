@@ -1803,7 +1803,9 @@ async def test_running_from_grid_gate_fails_closed_for_missing_or_incomplete_hou
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "average", [float("nan"), float("inf")], ids=["nan", "infinity"]
+    "average",
+    [float("nan"), float("inf"), float("-inf")],
+    ids=["nan", "positive_infinity", "negative_infinity"],
 )
 async def test_running_from_grid_gate_fails_closed_for_non_finite_future_average(
     monkeypatch: pytest.MonkeyPatch, average: float
