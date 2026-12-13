@@ -34,15 +34,30 @@ gitx_text() {
   gitx "$@" | tr -d '\r'
 }
 
+# required_python: the Python version (major.minor) that CI runs the tests with, read from
+# the workflow so that there is one place to change it. Prints nothing if it cannot be read.
+required_python() {
+  sed -n 's/^[[:space:]]*python-version:[[:space:]]*"\{0,1\}\([0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' \
+    "$ROOT/.github/workflows/test.yml" 2>/dev/null | head -n 1
+}
+
 # venv_problem DIR TOOL...: print why DIR cannot run the checks; print nothing when it can.
 venv_problem() {
-  local dir=$1 tool
+  local dir=$1 tool have want
   local -a missing=()
   shift
   [[ -x $dir/bin/python ]] || {
     echo "no bin/python"
     return 0
   }
+  want=$(required_python)
+  if [[ -n $want ]]; then
+    have=$("$dir/bin/python" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null)
+    if [[ -z $have || $(printf '%s\n%s\n' "$want" "$have" | sort -V | head -n 1) != "$want" ]]; then
+      echo "Python ${have:-?}, the tests need $want or newer"
+      return 0
+    fi
+  fi
   for tool in "$@"; do
     [[ -x $dir/bin/$tool ]] || missing+=("$tool")
   done
@@ -54,17 +69,19 @@ venv_problem() {
 }
 
 # find_venv TOOL...: print the virtualenv to use, or say why none fits. $VENV_DIR is used
-# as given. Otherwise the candidates are ./.venv-wsl and the .venv-wsl of every worktree of
-# this repository (a worktree has no environment of its own until someone makes one; an old
-# one is skipped). The first with python, every TOOL and the Home Assistant pytest plugin
-# (which the tests need for the hass fixture) wins.
+# as given, as an absolute path (callers change directory). Otherwise the candidates are
+# ./.venv-wsl and the .venv-wsl of every worktree of this repository (a worktree has no
+# environment of its own until someone makes one; an old one is skipped). The first with
+# the Python version of CI, python, every TOOL and the Home Assistant pytest plugin (which
+# the tests need for the hass fixture) wins.
 find_venv() {
-  local candidate problem path
+  local candidate problem path dir
   local -a candidates=() reasons=()
   if [[ -n ${VENV_DIR:-} ]]; then
-    problem=$(venv_problem "$VENV_DIR" "$@")
+    dir=$(cd "$VENV_DIR" 2>/dev/null && pwd) || dir=$VENV_DIR
+    problem=$(venv_problem "$dir" "$@")
     if [[ -z $problem ]]; then
-      printf '%s\n' "$VENV_DIR"
+      printf '%s\n' "$dir"
       return 0
     fi
     echo "VENV_DIR=$VENV_DIR cannot be used: $problem" >&2
