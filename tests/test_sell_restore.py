@@ -937,17 +937,21 @@ async def test_startup_recovery_restores_immediately_when_overdue(
         lambda value: value,
     )
 
-    _FakeStore.saved_data = None
-    _FakeStore.removed = False
-    _FakeStore.load_data = {
-        "work_mode": "Zero Export to Load",
-        "prog_soc_entity": "number.prog3_soc",
-        "prog_soc_value": 70.0,
-        "restore_hour": 8,
-        "sell_type": "morning",
-        "timestamp": "2026-02-27T07:00:00+00:00",
-    }
-    _FakeStore.save_calls = 0
+    monkeypatch.setattr(_FakeStore, "saved_data", None)
+    monkeypatch.setattr(_FakeStore, "removed", False)
+    monkeypatch.setattr(
+        _FakeStore,
+        "load_data",
+        {
+            "work_mode": "Zero Export to Load",
+            "prog_soc_entity": "number.prog3_soc",
+            "prog_soc_value": 70.0,
+            "restore_hour": 8,
+            "sell_type": "morning",
+            "timestamp": "2026-02-27T07:00:00+00:00",
+        },
+    )
+    monkeypatch.setattr(_FakeStore, "save_calls", 0)
 
     await async_check_pending_sell_restore(hass, entry)
 
@@ -987,7 +991,7 @@ async def test_startup_recovery_uses_restore_checkpoint_and_legacy_hour(
         "timestamp": "2026-02-27T17:00:00+00:00",
     }
     payload[field] = "2026-02-27T18:00:01+00:00" if field == "restore_at" else 18
-    _FakeStore.load_data = payload
+    monkeypatch.setattr(_FakeStore, "load_data", payload)
 
     await async_check_pending_sell_restore(hass, entry)
 
@@ -1018,8 +1022,8 @@ async def test_future_legacy_restore_is_dated_and_persisted(
         "timestamp": "2026-02-27T17:00:00+00:00",
         "restore_hour": restore_hour,
     }
-    _FakeStore.load_data = payload
-    _FakeStore.saved_data = None
+    monkeypatch.setattr(_FakeStore, "load_data", payload)
+    monkeypatch.setattr(_FakeStore, "saved_data", None)
     restore_mock = AsyncMock()
     monkeypatch.setattr(sell_restore, "Store", _FakeStore)
     monkeypatch.setattr(sell_restore, "async_handle_sell_restore", restore_mock)
@@ -1139,7 +1143,7 @@ async def test_checkpoint_update_preserves_sell_restore_baseline(
         "custom_components.energy_optimizer.service_handlers.sell_restore.Store",
         _FakeStore,
     )
-    _FakeStore.saved_data = None
+    monkeypatch.setattr(_FakeStore, "saved_data", None)
 
     checkpoint = datetime(2026, 2, 27, 21, 0, 1, tzinfo=UTC)
     await sell_restore.async_update_sell_restore_checkpoint(

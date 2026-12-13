@@ -316,12 +316,32 @@ class BaseSellStrategy(MarketWindowReader, ABC):
 
     async def run(self) -> None:
         """Execute common sell workflow and delegate decision logic to subclass."""
+        if not await self._setup_sell_run():
+            return
+
+        if not await self._prepare_sell_evaluation():
+            return
+
+        early_outcome = await self._check_early_exit()
+        if early_outcome is not None:
+            await self._log_outcome(early_outcome)
+            return
+
+        evaluation = await self._evaluate_sell()
+        if isinstance(evaluation, SellRequest):
+            await self._execute_sell(evaluation, skip_restore=evaluation.skip_restore)
+            return
+
+        await self._log_outcome(evaluation)
+
+    async def _setup_sell_run(self) -> bool:
+        """Resolve entry and required SOC state before evaluating a sell."""
         self.windows = self._resolver.windows()
         self.integration_context = Context()
 
         entry = resolve_entry(self.hass, self._entry_id)
         if entry is None:
-            return
+            return False
         self.entry = entry
         self.config = dict(entry.data)
 
@@ -329,7 +349,7 @@ class BaseSellStrategy(MarketWindowReader, ABC):
         if current_soc_state is None:
             if outcome := self._build_missing_soc_outcome():
                 await self._log_outcome(outcome)
-            return
+            return False
         soc_entity, self.current_soc = current_soc_state
         soc_state = self.hass.states.get(soc_entity)
         record_input(
@@ -347,9 +367,14 @@ class BaseSellStrategy(MarketWindowReader, ABC):
 
         prog_soc_state = self._get_prog_soc_state()
         if prog_soc_state is None:
-            return
+            return False
         self.prog_soc_entity, self.original_prog_soc = prog_soc_state
 
+        self._setup_restore_checkpoint()
+        return True
+
+    def _setup_restore_checkpoint(self) -> None:
+        """Set restore metadata for the window this invocation actually executes."""
         sell_hour = self._resolve_sell_hour()
         self.restore_hour = (sell_hour + 1) % 24
         sell_window_end = self._executing_sell_window_end()
@@ -376,10 +401,12 @@ class BaseSellStrategy(MarketWindowReader, ABC):
         self._sell_window_end = sell_window_end
         self._restore_at = restore_at
 
+    async def _prepare_sell_evaluation(self) -> bool:
+        """Resolve price, battery configuration, and shared gates for evaluation."""
         price = self._get_price()
         if price is None:
             if not await self._on_price_unavailable():
-                return
+                return False
         else:
             self.price = price
 
@@ -395,18 +422,7 @@ class BaseSellStrategy(MarketWindowReader, ABC):
             self._arbitrage_margin_ok, self._arbitrage_gate_details = (
                 self._resolve_arbitrage_margin_gate()
             )
-
-        early_outcome = await self._check_early_exit()
-        if early_outcome is not None:
-            await self._log_outcome(early_outcome)
-            return
-
-        evaluation = await self._evaluate_sell()
-        if isinstance(evaluation, SellRequest):
-            await self._execute_sell(evaluation, skip_restore=evaluation.skip_restore)
-            return
-
-        await self._log_outcome(evaluation)
+        return True
 
     def _apply_daily_export_cap(
         self, surplus_kwh: float, daily_pv_generation_kwh: float
