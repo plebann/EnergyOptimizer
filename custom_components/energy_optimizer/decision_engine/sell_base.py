@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from abc import ABC, abstractmethod
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from math import ceil, floor, isfinite
@@ -296,13 +296,16 @@ class BaseSellStrategy(MarketWindowReader, ABC):
             logger=_LOGGER,
         )
 
-    async def _on_sell_decision_declined(self) -> DecisionOutcome | None:
+    def _on_sell_decision_declined(
+        self,
+    ) -> Awaitable[DecisionOutcome | None] | None:
         """Allow a strategy to restore expired state after any declined sell path."""
         return None
 
     async def _handle_declined_sell(self) -> None:
         """Log any safety restore required after a sell decision declines."""
-        outcome = await self._on_sell_decision_declined()
+        pending_outcome = self._on_sell_decision_declined()
+        outcome = await pending_outcome if pending_outcome is not None else None
         if outcome is not None:
             await self._log_outcome(outcome)
 

@@ -511,6 +511,28 @@ def test_start_registers_and_stop_clears_sell_restore_schedule_callback(
     assert "sell_restore_schedule_callback" not in entry_data
 
 
+def test_stop_cancels_all_registered_listeners_and_invalidates_restore_generation() -> (
+    None
+):
+    """Stopping removes listener handles and makes queued restore work stale."""
+    hass = MagicMock()
+    entry = _mock_entry(data={})
+    entry_data = {"sell_restore_schedule_generation": 7}
+    hass.data = {DOMAIN: {entry.entry_id: entry_data}}
+    scheduler = ActionScheduler(hass, entry, resolver=_resolver())
+    removers = [MagicMock() for _ in range(3)]
+    scheduler._listeners.extend([removers[0]])
+    scheduler._evening_restore_listeners.extend([removers[1], removers[2]])
+
+    scheduler.stop()
+
+    assert entry_data["sell_restore_schedule_generation"] == 8
+    for remove in removers:
+        remove.assert_called_once()
+    assert scheduler._listeners == []
+    assert scheduler._evening_restore_listeners == []
+
+
 @pytest.mark.asyncio
 async def test_sunset_restores_export_control(
     monkeypatch: pytest.MonkeyPatch,

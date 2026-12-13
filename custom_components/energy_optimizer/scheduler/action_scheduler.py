@@ -266,59 +266,59 @@ class ActionScheduler:
             entry_data["sell_restore_schedule_generation"] = (
                 int(entry_data.get("sell_restore_schedule_generation", 0)) + 1
             )
-        for remove_listener in self._listeners:
-            remove_listener()
-        self._listeners.clear()
-        if self._morning_charge_listener is not None:
-            self._morning_charge_listener()
-            self._morning_charge_listener = None
-        if self._afternoon_listener is not None:
-            self._afternoon_listener()
-            self._afternoon_listener = None
-        if self._program4_solar_reset_listener is not None:
-            self._program4_solar_reset_listener()
-            self._program4_solar_reset_listener = None
-        if self._morning_sell_listener is not None:
-            self._morning_sell_listener()
-            self._morning_sell_listener = None
-        if self._evening_sell_listener is not None:
-            self._evening_sell_listener()
-            self._evening_sell_listener = None
-        if self._evening_sell_second_listener is not None:
-            self._evening_sell_second_listener()
-            self._evening_sell_second_listener = None
-        if self._morning_restore_listener is not None:
-            self._morning_restore_listener()
-            self._morning_restore_listener = None
-        for remove_listener in self._evening_restore_listeners:
-            remove_listener()
-        self._evening_restore_listeners.clear()
+        self._stop_listener_collection("_listeners")
+        for attribute in (
+            "_morning_charge_listener",
+            "_afternoon_listener",
+            "_program4_solar_reset_listener",
+            "_morning_sell_listener",
+            "_evening_sell_listener",
+            "_evening_sell_second_listener",
+            "_morning_restore_listener",
+        ):
+            self._stop_optional_listener(attribute)
+        self._stop_listener_collection("_evening_restore_listeners")
         self._evening_restore_listener = None
-        if self._daytime_min_price_listener is not None:
-            self._daytime_min_price_listener()
-            self._daytime_min_price_listener = None
+        self._stop_optional_listener("_daytime_min_price_listener")
         self._stop_price_hourly_listener()
-        if self._sunrise_listener is not None:
-            self._sunrise_listener()
-            self._sunrise_listener = None
-        if self._sunset_listener is not None:
-            self._sunset_listener()
-            self._sunset_listener = None
+        self._stop_optional_listener("_sunrise_listener")
+        self._stop_optional_listener("_sunset_listener")
+        self._cancel_scheduled_tasks()
+        if isinstance(entry_data, dict):
+            self._unregister_entry_callbacks(entry_data)
+        cancel_charge_completion_listeners(self.hass, self.entry)
+        self._clear_schedule_snapshot()
+
+    def _stop_optional_listener(self, attribute_name: str) -> None:
+        """Remove an optional listener and clear its field."""
+        listener = getattr(self, attribute_name)
+        if listener is not None:
+            listener()
+            setattr(self, attribute_name, None)
+
+    def _stop_listener_collection(self, attribute_name: str) -> None:
+        """Remove and clear a collection of listeners."""
+        listeners = getattr(self, attribute_name)
+        for remove_listener in listeners:
+            remove_listener()
+        listeners.clear()
+
+    def _cancel_scheduled_tasks(self) -> None:
+        """Cancel the completion task and all other scheduled tasks."""
         if self._charge_completion_restore_task is not None:
             self._charge_completion_restore_task.cancel()
             self._charge_completion_restore_task = None
         for task in tuple(self._tasks):
             task.cancel()
         self._tasks.clear()
-        entry_data = self.hass.data.get(DOMAIN, {}).get(self.entry.entry_id, {})
-        if isinstance(entry_data, dict):
-            entry_data.pop("charge_completion_snapshot_callback", None)
-            if entry_data.get("sell_restore_schedule_callback") == (
-                self._schedule_sell_restores
-            ):
-                entry_data.pop("sell_restore_schedule_callback", None)
-        cancel_charge_completion_listeners(self.hass, self.entry)
-        self._clear_schedule_snapshot()
+
+    def _unregister_entry_callbacks(self, entry_data: dict[str, Any]) -> None:
+        """Remove callbacks owned by this scheduler from entry data."""
+        entry_data.pop("charge_completion_snapshot_callback", None)
+        if entry_data.get("sell_restore_schedule_callback") == (
+            self._schedule_sell_restores
+        ):
+            entry_data.pop("sell_restore_schedule_callback", None)
 
     def _automation_enabled(self, key: str) -> bool:
         """Return whether a scheduler-only automation is enabled."""

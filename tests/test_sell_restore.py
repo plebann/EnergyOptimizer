@@ -1030,6 +1030,64 @@ async def test_restore_callback_restores_previous_discharge_current(
 
 
 @pytest.mark.asyncio
+async def test_restore_callback_restores_previous_export_power(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Restore a saved export-power regulator instead of using the legacy cap."""
+    hass = MagicMock()
+    hass.data = {
+        DOMAIN: {
+            "entry-1": {
+                "sell_restore": {
+                    "work_mode": "Zero Export to Load",
+                    "prog_soc_entity": "number.prog5_soc",
+                    "prog_soc_value": 65.0,
+                    "restore_hour": 18,
+                    "sell_type": "evening",
+                    "timestamp": "2026-02-27T17:00:00+00:00",
+                    "regulator": {
+                        "kind": "export_power",
+                        "entity_id": "number.export_power",
+                        "value": 4200.0,
+                    },
+                }
+            }
+        }
+    }
+    entry = MagicMock()
+    entry.entry_id = "entry-1"
+    entry.data = {"work_mode_entity": "select.work_mode"}
+    set_export_power_mock = AsyncMock()
+
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.service_handlers.sell_restore.Store",
+        _FakeStore,
+    )
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.service_handlers.sell_restore.set_work_mode",
+        AsyncMock(),
+    )
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.service_handlers.sell_restore.set_program_soc",
+        AsyncMock(),
+    )
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.service_handlers.sell_restore.set_export_power",
+        set_export_power_mock,
+    )
+    _FakeStore.load_data = None
+    _FakeStore.removed = False
+
+    await async_handle_sell_restore(hass, entry, "evening")
+
+    assert set_export_power_mock.await_args.args[1:] == (
+        "number.export_power",
+        4200.0,
+    )
+    assert "sell_restore" not in hass.data[DOMAIN]["entry-1"]
+
+
+@pytest.mark.asyncio
 async def test_execute_sell_logs_failure_after_work_mode_write_failure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

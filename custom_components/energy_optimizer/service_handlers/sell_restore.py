@@ -128,112 +128,15 @@ async def _async_handle_sell_restore_locked(
 
     _LOGGER.info("Restoring inverter state after %s sell", sell_type)
     integration_context = Context()
-    work_mode_entity = entry.data.get(CONF_WORK_MODE_ENTITY)
 
     async with active_decision_audit(
         hass, entry, trigger=f"scheduler:{sell_type}_sell_restore"
     ) as audit:
-        if restore.get("work_mode"):
-            work_mode = restore["work_mode"]
-        else:
-            work_mode = WORK_MODE_ZERO_EXPORT_TO_LOAD
-
-        await set_work_mode(
-            hass,
-            str(work_mode_entity) if work_mode_entity else None,
-            str(work_mode),
-            entry=entry,
-            logger=_LOGGER,
-            context=integration_context,
+        await _async_restore_work_mode(hass, entry, restore, integration_context)
+        await _async_restore_program_soc(
+            hass, entry, restore, sell_type, integration_context
         )
-
-        restore_prog_soc_entity = restore.get("prog_soc_entity")
-        prog_soc_entity: str | None
-        if restore_prog_soc_entity:
-            prog_soc_entity = str(restore_prog_soc_entity)
-        elif sell_type == "evening":
-            prog_soc_entity = entry.data.get(CONF_PROG5_SOC_ENTITY)
-        else:
-            prog_soc_entity = entry.data.get(CONF_PROG3_SOC_ENTITY)
-
-        if restore.get("prog_soc_value") is not None:
-            prog_soc_value = restore["prog_soc_value"]
-        else:
-            prog_soc_value = 11
-
-        skip_prog_soc = bool(
-            restore.get("skip_prog_soc") or restore.get("completion_owns_prog_soc")
-        )
-        if sell_type == "evening" and restore.get("restore_at"):
-            completion_at = program_completion_at(
-                hass, entry, str(prog_soc_entity or restore_prog_soc_entity or "")
-            )
-            if completion_at is not None:
-                skip_prog_soc = skip_prog_soc or dt_util.as_utc(
-                    completion_at
-                ) <= dt_util.as_utc(dt_util.now())
-        if (
-            prog_soc_entity is not None
-            and prog_soc_value is not None
-            and not skip_prog_soc
-        ):
-            await set_program_soc(
-                hass,
-                str(prog_soc_entity),
-                float(prog_soc_value),
-                entry=entry,
-                logger=_LOGGER,
-                context=integration_context,
-            )
-
-        regulator = restore.get("regulator")
-        if isinstance(regulator, dict):
-            kind = regulator.get("kind")
-            entity_id = regulator.get("entity_id")
-            value = regulator.get("value")
-            record_step(
-                "sell_restore_regulator",
-                kind="restore",
-                inputs={"kind": kind, "entity_id": entity_id, "value": value},
-                result="requested",
-            )
-            if kind == "discharge_current":
-                assert value is not None
-                await set_discharge_current(
-                    hass,
-                    str(entity_id) if entity_id else None,
-                    float(value),
-                    entry=entry,
-                    logger=_LOGGER,
-                    context=integration_context,
-                )
-            elif kind == "export_power":
-                assert value is not None
-                await set_export_power(
-                    hass,
-                    str(entity_id) if entity_id else None,
-                    float(value),
-                    entry=entry,
-                    logger=_LOGGER,
-                    context=integration_context,
-                )
-        else:
-            export_power_entity = entry.data.get(CONF_EXPORT_POWER_ENTITY)
-            max_export_power = float(
-                entry.data.get(
-                    CONF_MAX_EXPORT_POWER,
-                    entry.data.get("inverter_max_power", DEFAULT_MAX_EXPORT_POWER),
-                )
-            )
-            if export_power_entity:
-                await set_export_power(
-                    hass,
-                    str(export_power_entity),
-                    max_export_power,
-                    entry=entry,
-                    logger=_LOGGER,
-                    context=integration_context,
-                )
+        await _async_restore_regulator(hass, entry, restore, integration_context)
 
         emit_decision_dump(
             _LOGGER,
@@ -248,6 +151,121 @@ async def _async_handle_sell_restore_locked(
     entry_data.pop("sell_restore", None)
     await store.async_remove()
     return True
+
+
+async def _async_restore_work_mode(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    restore: dict[str, Any],
+    context: Context,
+) -> None:
+    """Restore the prior Work Mode or the legacy safe default."""
+    work_mode = restore.get("work_mode") or WORK_MODE_ZERO_EXPORT_TO_LOAD
+    work_mode_entity = entry.data.get(CONF_WORK_MODE_ENTITY)
+    await set_work_mode(
+        hass,
+        str(work_mode_entity) if work_mode_entity else None,
+        str(work_mode),
+        entry=entry,
+        logger=_LOGGER,
+        context=context,
+    )
+
+
+async def _async_restore_program_soc(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    restore: dict[str, Any],
+    sell_type: str,
+    context: Context,
+) -> None:
+    """Restore Program SOC unless a charge completion owns the target."""
+    saved_entity = restore.get("prog_soc_entity")
+    entity: str | None
+    if saved_entity:
+        entity = str(saved_entity)
+    elif sell_type == "evening":
+        entity = entry.data.get(CONF_PROG5_SOC_ENTITY)
+    else:
+        entity = entry.data.get(CONF_PROG3_SOC_ENTITY)
+    value = restore.get("prog_soc_value")
+    if value is None:
+        value = 11
+    skip = bool(restore.get("skip_prog_soc") or restore.get("completion_owns_prog_soc"))
+    if sell_type == "evening" and restore.get("restore_at"):
+        completion_at = program_completion_at(
+            hass, entry, str(entity or saved_entity or "")
+        )
+        if completion_at is not None:
+            skip = skip or dt_util.as_utc(completion_at) <= dt_util.as_utc(
+                dt_util.now()
+            )
+    if entity is not None and value is not None and not skip:
+        await set_program_soc(
+            hass,
+            str(entity),
+            float(value),
+            entry=entry,
+            logger=_LOGGER,
+            context=context,
+        )
+
+
+async def _async_restore_regulator(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    restore: dict[str, Any],
+    context: Context,
+) -> None:
+    """Restore the saved regulator or the legacy maximum export power."""
+    regulator = restore.get("regulator")
+    if isinstance(regulator, dict):
+        kind = regulator.get("kind")
+        entity_id = regulator.get("entity_id")
+        value = regulator.get("value")
+        record_step(
+            "sell_restore_regulator",
+            kind="restore",
+            inputs={"kind": kind, "entity_id": entity_id, "value": value},
+            result="requested",
+        )
+        if kind == "discharge_current":
+            assert value is not None
+            await set_discharge_current(
+                hass,
+                str(entity_id) if entity_id else None,
+                float(value),
+                entry=entry,
+                logger=_LOGGER,
+                context=context,
+            )
+        elif kind == "export_power":
+            assert value is not None
+            await set_export_power(
+                hass,
+                str(entity_id) if entity_id else None,
+                float(value),
+                entry=entry,
+                logger=_LOGGER,
+                context=context,
+            )
+        return
+    export_power_entity = entry.data.get(CONF_EXPORT_POWER_ENTITY)
+    max_export_power = float(
+        entry.data.get(
+            CONF_MAX_EXPORT_POWER,
+            entry.data.get("inverter_max_power", DEFAULT_MAX_EXPORT_POWER),
+        )
+    )
+    if export_power_entity:
+        await set_export_power(
+            hass,
+            str(export_power_entity),
+            max_export_power,
+            entry=entry,
+            logger=_LOGGER,
+            context=context,
+        )
 
 
 async def async_update_sell_restore_checkpoint(
@@ -293,6 +311,36 @@ async def _async_update_sell_restore_checkpoint_locked(
     await store.async_save(updated)
 
 
+async def _async_validate_expected_window_end_locked(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    entry_data: dict[str, Any],
+    expected_sell_window_end: datetime,
+) -> bool:
+    """Return whether the active Evening Sell still matches queued work."""
+    active_restore = entry_data.get("sell_restore")
+    if not isinstance(active_restore, dict):
+        store: Store[dict[str, Any]] = Store(
+            hass,
+            STORAGE_VERSION_SELL_RESTORE,
+            f"{STORAGE_KEY_SELL_RESTORE}.{entry.entry_id}",
+        )
+        active_restore = await store.async_load()
+        if isinstance(active_restore, dict):
+            entry_data["sell_restore"] = active_restore
+    if not isinstance(active_restore, dict):
+        return False
+    if active_restore.get("sell_type") != "evening":
+        return False
+    current_end_raw = active_restore.get("sell_window_end")
+    if not current_end_raw:
+        return False
+    current_end = dt_util.parse_datetime(str(current_end_raw))
+    return current_end is not None and dt_util.as_utc(current_end) == dt_util.as_utc(
+        expected_sell_window_end
+    )
+
+
 async def async_reconcile_sell_restore_checkpoint(
     hass: HomeAssistant,
     entry: ConfigEntry,
@@ -314,35 +362,13 @@ async def async_reconcile_sell_restore_checkpoint(
             != expected_generation
         ):
             return False
-        if expected_sell_window_end is not None:
-            active_restore = entry_data.get("sell_restore")
-            if not isinstance(active_restore, dict):
-                store: Store[dict[str, Any]] = Store(
-                    hass,
-                    STORAGE_VERSION_SELL_RESTORE,
-                    f"{STORAGE_KEY_SELL_RESTORE}.{entry.entry_id}",
-                )
-                active_restore = await store.async_load()
-                if isinstance(active_restore, dict):
-                    entry_data["sell_restore"] = active_restore
-            current_end_raw = (
-                active_restore.get("sell_window_end")
-                if isinstance(active_restore, dict)
-                else None
+        if (
+            expected_sell_window_end is not None
+            and not await _async_validate_expected_window_end_locked(
+                hass, entry, entry_data, expected_sell_window_end
             )
-            current_end = (
-                dt_util.parse_datetime(str(current_end_raw))
-                if current_end_raw
-                else None
-            )
-            if (
-                not isinstance(active_restore, dict)
-                or active_restore.get("sell_type") != "evening"
-                or current_end is None
-                or dt_util.as_utc(current_end)
-                != dt_util.as_utc(expected_sell_window_end)
-            ):
-                return False
+        ):
+            return False
         await _async_update_sell_restore_checkpoint_locked(
             hass, entry, restore_at=restore_at
         )
