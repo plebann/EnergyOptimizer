@@ -17,6 +17,7 @@ from custom_components.energy_optimizer.decision_engine.sell_base import (
 )
 from custom_components.energy_optimizer.market_windows import (
     MarketWindowSource,
+    RankedMarketWindow,
     ResolvedMarketWindow,
     StaticMarketWindowResolver,
 )
@@ -49,6 +50,60 @@ def test_restore_end_uses_executing_window_not_ranked_final_restore_hour() -> No
     assert strategy._executing_sell_window_end() == datetime(
         2026, 2, 27, 18, tzinfo=UTC
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("later_start_hour", "expected_restore_at"),
+    [
+        (20, datetime(2026, 2, 27, 18, 0, 1, tzinfo=UTC)),
+        (18, datetime(2026, 2, 27, 19, 0, 1, tzinfo=UTC)),
+    ],
+    ids=("gap-restores-after-current-hour", "adjacent-hours-restore-after-block"),
+)
+async def test_run_checkpoints_after_current_hour_or_adjacent_block(
+    monkeypatch: pytest.MonkeyPatch,
+    later_start_hour: int,
+    expected_restore_at: datetime,
+) -> None:
+    current_window = ResolvedMarketWindow(
+        start=datetime(2026, 2, 27, 17, tzinfo=UTC),
+        end=datetime(2026, 2, 27, 18, tzinfo=UTC),
+        price=1.5,
+        source=MarketWindowSource.PRICES,
+    )
+    later_window = ResolvedMarketWindow(
+        start=datetime(2026, 2, 27, later_start_hour, tzinfo=UTC),
+        end=datetime(2026, 2, 27, later_start_hour + 1, tzinfo=UTC),
+        price=1.0,
+        source=MarketWindowSource.PRICES,
+    )
+    resolver = StaticMarketWindowResolver(
+        market_windows(evening_sell=RankedMarketWindow(current_window, later_window))
+    )
+    hass = MagicMock()
+    entry = MagicMock()
+    entry.entry_id = "entry-1"
+    entry.data = {}
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.decision_engine.sell_base.resolve_entry",
+        lambda *_args: entry,
+    )
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.decision_engine.sell_base.get_required_current_soc_state",
+        lambda *_args: ("sensor.battery_soc", 80.0),
+    )
+    strategy = _TestSellStrategy(
+        hass, entry_id="entry-1", margin=1.0, resolver=resolver
+    )
+    strategy._current_window = current_window
+    strategy._resolve_sell_hour = lambda: later_start_hour
+    strategy._get_prog_soc_state = lambda: ("number.prog5_soc", 50.0)
+
+    await strategy.run()
+
+    assert strategy._sell_window_end == datetime(2026, 2, 27, 18, tzinfo=UTC)
+    assert strategy._restore_at == expected_restore_at
 
 
 class _TestSellStrategy(BaseSellStrategy):
