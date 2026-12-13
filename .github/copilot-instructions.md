@@ -9,7 +9,6 @@ This project is a Home Assistant custom integration that must be compatible with
 ### Integration Structure
 - Domain: `energy_optimizer`
 - All integration files must be in `custom_components/energy_optimizer/`
-- Follow the structure documented in `.copilot-tracking/research/20241221-hacs-compatible-integration-research.md` and audit notes in `.copilot-tracking/research/20260212-copilot-instructions-audit-research.md`
 
 ### Mandatory Patterns
 
@@ -110,7 +109,6 @@ Ensure:
 - Setup entry: store coordinator in `hass.data`, call `async_config_entry_first_refresh`, forward platforms.
 - Unload entry: unload platforms and remove entry from `hass.data`.
 - Device info: register device via `DeviceInfo` on entities.
-- See `.copilot-tracking/research/20241221-hacs-compatible-integration-research.md` for full examples.
 
 ## Energy Optimizer Repo Patterns
 
@@ -150,7 +148,7 @@ Ensure:
 
 ## When Generating Code
 
-1. **Check research documents** first: `.copilot-tracking/research/20260212-copilot-instructions-audit-research.md` and `.copilot-tracking/research/20241221-hacs-compatible-integration-research.md`
+1. **Check the repo's docs** first: `docs/research/` for questions already investigated and `docs/EnergyOptimizer_Architecture.md` for the structure
 2. **Follow Home Assistant patterns** exactly as documented
 3. **Include proper typing** with type hints
 4. **Add docstrings** to all public functions/classes
@@ -203,8 +201,7 @@ mypy custom_components/energy_optimizer
 
 ## Reference Documentation
 
-- Research: `.copilot-tracking/research/20260212-copilot-instructions-audit-research.md`
-- Research: `.copilot-tracking/research/20241221-hacs-compatible-integration-research.md`
+- Research notes: `docs/research/`
 - HA Docs: https://developers.home-assistant.io/
 - HACS Docs: https://hacs.xyz/docs/publish/integration
 - Entity: https://developers.home-assistant.io/docs/core/entity
