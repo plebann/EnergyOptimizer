@@ -12,6 +12,12 @@ Commands (tests, lint, format, type check, git hooks) and coding standards are i
 - Domain name: `energy_optimizer`
 - Tests: `tests/` (pytest, asyncio auto mode)
 - Docs: `docs/` (architecture, one page per action), decision records in `docs/adr/`
+- Specs: `specs/NNN-<name>/spec.md`, next number = highest + 1
+- A user-visible change ships with a `CHANGELOG.md` entry under `[Unreleased]`; a new
+  option also goes into the README option list and a new domain term into
+  `GLOSSARY.md`. An ADR records a decision that is hard to reverse.
+- Language: English for code, commits, PRs and docs; Polish for the per-action docs
+  (`docs/*_Action.md`), the architecture doc and `docs/zasady_*.md`.
 
 ## Architecture Notes
 
