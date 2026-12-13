@@ -762,6 +762,13 @@ class ActionScheduler:
 
     def _schedule_sell_restores(self) -> None:
         """Schedule dedicated restore listeners one hour after sell start hours."""
+        self._clear_sell_restore_listeners()
+        self._schedule_morning_restore()
+        self._schedule_evening_restores()
+        self._publish_schedule_snapshot()
+
+    def _clear_sell_restore_listeners(self) -> None:
+        """Remove listeners from the previous restore schedule."""
         if self._morning_restore_listener is not None:
             self._morning_restore_listener()
             self._morning_restore_listener = None
@@ -770,6 +777,8 @@ class ActionScheduler:
         self._evening_restore_listeners.clear()
         self._evening_restore_listener = None
 
+    def _schedule_morning_restore(self) -> None:
+        """Schedule the morning sell restore at its existing active-hour boundary."""
         morning_hour = self._windows.morning_sell.primary.hour
         self._morning_restore_listener = async_track_time_change(
             self.hass,
@@ -779,15 +788,23 @@ class ActionScheduler:
             second=1,
         )
 
+    def _active_evening_restore(self) -> dict[str, Any] | None:
+        """Return the active evening restore record, if one is loaded."""
         entry_data = self.hass.data.get(DOMAIN, {}).get(self.entry.entry_id, {})
-        active_restore = (
+        active = (
             entry_data.get("sell_restore") if isinstance(entry_data, dict) else None
         )
+        return (
+            active
+            if isinstance(active, dict) and active.get("sell_type") == "evening"
+            else None
+        )
+
+    def _schedule_evening_restores(self) -> None:
+        """Persist an active checkpoint and schedule only future restore boundaries."""
         restore_times = self._effective_evening_restore_times()
-        if (
-            isinstance(active_restore, dict)
-            and active_restore.get("sell_type") == "evening"
-        ):
+        active_restore = self._active_evening_restore()
+        if active_restore is not None:
             current_end_raw = active_restore.get("sell_window_end")
             current_end = (
                 dt_util.parse_datetime(str(current_end_raw))
@@ -795,43 +812,25 @@ class ActionScheduler:
                 else None
             )
             if current_end is not None:
-                ranked = self._windows.evening_sell
-                windows = [ranked.primary, ranked.secondary]
-                continues = any(
-                    window is not None
-                    and dt_util.as_utc(window.start) == dt_util.as_utc(current_end)
-                    for window in windows
+                next_boundary = self._active_evening_restore_boundary(
+                    current_end, restore_times
                 )
-                if continues:
-                    next_boundary = next(
-                        (
-                            value
-                            for value in restore_times
-                            if dt_util.as_utc(value) > dt_util.as_utc(current_end)
-                        ),
-                        current_end + timedelta(seconds=1),
-                    )
-                else:
-                    next_boundary = current_end + timedelta(seconds=1)
-                self._create_task(
-                    async_update_sell_restore_checkpoint(
-                        self.hass, self.entry, restore_at=next_boundary
-                    )
-                )
-            elif restore_times:
-                next_boundary = restore_times[0]
-            else:
-                next_boundary = None
-            if next_boundary is not None:
                 restore_times = (
                     next_boundary,
-                    *tuple(
-                        value
-                        for value in restore_times
-                        if dt_util.as_utc(value) > dt_util.as_utc(next_boundary)
-                    ),
+                    *self._later_restore_times(restore_times, next_boundary),
                 )
+                self._create_task(self._persist_and_dispatch_restore(next_boundary))
+            elif restore_times:
+                next_boundary = restore_times[0]
+                restore_times = (
+                    next_boundary,
+                    *self._later_restore_times(restore_times, next_boundary),
+                )
+            else:
+                next_boundary = None
         for restore_at in restore_times:
+            if dt_util.as_utc(restore_at) <= dt_util.as_utc(dt_util.now()):
+                continue
             remove_listener = async_track_time_change(
                 self.hass,
                 self._handle_evening_restore,
@@ -840,7 +839,49 @@ class ActionScheduler:
                 second=restore_at.second,
             )
             self._evening_restore_listeners.append(remove_listener)
-        self._publish_schedule_snapshot()
+
+    def _active_evening_restore_boundary(
+        self, current_end: datetime, restore_times: tuple[datetime, ...]
+    ) -> datetime:
+        """Choose the next checkpoint, preserving the active-hour boundary."""
+        continues = any(
+            window is not None
+            and dt_util.as_utc(window.start) == dt_util.as_utc(current_end)
+            for window in (
+                self._windows.evening_sell.primary,
+                self._windows.evening_sell.secondary,
+            )
+        )
+        if continues:
+            return next(
+                (
+                    value
+                    for value in restore_times
+                    if dt_util.as_utc(value) > dt_util.as_utc(current_end)
+                ),
+                current_end + timedelta(seconds=1),
+            )
+        return current_end + timedelta(seconds=1)
+
+    @staticmethod
+    def _later_restore_times(
+        restore_times: tuple[datetime, ...], boundary: datetime
+    ) -> tuple[datetime, ...]:
+        """Return restore boundaries strictly later than the active checkpoint."""
+        return tuple(
+            value
+            for value in restore_times
+            if dt_util.as_utc(value) > dt_util.as_utc(boundary)
+        )
+
+    async def _persist_and_dispatch_restore(self, restore_at: datetime) -> None:
+        """Persist an effective checkpoint before immediately restoring if overdue."""
+        await async_update_sell_restore_checkpoint(
+            self.hass, self.entry, restore_at=restore_at
+        )
+        if dt_util.as_utc(restore_at) <= dt_util.as_utc(dt_util.now()):
+            await async_handle_sell_restore(self.hass, self.entry, "evening")
+            self._publish_schedule_snapshot()
 
     def _evening_restore_times(self) -> tuple[datetime, ...]:
         """Return one-second-offset restore times for contiguous sell blocks."""

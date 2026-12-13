@@ -997,6 +997,10 @@ async def test_startup_restores_charge_plans_before_sell_recovery_checks_soc_own
 async def test_startup_reinstalls_persisted_future_sell_restore_listener_without_ranking(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.scheduler.action_scheduler.dt_util.now",
+        lambda: _NOW,
+    )
     hass = MagicMock()
     hass.data = {DOMAIN: {"entry-1": {}}}
     hass.async_create_task.side_effect = lambda coro: coro.close()
@@ -1061,6 +1065,72 @@ async def test_startup_reinstalls_persisted_future_sell_restore_listener_without
         if listener["callback"] == scheduler._handle_evening_restore
         and listener["when"] != {"hour": 20, "minute": 0, "second": 1}
     )
+
+
+@pytest.mark.asyncio
+async def test_overdue_recomputed_checkpoint_restores_immediately(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    hass = MagicMock()
+    hass.data = {
+        DOMAIN: {
+            "entry-1": {
+                "sell_restore": {
+                    "sell_type": "evening",
+                    "sell_window_end": "2026-03-11T18:00:00+01:00",
+                    "restore_at": "2026-03-11T21:00:01+01:00",
+                    "work_mode": "baseline",
+                }
+            }
+        }
+    }
+    hass.async_create_task.side_effect = asyncio.create_task
+    entry = _mock_entry()
+    scheduler = ActionScheduler(
+        hass, entry, resolver=_resolver(evening_sell=_ranked(17))
+    )
+    now = datetime(2026, 3, 11, 19, 0, tzinfo=_TZ)
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.scheduler.action_scheduler.dt_util.now",
+        lambda: now,
+    )
+    listeners: list[dict] = []
+    persisted: list[datetime] = []
+    restored: list[str] = []
+
+    def track_time_change(_hass, callback, **when):
+        listeners.append({"callback": callback, "when": when})
+        return lambda: None
+
+    async def update_checkpoint(_hass, _entry, *, restore_at):
+        persisted.append(restore_at)
+
+    async def handle_restore(_hass, _entry, sell_type):
+        assert persisted == [datetime(2026, 3, 11, 18, 0, 1, tzinfo=_TZ)]
+        restored.append(sell_type)
+
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.scheduler.action_scheduler.async_track_time_change",
+        track_time_change,
+    )
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.scheduler.action_scheduler.async_update_sell_restore_checkpoint",
+        update_checkpoint,
+    )
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.scheduler.action_scheduler.async_handle_sell_restore",
+        handle_restore,
+    )
+
+    scheduler._schedule_sell_restores()
+    await asyncio.gather(*tuple(scheduler._tasks))
+
+    assert restored == ["evening"]
+    assert not [
+        listener
+        for listener in listeners
+        if listener["callback"] == scheduler._handle_evening_restore
+    ]
 
 
 @pytest.mark.asyncio

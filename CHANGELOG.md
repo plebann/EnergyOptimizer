@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Evening Sell now restores immediately at startup when a recomputed checkpoint is already overdue, instead of waiting for that time of day on the next day.
 - Evening Sell picks its reserve horizon by price (#109). When the sell window price exceeds 1.2 × the Night Buy Window price, the reserve runs to the Morning Charge start, or to the first earlier hour where `buy price + min_arbitrage_price < sell price`; that hour is searched from the start of the low tariff, and the extra `≤ 1.2 × Night Buy Window price` limit on it is gone. Otherwise the reserve runs to tomorrow's PV sufficiency hour, or, without PV sufficiency, to tomorrow's Day Buy Window start when the sell window price exceeds 1.2 × that window's price; if not, nothing is sold. Before, a run without a qualifying buy hour always kept the reserve until tomorrow's PV sufficiency and sold nothing without it.
 - Evening Sell reads the low-tariff state from `high_tariff_end_hour_sensor` (next low-tariff start) and `high_tariff_start_hour_sensor` (next low-tariff end) to tell whether the low tariff is active and where the arbitrage hour search may start. A state with a full date and time is used as it is, which covers weekend and holiday tariffs without a special case; a bare hour means its next occurrence. Without both entities the high tariff is assumed active until 22:00.
 
