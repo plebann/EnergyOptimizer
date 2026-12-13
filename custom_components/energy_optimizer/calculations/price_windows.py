@@ -54,8 +54,8 @@ class RankedSellWindowResult:
 
     best_start_local: datetime
     best_price: float
-    second_best_start_local: datetime
-    second_best_price: float
+    second_best_start_local: datetime | None
+    second_best_price: float | None
     second_window_gap_pct: float | None
 
 
@@ -265,6 +265,7 @@ def _extract_ranked_hourly_candidates(
     local_tz: tzinfo,
     range_start_hour: int,
     range_end_hour: int,
+    excluded_window: tuple[datetime, datetime] | None = None,
 ) -> list[HourlySellPriceCandidate]:
     """Extract one-hour ranked candidates fully inside the requested range."""
     candidates_by_start: dict[datetime, HourlySellPriceCandidate] = {}
@@ -299,6 +300,10 @@ def _extract_ranked_hourly_candidates(
             range_end_hour,
         ):
             continue
+        if excluded_window is not None:
+            excluded_start, excluded_end = excluded_window
+            if start_local < excluded_end and end_local > excluded_start:
+                continue
 
         try:
             sell_price = float(raw_price)
@@ -778,6 +783,8 @@ def build_ranked_sell_window_result(
     range_start_hour: int,
     range_end_hour: int,
     now_local: datetime | None = None,
+    allow_single_candidate: bool = False,
+    excluded_window: tuple[datetime, datetime] | None = None,
 ) -> RankedSellWindowResult | None:
     """Build the best and second-best one-hour sell windows for one day/range."""
     reference_now = now_local or dt_util.now()
@@ -791,8 +798,9 @@ def build_ranked_sell_window_result(
         reference_now.tzinfo or dt_util.DEFAULT_TIME_ZONE,
         range_start_hour,
         range_end_hour,
+        excluded_window,
     )
-    if len(candidates) < 2:
+    if not candidates or (len(candidates) < 2 and not allow_single_candidate):
         return None
 
     ranked = sorted(
@@ -800,10 +808,10 @@ def build_ranked_sell_window_result(
         key=lambda candidate: (-candidate.sell_price_value, candidate.start_local),
     )
     best = ranked[0]
-    second_best = ranked[1]
+    second_best = ranked[1] if len(ranked) > 1 else None
 
     second_window_gap_pct: float | None = None
-    if best.sell_price_value != 0:
+    if second_best is not None and best.sell_price_value != 0:
         second_window_gap_pct = (
             (best.sell_price_value - second_best.sell_price_value)
             / best.sell_price_value
@@ -812,8 +820,8 @@ def build_ranked_sell_window_result(
     return RankedSellWindowResult(
         best_start_local=best.start_local,
         best_price=best.sell_price_value,
-        second_best_start_local=second_best.start_local,
-        second_best_price=second_best.sell_price_value,
+        second_best_start_local=second_best.start_local if second_best else None,
+        second_best_price=second_best.sell_price_value if second_best else None,
         second_window_gap_pct=second_window_gap_pct,
     )
 

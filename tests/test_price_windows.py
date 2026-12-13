@@ -494,6 +494,61 @@ def test_build_ranked_sell_window_result_returns_none_when_fewer_than_two_valid_
 
 
 @pytest.mark.unit
+def test_build_ranked_sell_window_result_returns_primary_only_when_enabled() -> None:
+    result = build_ranked_sell_window_result(
+        [_hourly_entry(18, 0.80)],
+        ENTITY_ID,
+        range_start_hour=12,
+        range_end_hour=22,
+        now_local=datetime(2026, 5, 8, 12, 0, tzinfo=TZ),
+        allow_single_candidate=True,
+    )
+
+    assert result is not None
+    assert result.best_start_local.hour == 18
+    assert result.best_price == pytest.approx(0.80)
+    assert result.second_best_start_local is None
+    assert result.second_best_price is None
+    assert result.second_window_gap_pct is None
+
+
+@pytest.mark.unit
+def test_build_ranked_sell_window_result_excludes_candidates_overlapping_window() -> (
+    None
+):
+    result = build_ranked_sell_window_result(
+        [_hourly_entry(17, 0.99), _hourly_entry(18, 0.80)],
+        ENTITY_ID,
+        range_start_hour=12,
+        range_end_hour=22,
+        now_local=datetime(2026, 5, 8, 12, 0, tzinfo=TZ),
+        allow_single_candidate=True,
+        excluded_window=(
+            datetime(2026, 5, 8, 16, 30, tzinfo=TZ),
+            datetime(2026, 5, 8, 17, 30, tzinfo=TZ),
+        ),
+    )
+
+    assert result is not None
+    assert result.best_start_local.hour == 18
+    assert result.best_price == pytest.approx(0.80)
+    assert result.second_best_start_local is None
+
+
+@pytest.mark.unit
+def test_build_ranked_sell_window_result_still_requires_two_by_default() -> None:
+    result = build_ranked_sell_window_result(
+        [_hourly_entry(18, 0.80)],
+        ENTITY_ID,
+        range_start_hour=12,
+        range_end_hour=22,
+        now_local=datetime(2026, 5, 8, 12, 0, tzinfo=TZ),
+    )
+
+    assert result is None
+
+
+@pytest.mark.unit
 def test_build_ranked_sell_window_result_omits_gap_when_best_price_is_zero() -> None:
     result = build_ranked_sell_window_result(
         [

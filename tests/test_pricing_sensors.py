@@ -253,6 +253,14 @@ def test_evening_sell_window_sensor_publishes_primary_and_secondary_window() -> 
 
 
 @pytest.mark.unit
+def test_evening_sell_window_sensor_publishes_primary_only() -> None:
+    sensor = _sensor(EveningSellWindowSensor, evening_sell=_ranked((18, 0.95), None))
+
+    assert sensor.native_value == "18:00"
+    assert sensor.extra_state_attributes == {"price": 0.95}
+
+
+@pytest.mark.unit
 def test_sell_window_sensor_publishes_the_gap_when_the_primary_price_rounds_to_zero() -> (
     None
 ):

@@ -233,7 +233,7 @@ DECISION_PRICE_DECIMALS: Final = 3
 
 # The hour ranges the ranked sell windows are chosen from.
 MORNING_SELL_RANGE_HOURS: Final = (4, 10)
-EVENING_SELL_RANGE_HOURS: Final = (16, 22)
+EVENING_SELL_RANGE_HOURS: Final = (12, 22)
 
 
 def _default_window(
@@ -568,6 +568,9 @@ def _ranked_from_prices(
     entity_id: str,
     hours: tuple[int, int],
     now_local: datetime,
+    *,
+    allow_single_candidate: bool = False,
+    excluded_window: tuple[datetime, datetime] | None = None,
 ) -> _RankedSpans | None:
     """Rank the one-hour sell windows of `now_local`'s day inside `hours`."""
     if prices is None:
@@ -578,6 +581,8 @@ def _ranked_from_prices(
         range_start_hour=hours[0],
         range_end_hour=hours[1],
         now_local=now_local,
+        allow_single_candidate=allow_single_candidate,
+        excluded_window=excluded_window,
     )
     if result is None:
         return None
@@ -592,7 +597,10 @@ def _ranked_from_prices(
             result.second_best_start_local,
             result.second_best_start_local + one_hour,
             round(result.second_best_price, DECISION_PRICE_DECIMALS),
-        ),
+        )
+        if result.second_best_start_local is not None
+        and result.second_best_price is not None
+        else None,
         _gap_pct(result.best_price, result.second_best_price),
     )
 
@@ -806,6 +814,8 @@ class CoordinatorMarketWindowResolver:
                 sell_entity,
                 EVENING_SELL_RANGE_HOURS,
                 current,
+                allow_single_candidate=True,
+                excluded_window=(day_buy.start, day_buy.end),
                 default=lambda reason: _default_ranked(
                     today, DEFAULT_EVENING_SELL_HOUR, tz, reason=reason
                 ),
@@ -815,6 +825,8 @@ class CoordinatorMarketWindowResolver:
                 sell_entity,
                 EVENING_SELL_RANGE_HOURS,
                 tomorrow_local,
+                allow_single_candidate=True,
+                excluded_window=(day_buy_next.start, day_buy_next.end),
                 default=lambda reason: _default_ranked(
                     tomorrow, DEFAULT_EVENING_SELL_HOUR, tz, reason=reason
                 ),
@@ -894,12 +906,21 @@ class CoordinatorMarketWindowResolver:
         now_local: datetime,
         *,
         default: Callable[[DefaultReason], RankedMarketWindow],
+        allow_single_candidate: bool = False,
+        excluded_window: tuple[datetime, datetime] | None = None,
     ) -> RankedMarketWindow:
         """Sell Window Ranking: the price payload, else the default."""
         chain: list[tuple[MarketWindowSource, Callable[[], _RankedSpans | None]]] = [
             (
                 MarketWindowSource.PRICES,
-                lambda: _ranked_from_prices(prices, entity_id, hours, now_local),
+                lambda: _ranked_from_prices(
+                    prices,
+                    entity_id,
+                    hours,
+                    now_local,
+                    allow_single_candidate=allow_single_candidate,
+                    excluded_window=excluded_window,
+                ),
             )
         ]
         return _resolve(
