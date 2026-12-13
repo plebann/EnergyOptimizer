@@ -15,7 +15,10 @@ from ..calculations.energy import (
     calculate_sufficiency_window,
     calculate_surplus_energy,
 )
-from ..calculations.price_windows import find_first_arbitrage_buy_hour
+from ..calculations.price_windows import (
+    average_buy_price_between,
+    find_first_arbitrage_buy_hour,
+)
 from ..calculations.utils import build_hourly_usage_array
 from ..const import (
     ARBITRAGE_BUY_WINDOW_PRICE_MULTIPLIER,
@@ -37,6 +40,7 @@ from ..decision_engine.common import (
 )
 from ..helpers import get_buy_price_payload, get_float_state_info
 from ..market_windows import MarketWindowResolver, ResolvedMarketWindow
+from ..service_handlers.charge_completion import is_running_from_grid_active
 from ..service_handlers.sell_restore import async_handle_sell_restore
 from ..utils.decision_dump import active_decision_audit
 from ..utils.forecast import get_heat_pump_forecast_window, get_pv_forecast_window
@@ -393,6 +397,63 @@ class EveningSellStrategy(BaseSellStrategy):
         )
 
     async def _evaluate_sell(self) -> DecisionOutcome | SellRequest:
+        self._resolve_window_context()
+        if self.windows.evening_sell.primary.is_fallback:
+            return build_no_action_outcome(
+                scenario=self.scenario_name,
+                summary="No evening peak sell action",
+                reason="No eligible Evening Sell Market Window is available",
+                current_soc=self.current_soc,
+                reserve_kwh=0.0,
+                required_kwh=0.0,
+                pv_forecast_kwh=0.0,
+                details_extra={"window_source": str(self._current_window.source)},
+            )
+
+        now = dt_util.as_local(dt_util.utcnow())
+        if is_running_from_grid_active(self.hass, self.entry, now):
+            prices = get_buy_price_payload(
+                self.hass,
+                self.config,
+                entry_id=self.entry.entry_id,
+            )
+            average_future_buy_price = (
+                average_buy_price_between(
+                    prices,
+                    start_local=self._current_window.end,
+                    end_local=datetime.combine(
+                        self._current_window.end.date(),
+                        time(22),
+                        tzinfo=self._current_window.end.tzinfo,
+                    ),
+                )
+                if prices
+                else None
+            )
+            if (
+                average_future_buy_price is None
+                or self.price
+                <= average_future_buy_price * ARBITRAGE_BUY_WINDOW_PRICE_MULTIPLIER
+            ):
+                reason = "Evening sell price does not exceed 120% of future buy price"
+                if self._is_sell_active():
+                    return await self._stop_active_sell(reason=reason)
+                return build_no_action_outcome(
+                    scenario=self.scenario_name,
+                    summary="No evening peak sell action",
+                    reason=reason,
+                    current_soc=self.current_soc,
+                    reserve_kwh=0.0,
+                    required_kwh=0.0,
+                    pv_forecast_kwh=0.0,
+                    details_extra={
+                        "window": self._current_window_label,
+                        "window_hour": self._current_window_hour,
+                        "window_source": str(self._current_window.source),
+                        "evening_price": round(self.price, 2),
+                    },
+                )
+
         evaluation = await self._compute_base_evaluation()
 
         if not self._has_secondary_window:

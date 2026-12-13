@@ -1643,3 +1643,212 @@ async def test_evening_sell_reads_one_snapshot_per_run(
 
     assert resolver.windows.call_count == 1
     assert strategy.windows == _windows()
+
+
+def _activate_running_from_grid(hass: MagicMock) -> None:
+    hass.data[DOMAIN]["entry-1"]["charge_completion_plans"] = {
+        "morning": {
+            "running_from_grid": True,
+            "window_start": (_NOW - timedelta(hours=1)).isoformat(),
+            "complete_at": (_NOW + timedelta(hours=4)).isoformat(),
+        }
+    }
+
+
+def _future_buy_prices(prices_by_hour: dict[int, float]) -> list[dict[str, object]]:
+    return [
+        {
+            "time": datetime.combine(
+                _NOW.date(), time(hour), tzinfo=_NOW.tzinfo
+            ).isoformat(),
+            "price": price,
+        }
+        for hour, price in prices_by_hour.items()
+    ]
+
+
+@pytest.mark.asyncio
+async def test_evening_sell_does_not_sell_from_default_reference_when_no_candidates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fallback = ResolvedMarketWindow(
+        start=_NOW.replace(hour=17),
+        end=_NOW.replace(hour=18),
+        price=700.0,
+        source=MarketWindowSource.DEFAULT,
+        reason=default_market_windows(_NOW).evening_sell.primary.reason,
+    )
+    windows = replace(
+        default_market_windows(_NOW),
+        evening_sell=RankedMarketWindow(primary=fallback, secondary=None),
+    )
+    hass = _setup_hass(_base_config(), _base_states(), windows=windows)
+    outcomes: list = []
+    _patch_common(monkeypatch, outcomes)
+    writes = [AsyncMock() for _ in range(3)]
+    for name, mock in zip(
+        ("set_work_mode", "set_program_soc", "set_export_power"), writes, strict=True
+    ):
+        monkeypatch.setattr(f"{SELL_BASE}.{name}", mock)
+
+    await async_run_evening_sell(hass, entry_id="entry-1", margin=1.0)
+
+    assert outcomes[-1].action_type == "no_action"
+    for mock in writes:
+        mock.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_running_from_grid_gate_uses_buy_prices_after_selected_hour(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = _base_config()
+    config[CONF_BUY_PRICE_SENSOR] = "sensor.buy_price"
+    hass = _setup_hass(config, _base_states())
+    _activate_running_from_grid(hass)
+    outcomes: list = []
+    _patch_common(monkeypatch, outcomes)
+    monkeypatch.setattr(f"{EVENING}.dt_util.as_local", lambda _dt: _NOW)
+    payload = _future_buy_prices(
+        {17: 100.0, 18: 100.0, 19: 200.0, 20: 100.0, 21: 100.0}
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.get_buy_price_payload", lambda *args, **kwargs: payload
+    )
+    bounds: dict[str, datetime] = {}
+    original_average = __import__(
+        "custom_components.energy_optimizer.calculations.price_windows",
+        fromlist=["average_buy_price_between"],
+    ).average_buy_price_between
+
+    def average(prices, *, start_local, end_local):
+        bounds.update(start=start_local, end=end_local)
+        return original_average(prices, start_local=start_local, end_local=end_local)
+
+    monkeypatch.setattr(f"{EVENING}.average_buy_price_between", average, raising=False)
+    monkeypatch.setattr(
+        f"{EVENING}.EveningSellStrategy._compute_base_evaluation",
+        AsyncMock(return_value=_sell_request(1.0)),
+    )
+
+    await async_run_evening_sell(hass, entry_id="entry-1", margin=1.0)
+
+    assert bounds == {
+        "start": datetime(2026, 2, 24, 18, tzinfo=_NOW.tzinfo),
+        "end": datetime(2026, 2, 24, 22, tzinfo=_NOW.tzinfo),
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("sell_price", "should_sell"),
+    [(120.0, False), (119.0, False), (121.0, True)],
+)
+async def test_running_from_grid_gate_requires_sell_price_above_120_percent(
+    monkeypatch: pytest.MonkeyPatch, sell_price: float, should_sell: bool
+) -> None:
+    config = _base_config()
+    config[CONF_BUY_PRICE_SENSOR] = "sensor.buy_price"
+    hass = _setup_hass(
+        config, _base_states(), windows=_windows(primary_price=sell_price)
+    )
+    _activate_running_from_grid(hass)
+    outcomes: list = []
+    _patch_common(monkeypatch, outcomes)
+    monkeypatch.setattr(f"{EVENING}.dt_util.as_local", lambda _dt: _NOW)
+    monkeypatch.setattr(
+        f"{EVENING}.get_buy_price_payload",
+        lambda *args, **kwargs: _future_buy_prices(dict.fromkeys(range(18, 22), 100.0)),
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.EveningSellStrategy._compute_base_evaluation",
+        AsyncMock(return_value=_sell_request(1.0)),
+    )
+
+    await async_run_evening_sell(hass, entry_id="entry-1", margin=1.0)
+
+    assert (outcomes[-1].action_type == "sell") is should_sell
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "payload", [[], _future_buy_prices({18: 100.0, 19: 100.0, 21: 100.0})]
+)
+async def test_running_from_grid_gate_fails_closed_for_missing_or_incomplete_hours(
+    monkeypatch: pytest.MonkeyPatch, payload: list[dict[str, object]]
+) -> None:
+    config = _base_config()
+    config[CONF_BUY_PRICE_SENSOR] = "sensor.buy_price"
+    hass = _setup_hass(config, _base_states())
+    _activate_running_from_grid(hass)
+    outcomes: list = []
+    _patch_common(monkeypatch, outcomes)
+    monkeypatch.setattr(f"{EVENING}.dt_util.as_local", lambda _dt: _NOW)
+    monkeypatch.setattr(
+        f"{EVENING}.get_buy_price_payload", lambda *args, **kwargs: payload
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.EveningSellStrategy._compute_base_evaluation",
+        AsyncMock(return_value=_sell_request(1.0)),
+    )
+
+    await async_run_evening_sell(hass, entry_id="entry-1", margin=1.0)
+
+    assert outcomes[-1].action_type == "no_action"
+
+
+@pytest.mark.asyncio
+async def test_evening_sell_without_running_from_grid_keeps_existing_price_flow(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    hass = _setup_hass(_base_config(), _base_states())
+    outcomes: list = []
+    _patch_common(monkeypatch, outcomes)
+    monkeypatch.setattr(
+        f"{EVENING}.EveningSellStrategy._compute_base_evaluation",
+        AsyncMock(return_value=_sell_request(1.0)),
+    )
+
+    await async_run_evening_sell(hass, entry_id="entry-1", margin=1.0)
+
+    assert outcomes[-1].action_type == "sell"
+
+
+@pytest.mark.asyncio
+async def test_manual_evening_sell_outside_selected_clock_time_uses_selected_window_context(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = _base_config()
+    config[CONF_BUY_PRICE_SENSOR] = "sensor.buy_price"
+    hass = _setup_hass(config, _base_states())
+    _activate_running_from_grid(hass)
+    plan = hass.data[DOMAIN]["entry-1"]["charge_completion_plans"]["morning"]
+    plan["window_start"] = _NOW.replace(hour=0).isoformat()
+    outcomes: list = []
+    _patch_common(monkeypatch, outcomes)
+    outside_window_now = _NOW.replace(hour=9)
+    monkeypatch.setattr(f"{EVENING}.dt_util.as_local", lambda _dt: outside_window_now)
+    selected_bounds: dict[str, datetime] = {}
+    original_average = __import__(
+        "custom_components.energy_optimizer.calculations.price_windows",
+        fromlist=["average_buy_price_between"],
+    ).average_buy_price_between
+
+    def average(prices, *, start_local, end_local):
+        selected_bounds.update(start=start_local, end=end_local)
+        return original_average(prices, start_local=start_local, end_local=end_local)
+
+    monkeypatch.setattr(f"{EVENING}.average_buy_price_between", average)
+    monkeypatch.setattr(
+        f"{EVENING}.get_buy_price_payload",
+        lambda *args, **kwargs: _future_buy_prices(dict.fromkeys(range(18, 22), 100.0)),
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.EveningSellStrategy._compute_base_evaluation",
+        AsyncMock(return_value=_sell_request(1.0)),
+    )
+
+    await async_run_evening_sell(hass, entry_id="entry-1", margin=1.0)
+
+    assert outcomes[-1].action_type == "sell"
+    assert selected_bounds["start"] == datetime(2026, 2, 24, 18, tzinfo=_NOW.tzinfo)
