@@ -396,6 +396,53 @@ class EveningSellStrategy(BaseSellStrategy):
             },
         )
 
+    def _running_from_grid_sell_price_is_allowed(self) -> bool:
+        prices = get_buy_price_payload(
+            self.hass,
+            self.config,
+            entry_id=self.entry.entry_id,
+        )
+        average_future_buy_price = (
+            average_buy_price_between(
+                prices,
+                start_local=self._current_window.end,
+                end_local=datetime.combine(
+                    self._current_window.end.date(),
+                    time(22),
+                    tzinfo=self._current_window.end.tzinfo,
+                ),
+            )
+            if prices
+            else None
+        )
+        return (
+            average_future_buy_price is not None
+            and self.price
+            > average_future_buy_price * ARBITRAGE_BUY_WINDOW_PRICE_MULTIPLIER
+        )
+
+    async def _handle_running_from_grid_gate_failure(
+        self,
+    ) -> DecisionOutcome | SellRequest:
+        reason = "Evening sell price does not exceed 120% of future buy price"
+        if self._is_sell_active():
+            return await self._stop_active_sell(reason=reason)
+        return build_no_action_outcome(
+            scenario=self.scenario_name,
+            summary="No evening peak sell action",
+            reason=reason,
+            current_soc=self.current_soc,
+            reserve_kwh=0.0,
+            required_kwh=0.0,
+            pv_forecast_kwh=0.0,
+            details_extra={
+                "window": self._current_window_label,
+                "window_hour": self._current_window_hour,
+                "window_source": str(self._current_window.source),
+                "evening_price": round(self.price, 2),
+            },
+        )
+
     async def _evaluate_sell(self) -> DecisionOutcome | SellRequest:
         self._resolve_window_context()
         if self.windows.evening_sell.primary.is_fallback:
@@ -412,47 +459,8 @@ class EveningSellStrategy(BaseSellStrategy):
 
         now = dt_util.as_local(dt_util.utcnow())
         if is_running_from_grid_active(self.hass, self.entry, now):
-            prices = get_buy_price_payload(
-                self.hass,
-                self.config,
-                entry_id=self.entry.entry_id,
-            )
-            average_future_buy_price = (
-                average_buy_price_between(
-                    prices,
-                    start_local=self._current_window.end,
-                    end_local=datetime.combine(
-                        self._current_window.end.date(),
-                        time(22),
-                        tzinfo=self._current_window.end.tzinfo,
-                    ),
-                )
-                if prices
-                else None
-            )
-            if (
-                average_future_buy_price is None
-                or self.price
-                <= average_future_buy_price * ARBITRAGE_BUY_WINDOW_PRICE_MULTIPLIER
-            ):
-                reason = "Evening sell price does not exceed 120% of future buy price"
-                if self._is_sell_active():
-                    return await self._stop_active_sell(reason=reason)
-                return build_no_action_outcome(
-                    scenario=self.scenario_name,
-                    summary="No evening peak sell action",
-                    reason=reason,
-                    current_soc=self.current_soc,
-                    reserve_kwh=0.0,
-                    required_kwh=0.0,
-                    pv_forecast_kwh=0.0,
-                    details_extra={
-                        "window": self._current_window_label,
-                        "window_hour": self._current_window_hour,
-                        "window_source": str(self._current_window.source),
-                        "evening_price": round(self.price, 2),
-                    },
-                )
+            if not self._running_from_grid_sell_price_is_allowed():
+                return await self._handle_running_from_grid_gate_failure()
 
         evaluation = await self._compute_base_evaluation()
 

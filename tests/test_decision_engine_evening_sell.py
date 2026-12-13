@@ -1802,6 +1802,46 @@ async def test_running_from_grid_gate_fails_closed_for_missing_or_incomplete_hou
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "average", [float("nan"), float("inf")], ids=["nan", "infinity"]
+)
+async def test_running_from_grid_gate_fails_closed_for_non_finite_future_average(
+    monkeypatch: pytest.MonkeyPatch, average: float
+) -> None:
+    config = _base_config()
+    config[CONF_BUY_PRICE_SENSOR] = "sensor.buy_price"
+    hass = _setup_hass(config, _base_states())
+    _activate_running_from_grid(hass)
+    outcomes: list = []
+    _patch_common(monkeypatch, outcomes)
+    monkeypatch.setattr(f"{EVENING}.dt_util.as_local", lambda _dt: _NOW)
+    monkeypatch.setattr(
+        f"{EVENING}.get_buy_price_payload",
+        lambda *args, **kwargs: _future_buy_prices(dict.fromkeys(range(18, 22), 100.0)),
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.average_buy_price_between", lambda *args, **kwargs: average
+    )
+    inverter_writes = [AsyncMock() for _ in range(3)]
+    for name, write in zip(
+        ("set_work_mode", "set_program_soc", "set_export_power"),
+        inverter_writes,
+        strict=True,
+    ):
+        monkeypatch.setattr(f"{SELL_BASE}.{name}", write)
+    monkeypatch.setattr(
+        f"{EVENING}.EveningSellStrategy._compute_base_evaluation",
+        AsyncMock(return_value=_sell_request(1.0)),
+    )
+
+    await async_run_evening_sell(hass, entry_id="entry-1", margin=1.0)
+
+    assert outcomes[-1].action_type == "no_action"
+    for write in inverter_writes:
+        write.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_evening_sell_without_running_from_grid_keeps_existing_price_flow(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
