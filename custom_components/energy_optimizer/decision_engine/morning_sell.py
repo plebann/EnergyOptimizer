@@ -985,6 +985,12 @@ class MorningSellStrategy(BaseSellStrategy):
         return SellRequest(
             surplus_kwh=selected_surplus_kwh,
             required_kwh=required_kwh,
+            daily_pv_generation_kwh=(
+                sell_and_base_pv_forecast.aggregate_kwh
+                if sell_and_base_pv_forecast is not None
+                and sell_and_base_pv_forecast.aggregate_kwh is not None
+                else 0.0
+            ),
             build_outcome_fn=_make_outcome,
             build_no_action_fn=_make_no_action,
             sell_window_consumption_kwh=hourly_demand_kwh,

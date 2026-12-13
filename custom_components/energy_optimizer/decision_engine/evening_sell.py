@@ -21,6 +21,8 @@ from ..const import (
     ARBITRAGE_BUY_WINDOW_PRICE_MULTIPLIER,
     CONF_BUY_PRICE_SENSOR,
     CONF_MAX_EXPORT_POWER,
+    CONF_PV_FORECAST_REMAINING,
+    CONF_PV_PRODUCTION_SENSOR,
     DEFAULT_MAX_EXPORT_POWER,
     DOMAIN,
 )
@@ -33,14 +35,14 @@ from ..decision_engine.common import (
     get_required_prog5_soc_state,
     resolve_entry,
 )
-from ..helpers import get_buy_price_payload
+from ..helpers import get_buy_price_payload, get_float_state_info
 from ..market_windows import MarketWindowResolver, ResolvedMarketWindow
 from ..service_handlers.sell_restore import async_handle_sell_restore
 from ..utils.decision_dump import active_decision_audit
 from ..utils.forecast import get_heat_pump_forecast_window, get_pv_forecast_window
 from ..utils.logging import DecisionOutcome
 from ..utils.time_window import build_hour_window
-from .sell_base import BaseSellStrategy, SellRequest
+from .sell_base import BaseSellStrategy, SellRequest, usable_kwh_reading
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -143,6 +145,19 @@ class EveningSellStrategy(BaseSellStrategy):
             or DEFAULT_MAX_EXPORT_POWER
         )
         return max(max_export_power / 1000.0, 0.0)
+
+    def _daily_pv_generation_kwh(self) -> float:
+        """Return valid actual-production plus remaining-forecast energy."""
+        total = 0.0
+        for config_key in (CONF_PV_PRODUCTION_SENSOR, CONF_PV_FORECAST_REMAINING):
+            entity_id = self.config.get(config_key)
+            if not entity_id:
+                continue
+            value, _, error = get_float_state_info(self.hass, str(entity_id))
+            usable_value = usable_kwh_reading(value, error)
+            if usable_value is not None:
+                total += usable_value
+        return total
 
     def _is_sell_active(self) -> bool:
         """Return whether an evening sell restore payload currently exists."""
@@ -384,6 +399,7 @@ class EveningSellStrategy(BaseSellStrategy):
             if isinstance(evaluation, SellRequest):
                 return replace(
                     evaluation,
+                    daily_pv_generation_kwh=self._daily_pv_generation_kwh(),
                     sell_window_consumption_kwh=(
                         await self._get_sell_window_consumption_kwh()
                     ),
@@ -412,6 +428,7 @@ class EveningSellStrategy(BaseSellStrategy):
         return SellRequest(
             surplus_kwh=allocated_surplus_kwh,
             required_kwh=evaluation.required_kwh,
+            daily_pv_generation_kwh=self._daily_pv_generation_kwh(),
             build_outcome_fn=evaluation.build_outcome_fn,
             build_no_action_fn=evaluation.build_no_action_fn,
             skip_restore=False,

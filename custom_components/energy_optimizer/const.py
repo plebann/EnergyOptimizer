@@ -51,6 +51,7 @@ CONF_PROG6_TIME_START_ENTITY = "prog6_time_start_entity"
 
 CONF_DAILY_LOAD_SENSOR = "daily_load_sensor"
 CONF_DAILY_LOSSES_SENSOR = "daily_losses_sensor"
+CONF_DAILY_GRID_EXPORT_SENSOR = "daily_grid_export_sensor"
 CONF_HIGH_TARIFF_START_HOUR_SENSOR = "high_tariff_start_hour_sensor"
 CONF_HIGH_TARIFF_END_HOUR_SENSOR = "high_tariff_end_hour_sensor"
 

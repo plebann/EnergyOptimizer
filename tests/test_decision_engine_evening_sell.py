@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import replace
 from datetime import UTC, datetime, time, timedelta
 from types import SimpleNamespace
@@ -19,12 +20,14 @@ from custom_components.energy_optimizer.const import (
     CONF_BATTERY_SOC_SENSOR,
     CONF_BATTERY_VOLTAGE,
     CONF_BUY_PRICE_SENSOR,
+    CONF_DAILY_GRID_EXPORT_SENSOR,
     CONF_EXPORT_POWER_ENTITY,
     CONF_MAX_DISCHARGE_POWER,
     CONF_MAX_EXPORT_POWER,
     CONF_MIN_ARBITRAGE_PRICE,
     CONF_MIN_SOC,
     CONF_PROG5_SOC_ENTITY,
+    CONF_PV_FORECAST_REMAINING,
     CONF_PV_PRODUCTION_SENSOR,
     CONF_TEST_MODE,
     CONF_WORK_MODE_ENTITY,
@@ -35,6 +38,7 @@ from custom_components.energy_optimizer.decision_engine.evening_sell import (
     async_run_evening_sell,
 )
 from custom_components.energy_optimizer.decision_engine.sell_base import SellRequest
+from custom_components.energy_optimizer.helpers import get_float_state_info
 from custom_components.energy_optimizer.market_windows import (
     LowTariff,
     MarketWindows,
@@ -287,6 +291,402 @@ def _sell_request(surplus_kwh: float) -> SellRequest:
             details={"surplus_kwh": surplus},
         ),
     )
+
+
+async def _run_evening_sell_with_daily_export(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    planned_surplus: float,
+    production: str | None,
+    remaining_forecast: str | None,
+    exported_today: str | None,
+    sell_hour_demand: float = 0.0,
+) -> tuple[dict[str, object], list, dict[str, AsyncMock], MagicMock]:
+    config = _base_config()
+    config[CONF_PV_FORECAST_REMAINING] = "sensor.pv_remaining"
+    if exported_today is not None:
+        config[CONF_DAILY_GRID_EXPORT_SENSOR] = "sensor.exported_today"
+    states = _base_states()
+    if remaining_forecast is not None:
+        states["sensor.pv_remaining"] = remaining_forecast
+    if production is None:
+        states.pop("sensor.pv_today", None)
+    else:
+        states["sensor.pv_today"] = production
+    if exported_today is not None:
+        states["sensor.exported_today"] = exported_today
+    hass = _setup_hass(config, states)
+    outcomes: list = []
+    _patch_common(monkeypatch, outcomes)
+    if sell_hour_demand:
+        monkeypatch.setattr(
+            f"{EVENING}.build_hourly_usage_array",
+            lambda config, get_state, daily_load_fallback=None: [
+                sell_hour_demand if hour == 17 else 0.0 for hour in range(24)
+            ],
+        )
+    setters = {
+        name: AsyncMock()
+        for name in (
+            "set_work_mode",
+            "set_program_soc",
+            "set_export_power",
+            "set_discharge_current",
+        )
+    }
+    for name, setter in setters.items():
+        monkeypatch.setattr(f"{SELL_BASE}.{name}", setter)
+
+    async def _compute_base(self):
+        return _sell_request(planned_surplus)
+
+    monkeypatch.setattr(
+        f"{EVENING}.EveningSellStrategy._compute_base_evaluation", _compute_base
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.get_heat_pump_forecast_window",
+        AsyncMock(return_value=(0.0, {})),
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.calculate_losses", lambda *_args, **_kwargs: (0.0, 0.0)
+    )
+    await async_run_evening_sell(hass, entry_id="entry-1", margin=1.0)
+    return config, outcomes, setters, hass
+
+
+@pytest.mark.asyncio
+async def test_evening_sell_caps_by_production_plus_remaining_forecast_minus_export(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, outcomes, _, _ = await _run_evening_sell_with_daily_export(
+        monkeypatch,
+        planned_surplus=10.0,
+        production="6",
+        remaining_forecast="5",
+        exported_today="3",
+    )
+
+    valid_meter_outcome = outcomes[-1]
+    assert valid_meter_outcome.details["executable_export_ac_kwh"] == pytest.approx(8.0)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("production", "remaining_forecast", "expected_remaining_budget"),
+    [
+        (None, "5", 5.0),
+        ("unknown", "5", 5.0),
+        ("invalid", "5", 5.0),
+        ("-1", "5", 5.0),
+        ("NaN", "5", 5.0),
+        ("inf", "5", 5.0),
+        ("6", None, 6.0),
+        ("6", "unknown", 6.0),
+        ("6", "invalid", 6.0),
+        ("6", "-1", 6.0),
+        ("6", "NaN", 6.0),
+        ("6", "inf", 6.0),
+    ],
+)
+async def test_evening_sell_missing_pv_budget_terms_count_as_zero(
+    monkeypatch: pytest.MonkeyPatch,
+    production: str | None,
+    remaining_forecast: str | None,
+    expected_remaining_budget: float,
+) -> None:
+    _, outcomes, _, _ = await _run_evening_sell_with_daily_export(
+        monkeypatch,
+        planned_surplus=10.0,
+        production=production,
+        remaining_forecast=remaining_forecast,
+        exported_today="0",
+    )
+
+    invalid_pv_term_outcome = outcomes[-1]
+    assert invalid_pv_term_outcome.details["executable_export_ac_kwh"] == pytest.approx(
+        expected_remaining_budget
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "exported_today",
+    [None, "unknown", "unavailable", "invalid", "-1", "NaN", "inf"],
+)
+async def test_evening_sell_unusable_daily_export_keeps_legacy_pv_clamp(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    exported_today: str | None,
+) -> None:
+    logging.getLogger("unrelated").warning("noise")
+    _, outcomes, _, _ = await _run_evening_sell_with_daily_export(
+        monkeypatch,
+        planned_surplus=10.0,
+        production="6",
+        remaining_forecast="5",
+        exported_today=exported_today,
+    )
+
+    unusable_meter_outcome = outcomes[-1]
+    assert unusable_meter_outcome.details["executable_export_ac_kwh"] == pytest.approx(
+        6.0
+    )  # legacy actual-production clamp
+    if exported_today is None:
+        assert not [
+            record
+            for record in caplog.records
+            if record.name == SELL_BASE and record.levelname == "WARNING"
+        ]
+    else:
+        warnings = [
+            record
+            for record in caplog.records
+            if record.name == SELL_BASE and record.levelname == "WARNING"
+        ]
+        assert len(warnings) == 1
+        assert "sensor.exported_today" in warnings[0].getMessage()
+
+
+@pytest.mark.asyncio
+async def test_evening_sell_stored_none_meter_is_unconfigured_without_warning(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    config = _base_config()
+    config[CONF_DAILY_GRID_EXPORT_SENSOR] = None
+    config[CONF_PV_FORECAST_REMAINING] = "sensor.pv_remaining"
+    states = {**_base_states(), "sensor.pv_remaining": "5"}
+    hass = _setup_hass(config, states)
+    outcomes: list = []
+    _patch_common(monkeypatch, outcomes)
+
+    async def _compute_base(self):
+        return _sell_request(10.0)
+
+    monkeypatch.setattr(
+        f"{EVENING}.EveningSellStrategy._compute_base_evaluation", _compute_base
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.get_heat_pump_forecast_window",
+        AsyncMock(return_value=(0.0, {})),
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.calculate_losses", lambda *_args, **_kwargs: (0.0, 0.0)
+    )
+
+    await async_run_evening_sell(hass, entry_id="entry-1", margin=1.0)
+
+    assert outcomes[-1].details["executable_export_ac_kwh"] == pytest.approx(8.0)
+    assert not [
+        record
+        for record in caplog.records
+        if record.name == SELL_BASE and record.levelname == "WARNING"
+    ]
+
+
+@pytest.mark.asyncio
+async def test_evening_sell_zero_daily_export_budget_writes_no_inverter_settings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, outcomes, setters, _ = await _run_evening_sell_with_daily_export(
+        monkeypatch,
+        planned_surplus=10.0,
+        production="6",
+        remaining_forecast="5",
+        exported_today="11",
+        sell_hour_demand=1.0,
+    )
+
+    assert outcomes[-1].action_type == "no_action"
+    assert outcomes[-1].reason == (
+        "Daily Export Budget exhausted: 11.000 kWh of PV energy today, "
+        "11.000 kWh already exported"
+    )
+    assert outcomes[-1].details["daily_export_cap_applied"] is True
+    assert outcomes[-1].details["daily_pv_remaining_budget_kwh"] == 0.0
+    assert setters["set_work_mode"].await_count == 0
+    assert setters["set_program_soc"].await_count == 0
+    assert setters["set_export_power"].await_count == 0
+    assert setters["set_discharge_current"].await_count == 0
+
+
+@pytest.mark.asyncio
+async def test_sell_reloads_daily_export_value_each_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, outcomes, _, hass = await _run_evening_sell_with_daily_export(
+        monkeypatch,
+        planned_surplus=10.0,
+        production="6",
+        remaining_forecast="5",
+        exported_today="3",
+    )
+    first_run = outcomes[-1]
+    updated_states = {
+        **_base_states(),
+        "sensor.pv_today": "6",
+        "sensor.pv_remaining": "5",
+        "sensor.exported_today": "7",
+    }
+    hass.states.get.side_effect = lambda entity_id: (
+        _state(updated_states[entity_id]) if entity_id in updated_states else None
+    )
+
+    await async_run_evening_sell(hass, entry_id="entry-1", margin=1.0)
+
+    second_run = outcomes[-1]
+    assert first_run.details["executable_export_ac_kwh"] == pytest.approx(8.0)
+    assert second_run.details["executable_export_ac_kwh"] == pytest.approx(4.0)
+
+
+@pytest.mark.asyncio
+async def test_evening_sell_ab_windows_apply_the_daily_export_budget_with_a_fresh_meter_reading(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = _base_config()
+    config.update(
+        {
+            CONF_MAX_EXPORT_POWER: 9000,
+            CONF_DAILY_GRID_EXPORT_SENSOR: "sensor.exported_today",
+            CONF_PV_FORECAST_REMAINING: "sensor.pv_remaining",
+        }
+    )
+    states = {
+        **_base_states(),
+        "sensor.pv_today": "6",
+        "sensor.pv_remaining": "5",
+        "sensor.exported_today": "3",
+    }
+    hass = _setup_hass(
+        config,
+        states,
+        windows=_windows(
+            primary_hour=18,
+            secondary_hour=19,
+            secondary_price=600.0,
+            tomorrow_morning_price=500.0,
+        ),
+    )
+    outcomes: list = []
+    _patch_common(monkeypatch, outcomes)
+    setters = {
+        name: AsyncMock()
+        for name in (
+            "set_work_mode",
+            "set_program_soc",
+            "set_export_power",
+            "set_discharge_current",
+        )
+    }
+    for name, setter in setters.items():
+        monkeypatch.setattr(f"{SELL_BASE}.{name}", setter)
+
+    async def _compute_base(self):
+        return _sell_request(12.0 if self._is_primary else 3.0)
+
+    monkeypatch.setattr(
+        f"{EVENING}.EveningSellStrategy._compute_base_evaluation", _compute_base
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.get_heat_pump_forecast_window",
+        AsyncMock(return_value=(0.0, {})),
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.calculate_losses", lambda *_args, **_kwargs: (0.0, 0.0)
+    )
+
+    await async_run_evening_sell(
+        hass, entry_id="entry-1", margin=1.0, is_primary=True, is_first=True
+    )
+    states["sensor.exported_today"] = "11"
+    await async_run_evening_sell(
+        hass, entry_id="entry-1", margin=1.0, is_primary=False, is_first=False
+    )
+
+    first, second = outcomes[-2:]
+    assert first.details["executable_export_ac_kwh"] == 8.0
+    assert first.details["daily_export_cap_reduced"] is True
+    assert second.action_type == "no_action"
+    assert second.reason == (
+        "Daily Export Budget exhausted: 11.000 kWh of PV energy today, "
+        "11.000 kWh already exported"
+    )
+    assert second.details["daily_pv_remaining_budget_kwh"] == 0.0
+    assert setters["set_work_mode"].await_count == 1
+    assert setters["set_program_soc"].await_count == 1
+    assert setters["set_export_power"].await_count == 1
+    assert setters["set_discharge_current"].await_count == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    (
+        "production",
+        "remaining_forecast",
+        "exported_today",
+        "expected_exported",
+        "expected_budget",
+    ),
+    [
+        ("1.1", "2.2", "0", 0.0, 3.3),
+        ("1.1", "2.2", "0.30000000000000004", 0.3, 3.0),
+    ],
+)
+async def test_evening_sell_rounds_daily_export_diagnostics(
+    monkeypatch: pytest.MonkeyPatch,
+    production: str,
+    remaining_forecast: str,
+    exported_today: str,
+    expected_exported: float,
+    expected_budget: float,
+) -> None:
+    _, outcomes, _, _ = await _run_evening_sell_with_daily_export(
+        monkeypatch,
+        planned_surplus=10.0,
+        production=production,
+        remaining_forecast=remaining_forecast,
+        exported_today=exported_today,
+    )
+
+    assert outcomes[-1].details["daily_pv_generation_kwh"] == 3.3
+    assert outcomes[-1].details["daily_grid_exported_today_kwh"] == expected_exported
+    assert outcomes[-1].details["daily_pv_remaining_budget_kwh"] == expected_budget
+
+
+@pytest.mark.asyncio
+async def test_evening_sell_unconfigured_pv_terms_do_not_read_none(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = _base_config()
+    config.pop(CONF_PV_PRODUCTION_SENSOR)
+    config.pop(CONF_DAILY_GRID_EXPORT_SENSOR, None)
+    config.pop(CONF_PV_FORECAST_REMAINING, None)
+    hass = _setup_hass(config, _base_states())
+    outcomes: list = []
+    _patch_common(monkeypatch, outcomes)
+    read_entities: list[str | None] = []
+
+    def _spy(hass, entity_id):
+        read_entities.append(entity_id)
+        return get_float_state_info(hass, entity_id)
+
+    monkeypatch.setattr(f"{EVENING}.get_float_state_info", _spy)
+
+    async def _compute_base(self):
+        return _sell_request(1.0)
+
+    monkeypatch.setattr(
+        f"{EVENING}.EveningSellStrategy._compute_base_evaluation", _compute_base
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.get_heat_pump_forecast_window",
+        AsyncMock(return_value=(0.0, {})),
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.calculate_losses", lambda *_args, **_kwargs: (0.0, 0.0)
+    )
+    await async_run_evening_sell(hass, entry_id="entry-1", margin=1.0)
+
+    assert None not in read_entities
 
 
 @pytest.mark.asyncio
