@@ -198,6 +198,66 @@ async def test_morning_completion_scheduled_when_target_is_already_present(
 
 
 @pytest.mark.asyncio
+async def test_morning_rollback_restores_empty_target_running_from_grid_plan(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Rolling back a new baseline keeps a previous marked empty plan intact."""
+    entry = _entry({})
+    hass = _hass({})
+    start = datetime(2026, 8, 24, 2, 30, tzinfo=dt_util.UTC)
+    end = start + timedelta(hours=3)
+    previous_plan = {
+        "charge_type": "morning",
+        "complete_at": end.isoformat(),
+        "window_start": start.isoformat(),
+        "window_end": end.isoformat(),
+        "window_source": "previous-window",
+        "programs": [],
+        "running_from_grid": True,
+        "charge_current_released": True,
+    }
+    store = _Store(previous_plan.copy())
+    strategy = MorningChargeStrategy(hass, entry_id=entry.entry_id, margin=None)
+    strategy.entry = entry
+    strategy.config = entry.data
+    strategy.windows = default_market_windows(start)
+    strategy._resolve_completion_window = MagicMock(
+        return_value=(start + timedelta(days=1), end + timedelta(days=1))
+    )
+    monkeypatch.setattr(charge_completion, "_store", lambda *_args: store)
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.decision_engine.morning_charge.async_load_charge_completion_plan",
+        AsyncMock(return_value=previous_plan),
+    )
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.decision_engine.morning_charge.async_schedule_charge_completion",
+        charge_completion.async_schedule_charge_completion,
+    )
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.decision_engine.morning_charge.async_clear_charge_completion",
+        charge_completion.async_clear_charge_completion,
+    )
+    monkeypatch.setattr(
+        charge_completion,
+        "async_track_point_in_time",
+        lambda *_args: lambda: None,
+    )
+
+    await strategy._persist_baselines([])
+    await strategy._rollback_temporary_program_soc()
+
+    assert store.removed is False
+    assert store.saved is not None
+    assert store.saved["complete_at"] == end.isoformat()
+    assert store.saved["window_start"] == start.isoformat()
+    assert store.saved["window_end"] == end.isoformat()
+    assert store.saved["window_source"] == "previous-window"
+    assert store.saved["programs"] == []
+    assert store.saved["running_from_grid"] is True
+    assert store.saved["charge_current_released"] is True
+
+
+@pytest.mark.asyncio
 async def test_afternoon_schedules_completion_for_active_charge() -> None:
     """An active afternoon charge creates completion even without SOC change."""
     strategy = AfternoonChargeStrategy(MagicMock(), entry_id="entry-1", margin=None)
