@@ -1472,10 +1472,10 @@ async def test_evening_restore_respects_completion_checkpoint_ownership(
 
 
 @pytest.mark.asyncio
-async def test_execute_sell_leaves_a_held_program_to_the_charge_completion(
+async def test_updating_evening_restore_removes_legacy_skip_prog_soc(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A program held by Running From Grid is not restored by the sell (ADR 0005)."""
+    """Rebased Evening Sell records drop legacy SOC skipping but preserve the hold."""
     hass = MagicMock()
     hass.states.get.return_value = MagicMock(state="Zero Export to Load")
     hass.data = {
@@ -1486,6 +1486,7 @@ async def test_execute_sell_leaves_a_held_program_to_the_charge_completion(
                     "work_mode": "saved baseline",
                     "prog_soc_entity": "number.prog5_soc",
                     "prog_soc_value": 50.0,
+                    "skip_prog_soc": True,
                     "sell_window_end": "2026-02-27T17:00:00+00:00",
                     "restore_at": "2026-02-27T17:00:01+00:00",
                 },
@@ -1540,7 +1541,7 @@ async def test_execute_sell_leaves_a_held_program_to_the_charge_completion(
         )
     )
 
-    assert hass.data[DOMAIN]["entry-1"]["sell_restore"].get("skip_prog_soc") is not True
+    assert "skip_prog_soc" not in hass.data[DOMAIN]["entry-1"]["sell_restore"]
     assert hass.data[DOMAIN]["entry-1"]["sell_restore"]["work_mode"] == "saved baseline"
     assert hass.data[DOMAIN]["entry-1"]["sell_restore"]["sell_window_end"] == (
         "2026-02-27T18:00:00+00:00"
@@ -1670,6 +1671,55 @@ async def test_sell_restore_lock_serializes_checkpoint_update_with_restore_consu
     assert events == ["save_started", "save_finished", "restore_started", "removed"]
     assert storage["restore"] is None
     assert "sell_restore" not in hass.data[DOMAIN][entry.entry_id]
+
+
+@pytest.mark.asyncio
+async def test_expiry_restore_does_not_consume_session_advanced_while_waiting_for_lock(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An expiry queued for an old hour cannot consume an advanced session."""
+    old_end = datetime(2026, 3, 12, 18, tzinfo=UTC)
+    new_end = datetime(2026, 3, 12, 19, tzinfo=UTC)
+    restore_record = {
+        "sell_type": "evening",
+        "work_mode": "Zero Export to Load",
+        "prog_soc_entity": "number.prog5_soc",
+        "prog_soc_value": 65.0,
+        "sell_window_end": old_end.isoformat(),
+        "restore_at": "2026-03-12T19:00:01+00:00",
+    }
+    hass = MagicMock()
+    hass.data = {DOMAIN: {"entry-1": {"sell_restore": restore_record}}}
+    entry = MagicMock()
+    entry.entry_id = "entry-1"
+    entry.data = {"work_mode_entity": "select.work_mode"}
+    restore = AsyncMock(return_value=True)
+    monkeypatch.setattr(sell_restore, "_async_handle_sell_restore_locked", restore)
+    monkeypatch.setattr(
+        sell_restore.dt_util,
+        "now",
+        lambda: datetime(2026, 3, 12, 19, 0, 2, tzinfo=UTC),
+    )
+    lock = charge_completion.morning_charge_lock(hass, entry)
+    await lock.acquire()
+
+    queued_restore = asyncio.create_task(
+        async_handle_sell_restore(
+            hass,
+            entry,
+            "evening",
+            expected_sell_window_end=old_end,
+        )
+    )
+    await asyncio.sleep(0)
+    restore_record["sell_window_end"] = new_end.isoformat()
+    lock.release()
+
+    restored = await queued_restore
+
+    assert restored is False
+    restore.assert_not_awaited()
+    assert hass.data[DOMAIN][entry.entry_id]["sell_restore"] is restore_record
 
 
 @pytest.mark.asyncio

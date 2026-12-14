@@ -1937,6 +1937,40 @@ async def test_running_from_grid_gate_fails_closed_for_non_finite_future_average
 
 
 @pytest.mark.asyncio
+async def test_manual_mid_session_running_from_grid_rejection_preserves_active_sell_hour(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = _base_config()
+    config[CONF_BUY_PRICE_SENSOR] = "sensor.buy_price"
+    hass = _setup_hass(config, _base_states(), windows=_windows(primary_price=100.0))
+    monkeypatch.setattr(f"{EVENING}.is_running_from_grid_active", lambda *_: True)
+    _activate_evening_sell_until(hass, sell_window_end=_NOW.replace(hour=18))
+    outcomes: list = []
+    _patch_common(monkeypatch, outcomes)
+    restore = AsyncMock()
+    monkeypatch.setattr(f"{EVENING}.async_handle_sell_restore", restore)
+    monkeypatch.setattr(
+        f"{EVENING}.dt_util.utcnow",
+        lambda: datetime(2026, 2, 24, 16, 30, tzinfo=UTC),
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.dt_util.as_local", lambda _dt: _NOW.replace(hour=17, minute=30)
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.get_buy_price_payload",
+        lambda *args, **kwargs: _future_buy_prices(dict.fromkeys(range(18, 22), 100.0)),
+    )
+    monkeypatch.setattr(
+        f"{EVENING}.average_buy_price_between", lambda *args, **kwargs: 150.0
+    )
+
+    await async_run_evening_sell(hass, entry_id="entry-1", margin=1.0)
+
+    assert outcomes[-1].action_type == "no_action"
+    restore.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_evening_sell_without_running_from_grid_keeps_existing_price_flow(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -2107,7 +2141,10 @@ async def test_rejected_adjacent_primary_window_restores_expired_sell_session(
 
     assert outcomes[-1].action_type == "sell_restore"
     restore.assert_awaited_once_with(
-        hass, hass.config_entries.async_get_entry.return_value, "evening"
+        hass,
+        hass.config_entries.async_get_entry.return_value,
+        "evening",
+        expected_sell_window_end=_NOW.replace(hour=18),
     )
 
 

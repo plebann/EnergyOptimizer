@@ -185,30 +185,30 @@ class EveningSellStrategy(BaseSellStrategy):
         restore = entry_data.get("sell_restore")
         return isinstance(restore, dict) and restore.get("sell_type") == self.sell_type
 
-    def _active_sell_hour_has_ended(self) -> bool:
-        """Return whether the executing sell hour in the active restore has ended."""
+    def _active_sell_window_end(self) -> datetime | None:
+        """Return the active sell's executing-hour end, if one is recorded."""
         entry_data = self.hass.data.get(DOMAIN, {}).get(self.entry.entry_id)
         if not isinstance(entry_data, dict):
-            return False
+            return None
         restore = entry_data.get("sell_restore")
         if not isinstance(restore, dict) or restore.get("sell_type") != self.sell_type:
-            return False
+            return None
         sell_window_end_raw = restore.get("sell_window_end")
-        sell_window_end = (
+        return (
             dt_util.parse_datetime(str(sell_window_end_raw))
             if sell_window_end_raw
             else None
         )
-        if sell_window_end is None:
-            return False
-        now = dt_util.as_local(dt_util.utcnow())
-        return dt_util.as_utc(now) >= dt_util.as_utc(sell_window_end)
 
     async def _stop_expired_active_sell(self, *, reason: str) -> DecisionOutcome | None:
         """Restore an active sell only after its executing hour has ended."""
-        if not self._active_sell_hour_has_ended():
+        expected_end = self._active_sell_window_end()
+        now = dt_util.as_local(dt_util.utcnow())
+        if expected_end is None or dt_util.as_utc(now) < dt_util.as_utc(expected_end):
             return None
-        return await self._stop_active_sell(reason=reason)
+        return await self._stop_active_sell(
+            reason=reason, expected_sell_window_end=expected_end
+        )
 
     async def _restore_expired_sell_or_return(
         self, outcome: DecisionOutcome, *, reason: str | None = None
@@ -228,9 +228,21 @@ class EveningSellStrategy(BaseSellStrategy):
             reason="Evening sell declined after the active sell hour ended"
         )
 
-    async def _stop_active_sell(self, *, reason: str) -> DecisionOutcome:
+    async def _stop_active_sell(
+        self,
+        *,
+        reason: str,
+        expected_sell_window_end: datetime | None = None,
+    ) -> DecisionOutcome | None:
         """Stop active evening sell immediately via the shared restore path."""
-        await async_handle_sell_restore(self.hass, self.entry, self.sell_type)
+        restored = await async_handle_sell_restore(
+            self.hass,
+            self.entry,
+            self.sell_type,
+            expected_sell_window_end=expected_sell_window_end,
+        )
+        if not restored:
+            return None
         details: dict[str, str | int | float] = {
             "window": self._current_window_label,
             "window_hour": self._current_window_hour,
@@ -493,9 +505,7 @@ class EveningSellStrategy(BaseSellStrategy):
         self,
     ) -> DecisionOutcome:
         reason = "Evening sell price does not exceed 120% of future buy price"
-        if self._is_sell_active():
-            return await self._stop_active_sell(reason=reason)
-        return build_no_action_outcome(
+        outcome = build_no_action_outcome(
             scenario=self.scenario_name,
             summary="No evening peak sell action",
             reason=reason,
@@ -510,6 +520,7 @@ class EveningSellStrategy(BaseSellStrategy):
                 "evening_price": round(self.price, 2),
             },
         )
+        return await self._restore_expired_sell_or_return(outcome, reason=reason)
 
     async def _evaluate_sell(self) -> DecisionOutcome | SellRequest:
         self._resolve_window_context()

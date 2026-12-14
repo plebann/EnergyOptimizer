@@ -44,17 +44,54 @@ async def async_handle_sell_restore(
     sell_type: str,
     *,
     only_if_due_at: datetime | None = None,
-) -> None:
+    expected_sell_window_end: datetime | None = None,
+) -> bool:
     """Restore inverter state after a sell window under the shared control lock."""
     async with morning_charge_lock(hass, entry):
+        if (
+            expected_sell_window_end is not None
+            and not await _sell_window_end_matches_and_is_due_locked(
+                hass, entry, sell_type, expected_sell_window_end
+            )
+        ):
+            return False
         if (
             only_if_due_at is not None
             and not await _sell_restore_checkpoint_is_due_locked(
                 hass, entry, sell_type, only_if_due_at
             )
         ):
-            return
-        await _async_handle_sell_restore_locked(hass, entry, sell_type)
+            return False
+        return await _async_handle_sell_restore_locked(hass, entry, sell_type)
+
+
+async def _sell_window_end_matches_and_is_due_locked(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    sell_type: str,
+    expected_end: datetime,
+) -> bool:
+    """Validate the captured session identity and expiry while holding the lock."""
+    entry_data = hass.data.setdefault(DOMAIN, {}).setdefault(entry.entry_id, {})
+    restore = entry_data.get("sell_restore")
+    if not isinstance(restore, dict):
+        store: Store[dict[str, Any]] = Store(
+            hass,
+            STORAGE_VERSION_SELL_RESTORE,
+            f"{STORAGE_KEY_SELL_RESTORE}.{entry.entry_id}",
+        )
+        restore = await store.async_load()
+        if isinstance(restore, dict):
+            entry_data["sell_restore"] = restore
+    if not isinstance(restore, dict) or restore.get("sell_type") != sell_type:
+        return False
+    raw_end = restore.get("sell_window_end")
+    current_end = dt_util.parse_datetime(str(raw_end)) if raw_end else None
+    if current_end is None or dt_util.as_utc(current_end) != dt_util.as_utc(
+        expected_end
+    ):
+        return False
+    return dt_util.as_utc(current_end) <= dt_util.as_utc(dt_util.now())
 
 
 async def _sell_restore_checkpoint_is_due_locked(

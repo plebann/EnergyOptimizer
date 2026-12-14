@@ -802,6 +802,7 @@ class BaseSellStrategy(MarketWindowReader, ABC):
                         and restore_at is not None
                     ):
                         updated_restore = dict(existing_restore)
+                        updated_restore.pop("skip_prog_soc", None)
                         if updated_restore.get("completion_owns_prog_soc"):
                             updated_restore["prog_soc_entity"] = self.prog_soc_entity
                             updated_restore["prog_soc_value"] = self.original_prog_soc
