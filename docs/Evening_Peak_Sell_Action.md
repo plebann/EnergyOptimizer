@@ -18,7 +18,7 @@ Logika działa niezależnie od kolejności czasowej okien (`A First` albo `B Fir
 
 Wszystkie okna są czytane z jednej migawki Market Window Resolvera na początku przebiegu:
 
-- **Okna sprzedaży `A`/`B`**: ranking okien sprzedaży z cen `sell_price_sensor` w godzinach 16:00–22:00 (sensor `evening_sell_window`). Bez cen przyjmowane jest okno 17:00 bez ceny.
+- **Okna sprzedaży `A`/`B`**: pełne godziny z cenami `sell_price_sensor` w lokalnym zakresie `[12:00, 22:00)`, z wykluczeniem każdej godziny nachodzącej na Day Buy Window (sensor `evening_sell_window`). Brak kandydatów oznacza brak okna sprzedaży; jeden kandydat jest oknem `A`, a przy co najmniej dwóch najwyższe ceny wyznaczają `A` i `B` w kolejności rankingu. Domyślne okno 17:00 może pozostać odniesieniem prognozy dla innych akcji, ale nie upoważnia do sprzedaży.
 - **Cena jutrzejszego poranka**: Primary Market Window jutrzejszego Morning Sell (`morning_sell_window_tomorrow`).
 - **Okienko Morning Charge**: Night Buy Window (`night_buy_next_window`), czyli plan nocy 22:00–06:00 identyfikowany datą poranka. Jego początek to start Morning Charge, a jego cena to cena odkupu nocnego.
 - **Jutrzejsze Day Buy Window** (`day_buy_next_window`): okno dziennego zakupu dnia, w którym kończy się Night Buy Window.
@@ -43,7 +43,7 @@ Weekendy i święta nie mają osobnej reguły: wynikają z wartości tych encji 
 
 ## Wyzwalacz
 
-- Godzina okna `A` i opcjonalnie okna `B` z rankingu okien sprzedaży; scheduler uruchamia akcję o pełnej godzinie każdego z nich.
+- Godzina okna `A` i opcjonalnie okna `B` z rankingu okien sprzedaży; scheduler uruchamia akcję o pełnej godzinie każdego z nich. Manualne wywołanie może nastąpić o dowolnej porze, ale wymaga niepustego rankingu tego dnia i nadal podlega zabezpieczeniom braku kandydata oraz Running From Grid. Używa ceny i horyzontu wybranego okna z istniejącego kontekstu manualnego, a nie godziny zegarowej wywołania.
 - Ręczne wywołanie przez serwis `energy_optimizer.evening_peak_sell`.
 
 ## Wejścia
@@ -72,6 +72,17 @@ Weekendy i święta nie mają osobnej reguły: wynikają z wartości tych encji 
 ## Reguły decyzji
 
 Reguły są stosowane osobno dla każdego okna `A`/`B`, z ceną tego okna.
+
+### 0. Wybór godzin i Running From Grid
+
+- Kandydatem jest każda pełna lokalna godzina w zakresie `[12:00, 22:00)` z dostępną ceną, o ile nie nachodzi na rozstrzygnięte Day Buy Window. Godziny 12:00–13:00 i 21:00–22:00 należą do zakresu; godzina zaczynająca się o 22:00 nie.
+- Brak kandydatów oznacza brak sprzedaży, jeden kandydat tworzy tylko okno `A`, a co najmniej dwa tworzą okna `A` i `B` jako dwie najwyższe ceny. Domyślne okno 17:00 nie jest autoryzacją sprzedaży.
+- Gdy dla bieżącego planu aktywne jest Running From Grid, dodatkowo obliczana jest średnia cena zakupu z aktualnych danych w zakresie od końca wybranego okna sprzedaży do 22:00. Sprzedaż jest dozwolona tylko, gdy `sell_price > average_future_buy_price * 1.2`. Równość, pusty zakres lub brak ceny którejkolwiek wymaganej godziny blokują tę sesję. Średnia nie jest zapisywana w planie i jest wyliczana ponownie dla każdej decyzji.
+- Ta bramka jest dodatkowym warunkiem dla Running From Grid; nie zmienia istniejących reguł arbitrażu, sprzedaży nadwyżki, rezerwy ani Safety SOC Floor.
+
+### Ciągłość sesji i przywracanie
+
+Przywrócenie ustawień falownika jest planowane na koniec każdego ciągłego bloku wybranych godzin sprzedaży. Nieprzylegające do siebie okna są oddzielnymi sesjami, więc ustawienia zostają przywrócone pomiędzy nimi. Odświeżenie rankingu nie przerywa już rozpoczętej jednogodzinnej sesji; po jej końcu sprzedaż jest kontynuowana tylko wtedy, gdy ranking po odświeżeniu zawiera przyległą wybraną godzinę. W przeciwnym razie wykonywane jest przywrócenie.
 
 ### 1. Warunek ceny jutrzejszego poranka
 
@@ -135,29 +146,35 @@ Bilans jest liczony w dwóch oknach: dziś od godziny po bieżącej do 24:00 ora
 ```mermaid
 graph TD
    A[Run evening peak sell window] --> B[Resolve window metadata]
-   B --> C{Price above tomorrow morning price}
-   C -->|no, first window| D[No action]
-   C -->|no, second window, sell active| E[Sell restore]
-   C -->|yes| F{Price above 1.2 x Night Buy price}
+   B --> C{Selected sell candidate exists}
+   C -->|no| D[No action]
+   C -->|yes| C1{Running From Grid active}
+   C1 -->|yes| C2{Sell price > 1.2 x future average buy price}
+   C2 -->|no or incomplete| D
+   C1 -->|no| E{Price above tomorrow morning price}
+   C2 -->|yes| E
+   E -->|no, first window| D
+   E -->|no, second window, sell active| F[Sell restore]
+   E -->|yes| G{Price above 1.2 x Night Buy price}
 
-   F -->|yes| G[Search arbitrage hour from low tariff start to Morning Charge start]
-   G -->|found| H[Reserve to arbitrage hour]
-   G -->|not found| I[Reserve to Morning Charge start]
+   G -->|yes| H[Search arbitrage hour from low tariff start to Morning Charge start]
+   H -->|found| I[Reserve to arbitrage hour]
+   H -->|not found| J[Reserve to Morning Charge start]
 
-   F -->|no| J{PV sufficiency tomorrow}
-   J -->|yes| K[Reserve to PV sufficiency hour]
-   J -->|no| L{Price above 1.2 x Day Buy price}
-   L -->|yes| M[Reserve to Day Buy start]
-   L -->|no| D
+   G -->|no| K{PV sufficiency tomorrow}
+   K -->|yes| L[Reserve to PV sufficiency hour]
+   K -->|no| M{Price above 1.2 x Day Buy price}
+   M -->|yes| N[Reserve to Day Buy start]
+   M -->|no| D
 
-   H --> N[Compute surplus above reserve]
-   I --> N
-   K --> N
-   M --> N
-   N --> O[Apply A/B window order rules]
-   O --> P[Apply Daily Export Budget or legacy production clamp, then inverter limits]
-   P --> Q[No action when target SOC is below min_soc or not below current SOC]
-   P --> R[Persist restore and write inverter settings]
+    I --> O[Compute surplus above reserve]
+    J --> O
+    L --> O
+    N --> O
+    O --> P[Apply A/B window order rules]
+    P --> Q[Apply Daily Export Budget or legacy production clamp, then inverter limits]
+    Q --> R[No action when target SOC is below min_soc or not below current SOC]
+    Q --> S[Persist restore and write inverter settings]
 ```
 
 ## Wykonanie sprzedaży
@@ -196,12 +213,12 @@ graph TD
 - Ustawienie trybu pracy falownika na `Export First`
 - Ustawienie docelowego SOC programu 5
 - Ustawienie limitu mocy eksportu dla wyliczonej ilości energii w danym oknie
-- Zapis danych do przywrócenia ustawień po sprzedaży
+- Zapis danych do przywrócenia ustawień po zakończeniu ciągłej sesji sprzedaży
 - Jeśli program sprzedaży jest objęty oczekującym planem zakończenia ładowania
   (Running From Grid, ADR 0005), dane przywrócenia dostają `skip_prog_soc` i
   `sell_restore` nie zapisuje SOC tego programu — zostaje on na celu sprzedaży
   do zakończenia ładowania, które ustawia Normal SOC Target
-- Wywołanie `sell_restore`, gdy drugie okno kończy aktywną sprzedaż
+- Wywołanie `sell_restore` na końcu sesji, również pomiędzy nieprzylegającymi oknami
 - Przy błędzie zapisu do falownika wycofanie zmian i wynik `sell_failed`
 - W trybie testowym (`test_mode`) zapisy do falownika są pomijane
 

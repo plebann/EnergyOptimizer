@@ -130,6 +130,7 @@ async def test_flat_price_freezes_every_program_up_to_the_demand_window_end(
     assert _action_type(hass) == "running_from_grid"
     plan = schedule_completion.call_args.kwargs
     assert plan["complete_at"] == DEMAND_END
+    assert plan["running_from_grid"] is True
     assert plan["restore_targets"] == {
         "number.prog6_soc": 10.0,
         "number.prog1_soc": 10.0,

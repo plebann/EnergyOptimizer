@@ -988,7 +988,7 @@ class TestCoordinatorMarketWindowResolverSellWindows:
             gap_pct=pytest.approx(8.3333, abs=1e-3),
         )
 
-    def test_evening_sell_ranks_todays_sell_prices_between_16_and_22(self) -> None:
+    def test_evening_sell_ranks_todays_sell_prices_between_12_and_22(self) -> None:
         resolver = _resolver(
             coordinator=_coordinator(
                 _sell_payload(prices_today=_hourly(8, EVENING_PRICES))
@@ -1026,13 +1026,77 @@ class TestCoordinatorMarketWindowResolverSellWindows:
         )
         assert snapshot.morning_sell.primary == window(7, 8, price=1.20)
 
-    def test_a_single_candidate_yields_a_default_primary_and_no_secondary(self) -> None:
+    def test_a_single_candidate_yields_primary_only(self) -> None:
         resolver = _resolver(
             coordinator=_coordinator(_sell_payload(prices_today=_hourly(8, {17: 1.30})))
         )
 
         ranked = resolver.windows(NOW).evening_sell
-        assert ranked.primary == default_market_windows(NOW).evening_sell.primary
+        assert ranked.primary == window(17, 18, price=1.30)
+        assert ranked.secondary is None
+
+    def test_evening_sell_excludes_day_buy_and_selects_boundary_hours(self) -> None:
+        resolver = _resolver(
+            coordinator=_coordinator(
+                _sell_payload(
+                    prices_today=_hourly(8, {12: 1.0, 14: 2.0, 21: 1.5, 22: 3.0})
+                )
+            )
+        )
+
+        ranked = resolver.windows(NOW).evening_sell
+        assert ranked.primary == window(21, 22, price=1.5)
+        assert ranked.secondary == window(12, 13, price=1.0)
+
+    def test_evening_sell_zero_candidates_keeps_fallback_reference(self) -> None:
+        resolver = _resolver(coordinator=_coordinator(_sell_payload(prices_today=[])))
+
+        ranked = resolver.windows(NOW).evening_sell
+        assert ranked.primary.is_fallback is True
+        assert ranked.primary.hour == 17
+        assert ranked.secondary is None
+
+    def test_tomorrows_evening_sell_excludes_tomorrows_day_buy(self) -> None:
+        resolver = _resolver(
+            coordinator=_coordinator(
+                _sell_payload(prices_tomorrow=_hourly(9, {14: 2.0, 18: 1.0}))
+            )
+        )
+
+        ranked = resolver.windows(NOW).evening_sell_tomorrow
+        assert ranked.primary == window(18, 19, price=1.0, next_day=True)
+        assert ranked.secondary is None
+
+    def test_tomorrows_evening_sell_uses_calendar_day_buy_at_0200(self) -> None:
+        hass = _hass()
+        entry = _entry()
+        manager = _manager(
+            hass,
+            entry,
+            night=_plan(_dt(8, 22), _dt(9, 6), 0.4),
+            day_next=_plan(_dt(9, 14), _dt(9, 16), 0.5),
+        )
+        tomorrow_day = _plan(_dt(10, 14), _dt(10, 16), 0.6)
+        original_get_plan = manager.get_plan
+
+        def get_plan(kind: str, plan_date):
+            if kind == "day" and plan_date == _dt(10, 0).date():
+                return tomorrow_day
+            return original_get_plan(kind, plan_date)
+
+        manager.get_plan = get_plan
+        resolver = CoordinatorMarketWindowResolver(
+            hass,
+            entry,
+            _coordinator(
+                _sell_payload(prices_tomorrow=_hourly(10, {14: 2.0, 18: 1.0}))
+            ),
+            manager,
+        )
+
+        ranked = resolver.windows(_dt(9, 2)).evening_sell_tomorrow
+
+        assert ranked.primary == _window(_dt(10, 18), _dt(10, 19), price=1.0)
         assert ranked.secondary is None
 
 

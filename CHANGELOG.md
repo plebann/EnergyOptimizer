@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Evening Sell now restores immediately at startup when a recomputed checkpoint is already overdue, instead of waiting for that time of day on the next day.
 - Evening Sell picks its reserve horizon by price (#109). When the sell window price exceeds 1.2 × the Night Buy Window price, the reserve runs to the Morning Charge start, or to the first earlier hour where `buy price + min_arbitrage_price < sell price`; that hour is searched from the start of the low tariff, and the extra `≤ 1.2 × Night Buy Window price` limit on it is gone. Otherwise the reserve runs to tomorrow's PV sufficiency hour, or, without PV sufficiency, to tomorrow's Day Buy Window start when the sell window price exceeds 1.2 × that window's price; if not, nothing is sold. Before, a run without a qualifying buy hour always kept the reserve until tomorrow's PV sufficiency and sold nothing without it.
 - Evening Sell reads the low-tariff state from `high_tariff_end_hour_sensor` (next low-tariff start) and `high_tariff_start_hour_sensor` (next low-tariff end) to tell whether the low tariff is active and where the arbitrage hour search may start. A state with a full date and time is used as it is, which covers weekend and holiday tariffs without a special case; a bare hour means its next occurrence. Without both entities the high tariff is assumed active until 22:00.
 
@@ -43,6 +44,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Breaking change: renamed the balancing charge-current cap key `max_charge_current_entity` to `charge_current_entity` (constant `CONF_MAX_CHARGE_CURRENT_ENTITY` → `CONF_CHARGE_CURRENT_ENTITY`), reusing the historical grid key name that is no longer in use since the v4 → v5 migration. Existing entries are migrated automatically (config entry v5 → v6) with the value carried over under the new key. External references to the old key (e.g. automations or scripts reading `entry.data["max_charge_current_entity"]`) must be updated to the new name.
 
 ### Fixed
+
+- Evening Sell now fails closed when the Running From Grid buy-price average is invalid or non-finite, restores immediately when a recomputed checkpoint is overdue, and preserves SOC ownership for successful charge targets during partial retries.
+
+- Evening Sell now records the executing window separately from its next restore checkpoint, re-arms legacy pending restores after restart, preserves charge-completion SOC ownership at the actual restore time, and keeps tomorrow's Day Buy exclusion and scheduled-restore diagnostics aligned with the selected calendar day and active checkpoint.
+
+- Evening Sell now writes and restores the Program SOC active for each selected hour, returns an outgoing program to baseline when adjacent hours cross a Program boundary, rebases SOC ownership after a completed charge, re-arms restore scheduling after manual sells, and restores an ended session when the next-hour decision declines. Inverter writes and sell-restore state changes are serialized with charge completion.
 
 - Morning Sell and Evening Sell now skip export when the required battery energy would take the battery below the Safety SOC Floor: the run becomes `no_action` with reason "insufficient battery energy above minimum SOC" — no inverter work mode, Program SOC, or regulator write is issued and no sell-restore plan is created (issue #57).
 

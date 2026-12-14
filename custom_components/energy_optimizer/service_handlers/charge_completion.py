@@ -22,7 +22,9 @@ from ..const import (
     CONF_PROG4_SOC_ENTITY,
     DOMAIN,
     STORAGE_KEY_CHARGE_COMPLETION,
+    STORAGE_KEY_SELL_RESTORE,
     STORAGE_VERSION_CHARGE_COMPLETION,
+    STORAGE_VERSION_SELL_RESTORE,
 )
 from ..controllers.inverter import set_charge_current, set_program_soc
 from ..helpers import get_float_state_info
@@ -68,20 +70,20 @@ def _plans(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
 
 
 def morning_charge_lock(hass: HomeAssistant, entry: ConfigEntry) -> asyncio.Lock:
-    """Return the per-entry lock serializing Morning Charge and its completion.
+    """Return the shared per-entry inverter-control lock.
 
-    Morning Charge reads program SOCs, writes targets and records the completion
-    plan; completion reads that plan and restores. Holding one lock across each
-    keeps overlapping manual and scheduled runs from losing the original SOC.
+    Morning/afternoon charge, both completions, Evening Behavior, sell writes,
+    sell-restore mutations and restore consumption share this lock. The legacy
+    name remains for existing callers.
     """
     return _charge_lock(hass, entry, _MORNING_LOCK_KEY)
 
 
 def afternoon_charge_lock(hass: HomeAssistant, entry: ConfigEntry) -> asyncio.Lock:
-    """Return the per-entry lock serializing Afternoon Charge and its completion.
+    """Return the shared per-entry inverter-control lock.
 
-    It is the Morning Charge lock: a Morning Charge completion due at the Day
-    Buy Window start must not interleave with the Afternoon Charge writes.
+    It is the same lock as `morning_charge_lock`: a Morning Charge completion
+    due at the Day Buy Window start must not interleave with Afternoon Charge.
     """
     return _charge_lock(hass, entry, _MORNING_LOCK_KEY)
 
@@ -100,6 +102,26 @@ def get_charge_completion_plan(
     """Return the pending completion plan for one charge type, if any."""
     plan = _plans(hass, entry).get(charge_type)
     return plan if isinstance(plan, dict) else None
+
+
+def is_running_from_grid_active(
+    hass: HomeAssistant, entry: ConfigEntry, now: datetime
+) -> bool:
+    """Return whether a marked charge-completion plan covers ``now``."""
+    for plan in _plans(hass, entry).values():
+        if not isinstance(plan, dict) or not plan.get("running_from_grid"):
+            continue
+        window_start = dt_util.parse_datetime(str(plan.get("window_start")))
+        complete_at = dt_util.parse_datetime(str(plan.get("complete_at")))
+        if (
+            window_start is not None
+            and complete_at is not None
+            and dt_util.as_utc(window_start)
+            <= dt_util.as_utc(now)
+            < dt_util.as_utc(complete_at)
+        ):
+            return True
+    return False
 
 
 async def async_load_charge_completion_plan(
@@ -134,6 +156,41 @@ def program_held_by_charge_completion(
         for plan in _plans(hass, entry).values()
         if isinstance(plan, dict)
     )
+
+
+def program_completion_at(
+    hass: HomeAssistant, entry: ConfigEntry, prog_soc_entity: str
+) -> datetime | None:
+    """Return the earliest pending completion that owns a Program SOC entity."""
+    matching = [
+        complete_at
+        for plan in _plans(hass, entry).values()
+        if isinstance(plan, dict)
+        and prog_soc_entity in plan_restore_targets(plan)
+        and (complete_at := dt_util.parse_datetime(str(plan.get("complete_at"))))
+        is not None
+    ]
+    return min(matching, key=dt_util.as_utc) if matching else None
+
+
+async def _record_sell_restore_completion_ownership(
+    hass: HomeAssistant, entry: ConfigEntry, entities: set[str]
+) -> None:
+    """Persist charge-completion SOC ownership before dropping its plan."""
+    entry_data = hass.data.setdefault(DOMAIN, {}).setdefault(entry.entry_id, {})
+    restore = entry_data.get("sell_restore")
+    if not isinstance(restore, dict) or restore.get("sell_type") != "evening":
+        return
+    if restore.get("prog_soc_entity") not in entities:
+        return
+    updated = {**restore, "completion_owns_prog_soc": True}
+    store: Store[dict[str, Any]] = Store(
+        hass,
+        STORAGE_VERSION_SELL_RESTORE,
+        f"{STORAGE_KEY_SELL_RESTORE}.{entry.entry_id}",
+    )
+    await store.async_save(updated)
+    entry_data["sell_restore"] = updated
 
 
 async def async_take_charge_current(
@@ -192,6 +249,7 @@ async def async_schedule_charge_completion(
     window_source: str | None = None,
     restore_targets: dict[str, float] | None = None,
     charge_current_released: bool | None = None,
+    running_from_grid: bool = False,
 ) -> None:
     """Persist and schedule a temporary charge-target completion.
 
@@ -209,6 +267,7 @@ async def async_schedule_charge_completion(
         "complete_at": complete_at.isoformat(),
         "window_start": window_start.isoformat(),
         "window_end": window_end.isoformat(),
+        "running_from_grid": running_from_grid,
     }
     if window_source is not None:
         plan["window_source"] = window_source
@@ -397,6 +456,14 @@ async def _async_handle_charge_completion(
             context=context,
             logger=_LOGGER,
         )
+        if (
+            not retry_after_write_failure
+            and not retry_after_state_failure
+            and outcome.action_type in {"charge_completed", "no_action"}
+        ):
+            await _record_sell_restore_completion_ownership(
+                hass, entry, {str(prog_entity)} if prog_entity else set()
+            )
         if retry_after_write_failure or retry_after_state_failure:
             window_start = dt_util.parse_datetime(str(plan["window_start"]))
             window_end = dt_util.parse_datetime(str(plan["window_end"]))
@@ -418,6 +485,7 @@ async def _async_handle_charge_completion(
                 window_end=dt_util.as_local(window_end),
                 window_source=plan.get("window_source"),
                 charge_current_released=bool(plan.get(_CURRENT_RELEASED)),
+                running_from_grid=bool(plan.get("running_from_grid")),
             )
             return
 
@@ -580,6 +648,10 @@ async def _async_complete_program_set(
             hass, entry, outcome, context=context, logger=_LOGGER
         )
 
+        await _record_sell_restore_completion_ownership(
+            hass, entry, set(restore_targets) - set(failures)
+        )
+
         window_start = dt_util.parse_datetime(str(plan["window_start"]))
         window_end = dt_util.parse_datetime(str(plan["window_end"]))
         if failed and window_start is not None and window_end is not None:
@@ -593,6 +665,7 @@ async def _async_complete_program_set(
                 window_source=plan.get("window_source"),
                 restore_targets=failures,
                 charge_current_released=released,
+                running_from_grid=bool(plan.get("running_from_grid")),
             )
             return
         if failed:
@@ -643,6 +716,7 @@ async def _async_restore_charge_completion(
             window_source=plan.get("window_source"),
             restore_targets=plan_restore_targets(plan) if "programs" in plan else None,
             charge_current_released=bool(plan.get(_CURRENT_RELEASED)),
+            running_from_grid=bool(plan.get("running_from_grid")),
         )
 
 

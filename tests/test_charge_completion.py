@@ -198,6 +198,66 @@ async def test_morning_completion_scheduled_when_target_is_already_present(
 
 
 @pytest.mark.asyncio
+async def test_morning_rollback_restores_empty_target_running_from_grid_plan(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Rolling back a new baseline keeps a previous marked empty plan intact."""
+    entry = _entry({})
+    hass = _hass({})
+    start = datetime(2026, 8, 24, 2, 30, tzinfo=dt_util.UTC)
+    end = start + timedelta(hours=3)
+    previous_plan = {
+        "charge_type": "morning",
+        "complete_at": end.isoformat(),
+        "window_start": start.isoformat(),
+        "window_end": end.isoformat(),
+        "window_source": "previous-window",
+        "programs": [],
+        "running_from_grid": True,
+        "charge_current_released": True,
+    }
+    store = _Store(previous_plan.copy())
+    strategy = MorningChargeStrategy(hass, entry_id=entry.entry_id, margin=None)
+    strategy.entry = entry
+    strategy.config = entry.data
+    strategy.windows = default_market_windows(start)
+    strategy._resolve_completion_window = MagicMock(
+        return_value=(start + timedelta(days=1), end + timedelta(days=1))
+    )
+    monkeypatch.setattr(charge_completion, "_store", lambda *_args: store)
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.decision_engine.morning_charge.async_load_charge_completion_plan",
+        AsyncMock(return_value=previous_plan),
+    )
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.decision_engine.morning_charge.async_schedule_charge_completion",
+        charge_completion.async_schedule_charge_completion,
+    )
+    monkeypatch.setattr(
+        "custom_components.energy_optimizer.decision_engine.morning_charge.async_clear_charge_completion",
+        charge_completion.async_clear_charge_completion,
+    )
+    monkeypatch.setattr(
+        charge_completion,
+        "async_track_point_in_time",
+        lambda *_args: lambda: None,
+    )
+
+    await strategy._persist_baselines([])
+    await strategy._rollback_temporary_program_soc()
+
+    assert store.removed is False
+    assert store.saved is not None
+    assert store.saved["complete_at"] == end.isoformat()
+    assert store.saved["window_start"] == start.isoformat()
+    assert store.saved["window_end"] == end.isoformat()
+    assert store.saved["window_source"] == "previous-window"
+    assert store.saved["programs"] == []
+    assert store.saved["running_from_grid"] is True
+    assert store.saved["charge_current_released"] is True
+
+
+@pytest.mark.asyncio
 async def test_afternoon_schedules_completion_for_active_charge() -> None:
     """An active afternoon charge creates completion even without SOC change."""
     strategy = AfternoonChargeStrategy(MagicMock(), entry_id="entry-1", margin=None)
@@ -520,8 +580,236 @@ async def test_schedule_completion_persists_and_tracks_window_end(
 
     assert store.saved["complete_at"] == end.isoformat()
     assert store.saved["window_source"] == "plan"
+    assert store.saved["running_from_grid"] is False
     assert tracked["when"] == end
     snapshot_callback.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_schedule_completion_persists_running_from_grid_marker(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The active hold marker is persisted without price-derived data."""
+    entry = _entry({})
+    hass = _hass({})
+    store = _Store()
+    monkeypatch.setattr(charge_completion, "_store", lambda *_args: store)
+    monkeypatch.setattr(
+        charge_completion, "async_track_point_in_time", lambda *_args: lambda: None
+    )
+    start = datetime(2026, 8, 24, 2, 30, tzinfo=dt_util.UTC)
+    end = start + timedelta(hours=3, minutes=30)
+
+    await charge_completion.async_schedule_charge_completion(
+        hass,
+        entry,
+        charge_type="morning",
+        complete_at=end,
+        window_start=start,
+        window_end=end,
+        running_from_grid=True,
+    )
+
+    plan = charge_completion.get_charge_completion_plan(hass, entry, "morning")
+    assert store.saved is not None
+    assert store.saved["running_from_grid"] is True
+    assert plan is not None
+    assert plan["running_from_grid"] is True
+    assert "average_future_buy_price" not in store.saved
+    assert "demand_window_price" not in store.saved
+
+
+@pytest.mark.asyncio
+async def test_completion_retry_preserves_running_from_grid_marker(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A transient completion failure carries the marker into its retry plan."""
+    entry = _entry(
+        {
+            CONF_PROG2_SOC_ENTITY: "number.program2_soc",
+            CONF_GRID_CHARGE_CURRENT_ENTITY: "number.charge_current",
+            CONF_MIN_SOC: 15,
+        }
+    )
+    hass = _hass({"number.program2_soc": "60"})
+    now = dt_util.now()
+    store = _completion_store("morning")
+    store.data["running_from_grid"] = True
+    reschedule = AsyncMock()
+    monkeypatch.setattr(charge_completion, "_store", lambda *_args: store)
+    monkeypatch.setattr(charge_completion, "set_program_soc", AsyncMock())
+    monkeypatch.setattr(
+        charge_completion,
+        "set_charge_current",
+        AsyncMock(side_effect=HomeAssistantError("current write failed")),
+    )
+    monkeypatch.setattr(charge_completion, "log_decision_unified", AsyncMock())
+    monkeypatch.setattr(charge_completion, "active_decision_audit", _audit)
+    monkeypatch.setattr(charge_completion.dt_util, "now", lambda: now)
+    monkeypatch.setattr(
+        charge_completion, "async_schedule_charge_completion", reschedule
+    )
+
+    await charge_completion.async_handle_charge_completion(hass, entry, "morning")
+
+    assert reschedule.await_args.kwargs["running_from_grid"] is True
+
+
+def test_running_from_grid_marker_is_active_only_inside_plan_window() -> None:
+    entry = _entry({})
+    hass = _hass({})
+    start = datetime(2026, 8, 24, 2, 30, tzinfo=dt_util.UTC)
+    end = start + timedelta(hours=2)
+    hass.data[DOMAIN][entry.entry_id]["charge_completion_plans"] = {
+        "morning": {
+            "running_from_grid": True,
+            "window_start": start.isoformat(),
+            "complete_at": end.isoformat(),
+        }
+    }
+
+    assert (
+        charge_completion.is_running_from_grid_active(
+            hass, entry, start + timedelta(minutes=1)
+        )
+        is True
+    )
+    assert charge_completion.is_running_from_grid_active(hass, entry, start) is True
+    assert charge_completion.is_running_from_grid_active(hass, entry, end) is False
+    assert (
+        charge_completion.is_running_from_grid_active(
+            hass, entry, start - timedelta(seconds=1)
+        )
+        is False
+    )
+
+
+def test_program_completion_at_returns_earliest_matching_plan() -> None:
+    entry = _entry({})
+    hass = _hass({})
+    hass.data[DOMAIN][entry.entry_id]["charge_completion_plans"] = {
+        "morning": {
+            "complete_at": "2026-08-24T06:00:00+00:00",
+            "programs": [{"entity_id": "number.prog5", "soc": 15}],
+        },
+        "afternoon": {
+            "complete_at": "2026-08-24T18:00:00+00:00",
+            "programs": [{"entity_id": "number.prog5", "soc": 20}],
+        },
+    }
+
+    assert charge_completion.program_completion_at(
+        hass, entry, "number.prog5"
+    ) == datetime(2026, 8, 24, 6, 0, tzinfo=dt_util.UTC)
+    assert charge_completion.program_completion_at(hass, entry, "number.other") is None
+
+
+def test_program_completion_at_returns_none_without_a_matching_program() -> None:
+    entry = _entry({})
+    hass = _hass({})
+    hass.data[DOMAIN][entry.entry_id]["charge_completion_plans"] = {
+        "morning": {"complete_at": "2026-08-24T06:00:00+00:00"}
+    }
+
+    assert charge_completion.program_completion_at(hass, entry, "number.prog5") is None
+
+
+@pytest.mark.asyncio
+async def test_completed_charge_persists_soc_ownership_before_plan_removal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    hass = MagicMock()
+    hass.data = {
+        DOMAIN: {
+            "entry-1": {
+                "sell_restore": {
+                    "sell_type": "evening",
+                    "prog_soc_entity": "number.prog5",
+                    "prog_soc_value": 60,
+                }
+            }
+        }
+    }
+    entry = MagicMock()
+    entry.entry_id = "entry-1"
+    saved: list[dict] = []
+
+    class _OwnershipStore:
+        def __init__(self, *_args, **_kwargs) -> None:
+            pass
+
+        async def async_save(self, data: dict) -> None:
+            saved.append(data)
+
+    monkeypatch.setattr(charge_completion, "Store", _OwnershipStore)
+
+    await charge_completion._record_sell_restore_completion_ownership(
+        hass, entry, {"number.prog5"}
+    )
+
+    assert saved[-1]["completion_owns_prog_soc"] is True
+    assert hass.data[DOMAIN][entry.entry_id]["sell_restore"] == saved[-1]
+
+
+@pytest.mark.asyncio
+async def test_partial_program_completion_preserves_successful_sell_ownership(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Successful Program 5 stays owned when Program 4 is retried."""
+    entry = _entry({})
+    hass = _hass({"number.program5": "60", "number.program4": "60"})
+    hass.data[DOMAIN][entry.entry_id]["sell_restore"] = {
+        "sell_type": "evening",
+        "prog_soc_entity": "number.program5",
+        "prog_soc_value": 60,
+    }
+    now = dt_util.now()
+    plan = {
+        "charge_type": "morning",
+        "complete_at": now.isoformat(),
+        "window_start": (now - timedelta(hours=2)).isoformat(),
+        "window_end": now.isoformat(),
+        "programs": [
+            {"entity_id": "number.program5", "soc": 15},
+            {"entity_id": "number.program4", "soc": 20},
+        ],
+    }
+    store = _Store(plan)
+    reschedule = AsyncMock()
+    saved: list[dict] = []
+    ownership_lock_states: list[bool] = []
+
+    class _OwnershipStore:
+        def __init__(self, *_args, **_kwargs) -> None:
+            pass
+
+        async def async_save(self, data: dict) -> None:
+            saved.append(data)
+            ownership_lock_states.append(
+                charge_completion.morning_charge_lock(hass, entry).locked()
+            )
+
+    set_soc = AsyncMock(
+        side_effect=[None, HomeAssistantError("Program 4 write failed")]
+    )
+    monkeypatch.setattr(charge_completion, "_store", lambda *_args: store)
+    monkeypatch.setattr(charge_completion, "Store", _OwnershipStore)
+    monkeypatch.setattr(charge_completion, "set_program_soc", set_soc)
+    monkeypatch.setattr(charge_completion, "log_decision_unified", AsyncMock())
+    monkeypatch.setattr(charge_completion, "active_decision_audit", _audit)
+    monkeypatch.setattr(charge_completion.dt_util, "now", lambda: now)
+    monkeypatch.setattr(
+        charge_completion, "async_schedule_charge_completion", reschedule
+    )
+
+    await charge_completion.async_handle_charge_completion(hass, entry, "morning")
+
+    assert saved[-1]["completion_owns_prog_soc"] is True
+    assert hass.data[DOMAIN][entry.entry_id]["sell_restore"] == saved[-1]
+    assert ownership_lock_states == [True]
+    reschedule.assert_awaited_once()
+    assert reschedule.await_args.kwargs["restore_targets"] == {"number.program4": 20.0}
+    assert reschedule.await_args.kwargs["complete_at"] == now + timedelta(minutes=5)
 
 
 @pytest.mark.asyncio
@@ -755,7 +1043,14 @@ async def test_restore_keeps_the_planned_window_source_and_loads_old_plans(
         "window_end": (now + timedelta(hours=1)).isoformat(),
     }
     stores = {
-        "morning": _Store({"charge_type": "morning", **base, "window_source": "plan"}),
+        "morning": _Store(
+            {
+                "charge_type": "morning",
+                **base,
+                "window_source": "plan",
+                "running_from_grid": True,
+            }
+        ),
         "afternoon": _Store({"charge_type": "afternoon", **base}),
     }
     schedule = AsyncMock()
@@ -773,3 +1068,7 @@ async def test_restore_keeps_the_planned_window_source_and_loads_old_plans(
         for c in schedule.await_args_list
     }
     assert sources == {"morning": "plan", "afternoon": None}
+    assert all(
+        call.kwargs["running_from_grid"] is (call.kwargs["charge_type"] == "morning")
+        for call in schedule.await_args_list
+    )

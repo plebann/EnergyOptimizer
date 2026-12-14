@@ -51,20 +51,20 @@ def pytest_configure(config):
 @pytest.hookimpl(tryfirst=True)
 def pytest_fixture_setup(fixturedef, request):
     """Restore socket before fixtures are created."""
-    if fixturedef.argname == "event_loop":
+    if fixturedef.argname in {"event_loop", "configure_event_loop"}:
         _restore_socket_module()
 
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_fixture_post_finalizer(fixturedef, request):
     """Restore socket after fixtures teardown."""
-    if fixturedef.argname == "event_loop":
+    if fixturedef.argname in {"event_loop", "configure_event_loop"}:
         _restore_socket_module()
 
 
-@pytest.fixture(autouse=True, scope="session")
-def _restore_socket_session():
-    """Restore socket for the entire test session to bypass pytest-socket."""
+@pytest.fixture(autouse=True)
+def _restore_socket_per_test():
+    """Restore sockets before and after each test to prevent wrapper stacking."""
     _restore_socket_module()
     yield
     _restore_socket_module()

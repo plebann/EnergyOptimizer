@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from dataclasses import replace
 from datetime import datetime, time
+from math import isfinite
 from typing import TYPE_CHECKING
 
 from homeassistant.util import dt as dt_util
@@ -15,7 +16,10 @@ from ..calculations.energy import (
     calculate_sufficiency_window,
     calculate_surplus_energy,
 )
-from ..calculations.price_windows import find_first_arbitrage_buy_hour
+from ..calculations.price_windows import (
+    average_buy_price_between,
+    find_first_arbitrage_buy_hour,
+)
 from ..calculations.utils import build_hourly_usage_array
 from ..const import (
     ARBITRAGE_BUY_WINDOW_PRICE_MULTIPLIER,
@@ -32,15 +36,20 @@ from ..decision_engine.common import (
     build_no_action_outcome,
     build_surplus_sell_outcome,
     compute_sufficiency,
-    get_required_prog5_soc_state,
     resolve_entry,
 )
-from ..helpers import get_buy_price_payload, get_float_state_info
+from ..helpers import (
+    get_buy_price_payload,
+    get_float_state_info,
+    get_required_float_state,
+)
 from ..market_windows import MarketWindowResolver, ResolvedMarketWindow
+from ..service_handlers.charge_completion import is_running_from_grid_active
 from ..service_handlers.sell_restore import async_handle_sell_restore
 from ..utils.decision_dump import active_decision_audit
 from ..utils.forecast import get_heat_pump_forecast_window, get_pv_forecast_window
 from ..utils.logging import DecisionOutcome
+from ..utils.programs import get_active_program_entity
 from ..utils.time_window import build_hour_window
 from .sell_base import BaseSellStrategy, SellRequest, usable_kwh_reading
 
@@ -97,7 +106,20 @@ class EveningSellStrategy(BaseSellStrategy):
         return True
 
     def _get_prog_soc_state(self) -> tuple[str, float] | None:
-        return get_required_prog5_soc_state(self.hass, self.config)
+        self._resolve_window_context()
+        prog_soc_entity = get_active_program_entity(
+            self.hass, self.config, self._current_window.start
+        )
+        if prog_soc_entity is None:
+            return None
+        prog_soc_value = get_required_float_state(
+            self.hass,
+            prog_soc_entity,
+            entity_name="Evening Sell Program SOC entity",
+        )
+        if prog_soc_value is None:
+            return None
+        return prog_soc_entity, prog_soc_value
 
     def _get_price(self) -> float | None:
         self._resolve_window_context()
@@ -134,10 +156,6 @@ class EveningSellStrategy(BaseSellStrategy):
             self._current_window_hour = self._primary_sell_hour
             self._other_window_hour = self._secondary_sell_hour
 
-    def _is_second_window(self) -> bool:
-        """Return whether the current invocation is the later evening window."""
-        return self._has_secondary_window and not self._is_first
-
     def _hourly_cap_kwh(self) -> float:
         """Return sellable energy for one full hour based on inverter export power."""
         max_export_power = float(
@@ -167,15 +185,72 @@ class EveningSellStrategy(BaseSellStrategy):
         restore = entry_data.get("sell_restore")
         return isinstance(restore, dict) and restore.get("sell_type") == self.sell_type
 
-    async def _stop_active_sell(self, *, reason: str) -> DecisionOutcome:
+    def _active_sell_window_end(self) -> datetime | None:
+        """Return the active sell's executing-hour end, if one is recorded."""
+        entry_data = self.hass.data.get(DOMAIN, {}).get(self.entry.entry_id)
+        if not isinstance(entry_data, dict):
+            return None
+        restore = entry_data.get("sell_restore")
+        if not isinstance(restore, dict) or restore.get("sell_type") != self.sell_type:
+            return None
+        sell_window_end_raw = restore.get("sell_window_end")
+        return (
+            dt_util.parse_datetime(str(sell_window_end_raw))
+            if sell_window_end_raw
+            else None
+        )
+
+    async def _stop_expired_active_sell(self, *, reason: str) -> DecisionOutcome | None:
+        """Restore an active sell only after its executing hour has ended."""
+        expected_end = self._active_sell_window_end()
+        now = dt_util.as_local(dt_util.utcnow())
+        if expected_end is None or dt_util.as_utc(now) < dt_util.as_utc(expected_end):
+            return None
+        return await self._stop_active_sell(
+            reason=reason, expected_sell_window_end=expected_end
+        )
+
+    async def _restore_expired_sell_or_return(
+        self, outcome: DecisionOutcome, *, reason: str | None = None
+    ) -> DecisionOutcome:
+        """Restore an ended active sell instead of returning a declined decision."""
+        restored = await self._stop_expired_active_sell(
+            reason=reason or outcome.reason or "The next evening sell decision declined"
+        )
+        return restored if restored is not None else outcome
+
+    async def _on_sell_decision_declined(self) -> DecisionOutcome | None:
+        """Restore an expired active sell even when setup or execution aborts."""
+        if not hasattr(self, "entry") or not hasattr(self, "windows"):
+            return None
+        self._resolve_window_context()
+        return await self._stop_expired_active_sell(
+            reason="Evening sell declined after the active sell hour ended"
+        )
+
+    async def _stop_active_sell(
+        self,
+        *,
+        reason: str,
+        expected_sell_window_end: datetime | None = None,
+    ) -> DecisionOutcome | None:
         """Stop active evening sell immediately via the shared restore path."""
-        await async_handle_sell_restore(self.hass, self.entry, self.sell_type)
-        details = {
+        restored = await async_handle_sell_restore(
+            self.hass,
+            self.entry,
+            self.sell_type,
+            expected_sell_window_end=expected_sell_window_end,
+        )
+        if not restored:
+            return None
+        details: dict[str, str | int | float] = {
             "window": self._current_window_label,
             "window_hour": self._current_window_hour,
             "window_source": str(self._current_window.source),
-            "evening_price": round(self.price, 2),
         }
+        price = getattr(self, "price", None)
+        if price is not None:
+            details["evening_price"] = round(price, 2)
         if self._tomorrow_morning_price is not None:
             details["tomorrow_morning_price"] = round(self._tomorrow_morning_price, 2)
         return DecisionOutcome(
@@ -371,12 +446,7 @@ class EveningSellStrategy(BaseSellStrategy):
         if self.price > self._tomorrow_morning_price:
             return None
 
-        if self._is_second_window() and self._is_sell_active():
-            return await self._stop_active_sell(
-                reason="Current evening window price is not higher than tomorrow morning price",
-            )
-
-        return build_no_action_outcome(
+        outcome = build_no_action_outcome(
             scenario=self.scenario_name,
             summary="No evening peak sell action",
             reason="Evening price is not higher than tomorrow morning price",
@@ -391,8 +461,85 @@ class EveningSellStrategy(BaseSellStrategy):
                 "window_source": str(self._current_window.source),
             },
         )
+        return await self._restore_expired_sell_or_return(
+            outcome,
+            reason="Current evening window price is not higher than tomorrow morning price",
+        )
+
+    def _running_from_grid_sell_price_is_allowed(self) -> bool:
+        prices = get_buy_price_payload(
+            self.hass,
+            self.config,
+            entry_id=self.entry.entry_id,
+        )
+        average_future_buy_price = (
+            average_buy_price_between(
+                prices,
+                start_local=self._current_window.end,
+                end_local=datetime.combine(
+                    self._current_window.end.date(),
+                    time(22),
+                    tzinfo=self._current_window.end.tzinfo,
+                ),
+            )
+            if prices
+            else None
+        )
+        return (
+            average_future_buy_price is not None
+            and isfinite(average_future_buy_price)
+            and self.price
+            > average_future_buy_price * ARBITRAGE_BUY_WINDOW_PRICE_MULTIPLIER
+        )
+
+    async def _running_from_grid_gate_outcome(self) -> DecisionOutcome | None:
+        """Return the gate rejection outcome, stopping an active sell if needed."""
+        now = dt_util.as_local(dt_util.utcnow())
+        if not is_running_from_grid_active(self.hass, self.entry, now):
+            return None
+        if self._running_from_grid_sell_price_is_allowed():
+            return None
+        return await self._handle_running_from_grid_gate_failure()
+
+    async def _handle_running_from_grid_gate_failure(
+        self,
+    ) -> DecisionOutcome:
+        reason = "Evening sell price does not exceed 120% of future buy price"
+        outcome = build_no_action_outcome(
+            scenario=self.scenario_name,
+            summary="No evening peak sell action",
+            reason=reason,
+            current_soc=self.current_soc,
+            reserve_kwh=0.0,
+            required_kwh=0.0,
+            pv_forecast_kwh=0.0,
+            details_extra={
+                "window": self._current_window_label,
+                "window_hour": self._current_window_hour,
+                "window_source": str(self._current_window.source),
+                "evening_price": round(self.price, 2),
+            },
+        )
+        return await self._restore_expired_sell_or_return(outcome, reason=reason)
 
     async def _evaluate_sell(self) -> DecisionOutcome | SellRequest:
+        self._resolve_window_context()
+        if self.windows.evening_sell.primary.is_fallback:
+            outcome = build_no_action_outcome(
+                scenario=self.scenario_name,
+                summary="No evening peak sell action",
+                reason="No eligible Evening Sell Market Window is available",
+                current_soc=self.current_soc,
+                reserve_kwh=0.0,
+                required_kwh=0.0,
+                pv_forecast_kwh=0.0,
+                details_extra={"window_source": str(self._current_window.source)},
+            )
+            return await self._restore_expired_sell_or_return(outcome)
+
+        if gate_outcome := await self._running_from_grid_gate_outcome():
+            return gate_outcome
+
         evaluation = await self._compute_base_evaluation()
 
         if not self._has_secondary_window:
@@ -404,26 +551,24 @@ class EveningSellStrategy(BaseSellStrategy):
                         await self._get_sell_window_consumption_kwh()
                     ),
                 )
-            return evaluation
+            return await self._restore_expired_sell_or_return(evaluation)
 
         if isinstance(evaluation, DecisionOutcome):
-            if self._is_second_window() and self._is_sell_active():
-                return await self._stop_active_sell(
-                    reason=evaluation.reason
-                    or "No sellable surplus remaining in second evening window",
-                )
-            return evaluation
+            return await self._restore_expired_sell_or_return(
+                evaluation,
+                reason=evaluation.reason
+                or "No sellable surplus remaining in second evening window",
+            )
 
         allocated_surplus_kwh = self._allocate_window_surplus(evaluation.surplus_kwh)
         if allocated_surplus_kwh <= 0.0:
-            if self._is_second_window() and self._is_sell_active():
-                return await self._stop_active_sell(
-                    reason="No sellable surplus remaining in second evening window",
-                )
             outcome = evaluation.build_no_action_fn(allocated_surplus_kwh)
             outcome.details["window"] = self._current_window_label
             outcome.details["hourly_cap_kwh"] = round(self._hourly_cap_kwh(), 2)
-            return outcome
+            return await self._restore_expired_sell_or_return(
+                outcome,
+                reason="No sellable surplus remaining in second evening window",
+            )
 
         return SellRequest(
             surplus_kwh=allocated_surplus_kwh,

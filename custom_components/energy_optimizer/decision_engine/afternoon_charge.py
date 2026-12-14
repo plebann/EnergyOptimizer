@@ -325,6 +325,7 @@ class AfternoonChargeStrategy(BaseChargeStrategy):
             window_end=window_end,
             window_source=self.windows.day_buy.source.value,
             restore_targets=restore_targets,
+            running_from_grid=True,
         )
         self._hold_plan_persisted = True
 
@@ -398,6 +399,7 @@ class AfternoonChargeStrategy(BaseChargeStrategy):
             window_source=plan.get("window_source"),
             restore_targets=plan_restore_targets(plan) or None,
             charge_current_released=bool(plan.get("charge_current_released")),
+            running_from_grid=bool(plan.get("running_from_grid")),
         )
 
     async def _rollback_hold_writes(
